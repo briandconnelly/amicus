@@ -20,6 +20,13 @@ per-change, as its own lead says.
 
 ## [Unreleased]
 
+### Fixed
+
+- `scripts/release.py session` no longer offers to reinstall a backend CLI whose `--version`
+  already reports the release it plans, so a CLI installed outside npm (pi through its own
+  installer, say) no longer stops the session when npm fails with `EEXIST`. Where an install is
+  still offered, it says to decline and update such a CLI by its own route (#593).
+
 ## [0.17.0] - 2026-11-26
 
 This release lets an install made without the plugin get the `collaborating-with-amicus` skill:
