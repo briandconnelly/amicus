@@ -28,6 +28,8 @@ REPO = Path(__file__).resolve().parent.parent
 SHA = "a" * 40
 GATE = release.gate_checks(REPO)
 PATH = f"repos/{release.REPOSITORY}/commits/{SHA}/check-runs?per_page=100"
+PR = 42
+PR_VIEW = ["gh", "pr", "view", str(PR), "--json", "isDraft,headRefOid"]
 
 
 def _run(
@@ -44,16 +46,27 @@ def _run(
 
 
 class FakeGh:
-    """`gh api --paginate --slurp` for the check runs on SHA; anything else fails the test."""
+    """Answer the check-run lookup and, when configured, the PR lookup."""
 
-    def __init__(self, pages: list[list[dict]], returncode: int = 0):
+    def __init__(
+        self,
+        pages: list[list[dict]],
+        returncode: int = 0,
+        *,
+        pr_response: tuple[int, str] | None = None,
+    ):
         self.pages = [{"total_count": len(page), "check_runs": page} for page in pages]
         self.returncode = returncode
+        self.pr_response = pr_response
         self.calls: list[list[str]] = []
 
     def __call__(self, cmd, *args, **kwargs):
         cmd = [str(part) for part in cmd]
         self.calls.append(cmd)
+        if cmd == PR_VIEW:
+            assert self.pr_response is not None
+            status, body = self.pr_response
+            return subprocess.CompletedProcess(cmd, status, body, "gh: Not Found (HTTP 404)\n")
         assert cmd == ["gh", "api", "--paginate", "--slurp", PATH], cmd
         return subprocess.CompletedProcess(
             cmd, self.returncode, json.dumps(self.pages), "gh: Not Found (HTTP 404)\n"
@@ -84,9 +97,12 @@ class FakeGit:
         raise AssertionError(f"unexpected git {cmd!r}")
 
 
-def _ci(run: FakeGh, sha: str = SHA, git: FakeGit | None = None) -> int:
+def _ci(run: FakeGh, sha: str = SHA, git: FakeGit | None = None, *, pr: int | None = None) -> int:
     ctx = release.Context(repo_root=REPO, run=run, git=git or FakeGit())
-    return release.main(["ci", "--sha", sha], context=ctx)
+    args = ["ci", "--sha", sha]
+    if pr is not None:
+        args.extend(["--pr", str(pr)])
+    return release.main(args, context=ctx)
 
 
 def _passing(start: int = 1) -> list[dict]:
@@ -118,7 +134,32 @@ def test_the_gate_is_one_job_per_python_version_ci_tests():
         assert f'"{name.rsplit("(py", 1)[1].rstrip(")")}"' in workflow, name
 
 
+def test_a_ready_pr_pointing_to_the_release_commit_passes():
+    run = FakeGh([_passing()], pr_response=(0, json.dumps({"isDraft": False, "headRefOid": SHA})))
+    assert _ci(run, pr=PR) == 0
+    assert run.calls == [PR_VIEW, ["gh", "api", "--paginate", "--slurp", PATH]]
+
+
 # --- refusals ----------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("response", "reason"),
+    [
+        ((0, json.dumps({"isDraft": True, "headRefOid": SHA})), f"`gh pr ready {PR}`"),
+        ((0, json.dumps({"isDraft": False, "headRefOid": MAIN})), "differs from --sha"),
+        ((1, ""), f"`gh pr view {PR}` failed"),
+        ((0, "not JSON"), f"could not read PR #{PR}"),
+        ((0, json.dumps({"headRefOid": SHA})), f"could not read PR #{PR}"),
+    ],
+)
+def test_a_pr_problem_stops_ci_even_with_passing_checks(capsys, response, reason):
+    run = FakeGh([_passing()], pr_response=response)
+    assert _ci(run, pr=PR) == 1
+    out = capsys.readouterr()
+    assert reason in out.err
+    assert out.out == ""
+    assert run.calls == [PR_VIEW]
 
 
 @pytest.mark.parametrize(
