@@ -78,7 +78,7 @@ RPC_MODELS_REQUEST = '{"type":"get_available_models"}\n'
 AUTH_CHECK_ARGS = ("auth", "check", "--json", "--no-refresh")  # callers add --model <model>
 
 # Advisory: a mismatch warns on amicus_backends, never blocks.
-SUPPORTED_VERSIONS = frozenset({(1, 5), (1, 6)})
+SUPPORTED_VERSIONS = frozenset({(1, 5), (1, 6), (1, 7)})
 
 # Posture labels (NOT pi flags).
 SANDBOX_READ_ONLY = "read-only"
