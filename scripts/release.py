@@ -61,7 +61,8 @@ origin's `main`, which it fetches, is in SHA's history: CI on a pull request tes
 merged with `main`, and only then is that SHA's own tree. Only check runs GitHub Actions
 created count. `preflight` runs the same check before the evidence, and the block it prints
 after the evidence opens with it again, in place of running the gate by hand: CI already ran
-it on the release commit, on every supported Python.
+it on the release commit, on every supported Python. With `--pr N`, `ci` first checks that
+the release PR is ready for review and still points to SHA.
 
 `post-merge --release-sha SHA --version X.Y.Z` runs in the same worktree after the release PR
 merges (RELEASING step 5). It fetches `main` from `origin` first and fails if it cannot, then
@@ -783,9 +784,9 @@ def next_steps(repo_root: Path, version: str, pr: int, release_sha: str) -> list
     run: tagging, merging and pushing are the maintainer's alone.
 
     The first block opens with `ci`, the AGENTS.md rule-2 gate as CI ran it on the release
-    commit, so a gate still running or failing stops it before anything is tagged, and the
-    block can simply be run again. The gate is not run again locally: CI is authoritative for
-    it, on every supported Python, where a local run covers one.
+    commit, so a draft PR or a gate still running or failing stops it before anything is
+    tagged, and the block can simply be run again. The gate is not run again locally: CI is
+    authoritative for it, on every supported Python, where a local run covers one.
     """
     tag = f"v{version}"
     record = shlex.quote(str(repo_root / EVIDENCE_PATH))
@@ -801,7 +802,7 @@ def next_steps(repo_root: Path, version: str, pr: int, release_sha: str) -> list
     pkg = f"git+https://github.com/briandconnelly/amicus.git@{release_sha}"
     return [
         [
-            f"uv run python scripts/release.py ci --sha {release_sha}",
+            f"uv run python scripts/release.py ci --sha {release_sha} --pr {pr}",
             f'grep -q \'"commit": "{release_sha}"\' {record}',
             "AMICUS_RELEASE_CHECK=1 uv run pytest tests/test_release_evidence.py -v --no-cov",
             f"git tag -a {tag} --cleanup=verbatim -F {record} {release_sha}",
@@ -2278,7 +2279,37 @@ def ci_problems(ctx: Context, sha: str) -> tuple[list[str], list[str]]:
     return passed, problems
 
 
+def _ci_pr_problem(ctx: Context, number: int, sha: str) -> str | None:
+    cmd = ["gh", "pr", "view", str(number), "--json", "isDraft,headRefOid"]
+    try:
+        proc = ctx.run(cmd, cwd=ctx.repo_root, capture_output=True, text=True, check=False)
+    except OSError as exc:
+        return f"could not run `gh pr view {number}`: {exc}"
+    if proc.returncode != 0:
+        return f"`gh pr view {number}` failed: {_stderr_line(proc)}"
+    try:
+        pr = json.loads(proc.stdout)
+        draft = pr["isDraft"]
+        head = pr["headRefOid"]
+        if not isinstance(draft, bool):
+            raise ValueError(f"isDraft {draft!r} is not a boolean")
+        if not (isinstance(head, str) and _FULL_SHA_RE.fullmatch(head)):
+            raise ValueError(f"headRefOid {head!r} is not a commit SHA")
+    except (ValueError, KeyError, TypeError) as exc:
+        return f"could not read PR #{number} from `gh pr view`: {exc}"
+    if draft:
+        return f"PR #{number} is still a draft; run `gh pr ready {number}`, then rerun the block"
+    if head != sha:
+        return f"PR #{number} points to {head}, which differs from --sha {sha}"
+    return None
+
+
 def cmd_ci(ctx: Context, args: argparse.Namespace) -> int:
+    if args.pr is not None:
+        problem = _ci_pr_problem(ctx, args.pr, args.sha)
+        if problem:
+            print(problem, file=sys.stderr)
+            return 1
     passed, problems = ci_problems(ctx, args.sha)
     if problems:
         print(f"the rule-2 gate has NOT passed in CI on {args.sha}:", file=sys.stderr)
@@ -2361,6 +2392,7 @@ def build_parser() -> argparse.ArgumentParser:
         description="Read the release commit's check runs from GitHub; read-only.",
     )
     ci.add_argument("--sha", required=True, help="the release commit")
+    ci.add_argument("--pr", type=int, help="check this PR is ready and points to --sha")
     ci.set_defaults(handler=cmd_ci)
 
     post_merge = commands.add_parser(

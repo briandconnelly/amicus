@@ -224,7 +224,7 @@ def test_next_steps_check_everything_before_the_push_and_chain_it(tmp_path):
     pre, post = release.next_steps(tmp_path, "1.2.3", 42, sha)
     record = tmp_path / release.EVIDENCE_PATH
     order = [
-        f"uv run python scripts/release.py ci --sha {sha}",
+        f"uv run python scripts/release.py ci --sha {sha} --pr 42",
         f'"commit": "{sha}"',
         "AMICUS_RELEASE_CHECK=1 uv run pytest tests/test_release_evidence.py",
         f"git tag -a v1.2.3 --cleanup=verbatim -F {record} {sha}",

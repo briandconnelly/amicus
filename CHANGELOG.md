@@ -22,6 +22,8 @@ per-change, as its own lead says.
 
 ### Fixed
 
+- The release command block checks that the PR is ready and still points to the release
+  commit before creating a local tag (#592).
 - `scripts/release.py session` no longer offers to reinstall a backend CLI whose `--version`
   already reports the release it plans, so a CLI installed outside npm (pi through its own
   installer, say) no longer stops the session when npm fails with `EEXIST`. Where an install is

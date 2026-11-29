@@ -308,7 +308,7 @@ The tag therefore deliberately points at a commit that is in `main`'s history bu
    Confirm that CI ran the gate defined by AGENTS.md rule 2 on the release commit, and that it passed:
 
    ```sh
-   uv run python scripts/release.py ci --sha <release-sha>
+   uv run python scripts/release.py ci --sha <release-sha> --pr <number>
    ```
 
    CI runs exactly that gate on every supported Python version and is authoritative for it, so it is not run again by hand here, where it would cover one Python.
@@ -317,6 +317,8 @@ The tag therefore deliberately points at a commit that is in `main`'s history bu
    If `main` has moved past the release branch, bring the branch up to date, which makes a new release commit and so needs new evidence; `post-merge` would refuse the merge anyway.
    A gate job that is still running, failed, was cancelled or never ran fails it; wait for CI, or fix the failure, and run it again.
    The preflight already ran it before the evidence, and the block the preflight prints runs it again first, so a gate that has not passed stops that block before anything is tagged.
+   With `--pr`, it also stops the block if GitHub cannot confirm the PR is ready and still points to the release commit.
+   If the PR is a draft, run `gh pr ready <number>` and rerun the block.
    Only check runs that GitHub Actions created count, so another app's check with the same name cannot stand in for the gate.
    Confirm the new record names the release commit before going on:
 
