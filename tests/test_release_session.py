@@ -57,6 +57,7 @@ POLICY = ["uv", "run", "python", "scripts/release.py", "policy"]
 PREFLIGHT = ["uv", "run", "python", "scripts/release.py", "preflight", "--pr", str(PR)]
 PREFLIGHT += ["--version", NEXT]
 PRICING = list(release.PI_PRICING_COMMAND)
+PROBES = [[backend, "--version"] for backend in release.SESSION_BACKENDS]
 GH_FIELDS = "headRefOid,headRefName,state,baseRefName,isCrossRepository"
 
 
@@ -131,6 +132,11 @@ class FakeRun:
         self.replan: object = None
         self.plans = 0
         self.returncodes = returncodes
+        # What each CLI's `--version` prints; a backend left out is not installed.
+        # An exception there is raised by the probe instead.
+        self.installed: dict[str, object] = {}
+        # The binary each backend's probe runs, by name: the bare name unless overridden.
+        self.binaries = {b: b for b in release.SESSION_BACKENDS}
 
     def _done(self, cmd, name: str, stdout: str = "") -> subprocess.CompletedProcess:
         return subprocess.CompletedProcess(cmd, self.returncodes.get(name, 0), stdout, "boom\n")
@@ -144,6 +150,13 @@ class FakeRun:
             self.plans += 1
             plan = self.replan if self.plans > 1 and self.replan is not None else self.updates
             return self._done(cmd, "updates", json.dumps(plan))
+        if len(cmd) == 2 and cmd[1] == "--version" and cmd[0] in self.binaries:
+            printed = self.installed.get(self.binaries[cmd[0]])
+            if isinstance(printed, BaseException):
+                raise printed
+            if printed is None:
+                return subprocess.CompletedProcess(cmd, 127, "", "not found\n")
+            return subprocess.CompletedProcess(cmd, 0, printed, "")
         if cmd in [u["argv"] for u in UPDATES]:
             return self._done(cmd, cmd[0] if cmd[0] == "claude" else "npm")
         if cmd == POLICY:
@@ -222,6 +235,7 @@ def test_session_runs_step_3_in_order_and_spends_only_after_the_typed_phrase(rep
     assert run.commands() == [
         ["gh", "pr", "view", str(PR), "--json", GH_FIELDS],
         list(release.UPDATES_COMMAND),
+        *PROBES,
         *[u["argv"] for u in UPDATES],
         POLICY,
         PREFLIGHT,
@@ -281,6 +295,82 @@ def test_declined_installs_are_skipped_and_the_preflight_still_decides(repo, cap
         capsys.readouterr().out
     )
     assert PREFLIGHT in run.commands()
+
+
+def test_a_cli_already_at_its_target_is_not_reinstalled(repo, capsys):
+    """#593: pi installed outside npm, already at the target, made npm fail with EEXIST."""
+    run = FakeRun(repo.head)
+    run.installed = {"pi": "1.6.0\n", "claude": "2.1.330 (Claude Code)\n"}
+    assert _session(repo, run, Answers("y", "y", PHRASE)) == 0
+    assert UPDATES[2]["argv"] not in run.commands()
+    assert UPDATES[0]["argv"] in run.commands()
+    assert UPDATES[1]["argv"] in run.commands()
+    assert "pi is already 1.6.0; no install needed" in capsys.readouterr().out
+
+
+def test_every_cli_at_its_target_asks_nothing_about_installs(repo, capsys):
+    run = FakeRun(repo.head)
+    run.installed = {
+        "codex": "codex-cli 0.172.0\n",
+        "claude": "2.1.331 (Claude Code)\n",
+        "pi": "1.6.0\n",
+    }
+    ask = Answers("y", PHRASE)
+    assert _session(repo, run, ask) == 0
+    assert not any(u["argv"] in run.commands() for u in UPDATES)
+    assert not any("installs" in q for q in ask.questions)
+    # The autoupdater can still move Claude Code before the evidence run.
+    assert "DISABLE_AUTOUPDATER=1" in capsys.readouterr().out
+
+
+def test_the_probe_runs_the_binary_an_amicus_bin_override_names(repo, capsys):
+    run = FakeRun(repo.head)
+    run.binaries = {"codex": "codex", "claude": "claude", "/opt/pi/bin/pi": "pi"}
+    run.installed = {"pi": "1.6.0\n"}
+    env = {
+        "PATH": os.environ.get("PATH", ""),
+        release.PI_MODEL_ENV: MODEL,
+        "AMICUS_PI_BIN": "/opt/pi/bin/pi",
+    }
+    assert _session(repo, run, Answers("y", "y", PHRASE), environ=env) == 0
+    assert ["/opt/pi/bin/pi", "--version"] in run.commands()
+    assert ["pi", "--version"] not in run.commands()
+    assert UPDATES[2]["argv"] not in run.commands()
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        subprocess.TimeoutExpired(["pi", "--version"], 10),
+        UnicodeDecodeError("utf-8", b"\xff", 0, 1, "invalid start byte"),
+        PermissionError("not executable"),
+    ],
+)
+def test_a_probe_that_stalls_or_cannot_be_read_still_offers_the_install(repo, capsys, error):
+    run = FakeRun(repo.head)
+    run.installed = {"pi": error}
+    assert _session(repo, run, Answers("y", "y", PHRASE)) == 0
+    assert UPDATES[2]["argv"] in run.commands()
+
+
+@pytest.mark.parametrize(
+    "printed",
+    [
+        "1.6.0-rc.1\n",
+        "1.6.0+b1\n",
+        "1.6.0.1\n",
+        "1.6.0dev\n",
+        "v1.6.0x\n",
+        "1.6.0 or 1.5.9\n",
+        "1.6\n",
+        "",
+    ],
+)
+def test_a_version_that_is_not_exactly_the_target_still_offers_the_install(repo, capsys, printed):
+    run = FakeRun(repo.head)
+    run.installed = {"pi": printed}
+    assert _session(repo, run, Answers("y", "y", PHRASE)) == 0
+    assert UPDATES[2]["argv"] in run.commands()
 
 
 @pytest.mark.parametrize("answer", ["n", "", EOFError])
@@ -652,6 +742,7 @@ def test_a_fix_session_plans_and_checks_with_fix_and_says_what_it_holds(repo, ca
     assert run.commands() == [
         ["gh", "pr", "view", str(PR), "--json", GH_FIELDS],
         run.updates_command,
+        *PROBES,
         POLICY,
         run.preflight,
         PRICING,

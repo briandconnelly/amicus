@@ -834,6 +834,14 @@ UPDATES_COMMAND = (
     "--json",
 )
 PI_PRICING_COMMAND = ("uv", "run", "python", "scripts/check_pi_pricing.py")
+# A release in a CLI's `--version` output (`codex-cli 0.172.0`, `2.1.331 (Claude Code)`), with
+# any prerelease or build suffix, so `1.6.1-rc.1` never reads as `1.6.1`.
+# The whole token is matched, so `1.6.0.1` and `1.6.0dev` never read as `1.6.0`.
+_CLI_RELEASE = re.compile(
+    r"(?<![0-9A-Za-z.+-])\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?(?![0-9A-Za-z.+-])"
+)
+# How long a CLI's `--version` may take before the install is offered anyway.
+CLI_VERSION_TIMEOUT = 10
 # Values recorded from pi's models.json: what shapes the gate and cannot carry a secret.
 # Every other key is named with its value left out, and a value that starts with `!`
 # (a shell command) or `$` (an environment variable) is never printed (RELEASING step 3).
@@ -1132,8 +1140,13 @@ def _session_updates(ctx: Context, cwd: Path, *, fix: bool = False) -> tuple[lis
     updates, problems = _update_plan(ctx, cwd, fix=fix)
     if problems:
         return updates, problems
+    pending = []
     for update in updates:
-        print(f"  {_shown(update['argv'], update['env'])}")
+        if _installed_version(ctx, cwd, update["backend"]) == update["version"]:
+            print(f"  {update['backend']} is already {update['version']}; no install needed")
+        else:
+            pending.append(update)
+            print(f"  {_shown(update['argv'], update['env'])}")
     for update in updates:
         if update.get("held_below"):
             print(
@@ -1143,15 +1156,41 @@ def _session_updates(ctx: Context, cwd: Path, *, fix: bool = False) -> tuple[lis
             )
     print("Close every other Claude Code session first, or restart it with DISABLE_AUTOUPDATER=1,")
     print("so nothing moves Claude Code between these installs and the evidence run.")
+    if not pending:
+        return updates, []
+    print("A CLI installed another way (Homebrew, a self-installer) makes npm fail; decline and")
+    print("update it by its own route, and the preflight below checks the version it reports.")
     if not _yes(ctx, "Run these installs now? [y/N] "):
         target = "these versions" if fix else "npm's latest"
         print(f"Skipped. The preflight below fails if a CLI is not at {target}.")
         return updates, []
-    for update in updates:
+    for update in pending:
         problems = _run_step(ctx, cwd, update["argv"], update["env"])
         if problems:
             return updates, problems
     return updates, []
+
+
+def _installed_version(ctx: Context, cwd: Path, backend: str) -> str | None:
+    """The release the backend's CLI reports for `--version`, resolved as the evidence
+    recorder resolves it (an `AMICUS_<BACKEND>_BIN` override, else the name on PATH), or None
+    when it is missing, fails, stalls or is ambiguous. None only means the install is offered,
+    so the preflight still decides."""
+    binary = ctx.environ.get(f"AMICUS_{backend.upper()}_BIN") or backend
+    try:
+        proc = ctx.run(
+            [binary, "--version"],
+            cwd=cwd,
+            env=dict(ctx.environ),
+            capture_output=True,
+            text=True,
+            timeout=CLI_VERSION_TIMEOUT,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError, ValueError):
+        return None
+    found = set(_CLI_RELEASE.findall(proc.stdout or "")) if proc.returncode == 0 else set()
+    return found.pop() if len(found) == 1 else None
 
 
 def _session_checks(
