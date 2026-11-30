@@ -198,6 +198,13 @@ A `null` there means no loaded plugin declares one.
 The `amicus://backends/{backend}` resource is always the full entry.
 `amicus_capabilities(detail="contracts")` is removed: pass `include_tool_details=false` for the same rowless payload, and `detail` now selects only how much each `tool_details` row carries (`summary` is `name`, `cost`, `stability`, `backends`; `full` adds the rest, including `error_codes`).
 
+## Upgrading from 0.17.0
+
+Nothing in this release breaks a 0.17.0 caller, and `RESULT_FORMAT` does not move, so a result a 0.17.0 server stored stays readable.
+The fingerprint stays `amicus/0.1/schema-83`, so a fingerprint-aware client need not re-read the catalog.
+pi 1.7 is now a supported version, so `amicus_backends` no longer warns on it.
+The `collaborating-with-amicus` skill now asks for the user's authorization before a model-only request falls back to `pi` (#526).
+
 ## Upgrading from 0.16.0
 
 Nothing in this release breaks a 0.16.0 caller, and `RESULT_FORMAT` does not move, so a result a 0.16.0 server stored stays readable.

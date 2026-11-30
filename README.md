@@ -50,7 +50,7 @@ Point your client at the same command the plugins use, pinned to a published rel
   "mcpServers": {
     "amicus": {
       "command": "uvx",
-      "args": ["--from", "git+https://github.com/briandconnelly/amicus.git@v0.17.0", "amicus-mcp"],
+      "args": ["--from", "git+https://github.com/briandconnelly/amicus.git@v0.18.0", "amicus-mcp"],
       "env": { "AMICUS_BACKENDS": "codex,claude" }
     }
   }
@@ -166,9 +166,9 @@ settings onto the new ones.
 
 ## Status and known limits
 
-amicus 0.17.0 can serve the `collaborating-with-amicus` skill over the MCP skills extension
-(`AMICUS_SERVE_SKILL=1`) for clients installed without the plugin. See
-[`docs/MIGRATION.md`](docs/MIGRATION.md#upgrading-from-0160) for upgrade notes and
+amicus 0.18.0 can serve the `collaborating-with-amicus` skill over the MCP skills extension
+(`AMICUS_SERVE_SKILL=1`) for clients installed without the plugin, and supports pi 1.7. See
+[`docs/MIGRATION.md`](docs/MIGRATION.md#upgrading-from-0170) for upgrade notes and
 [`CHANGELOG.md`](CHANGELOG.md) for every user-visible change.
 
 Known limits:
