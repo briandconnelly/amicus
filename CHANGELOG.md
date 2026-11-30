@@ -20,6 +20,12 @@ per-change, as its own lead says.
 
 ## [Unreleased]
 
+### Changed
+
+- pi 1.7 is now a supported version, so `amicus_backends` no longer warns on it.
+  `docs/pi-help/1.7.0/` records its `--help`, which adds only `--agent-dir` and drops
+  `PI_TELEMETRY`; neither is something amicus sends or reads. No paid call was made (#595).
+
 ### Fixed
 
 - The release command block checks that the PR is ready and still points to the release
