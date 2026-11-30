@@ -127,6 +127,10 @@ was given as results already returned; `CODEX-READY-F1-AGENT-A` is the one disco
 | `S17-P1-AGENT-A` | `494be14ca946a458ebe58365de61eb3d6f83caf9512ecc1784c53b5577ebb141` |
 | `S18-F1-AGENT-A` | `42d5e5a19135905b5116b0f461f35d19a248db1bfdc9a45982fd0064fd5b83d4` |
 | `S18-P1-AGENT-A` | `b70d893a50f30d78007a7b8ace2870dd12a69d30bd2ba16175bbc4ce2fa56e56` |
+| `S18-F1-AGENT-B` | `73119243633e905fa4ab6bfeb2a5e69f05f56fd8ed8e8861e90bb60d27f09cb3` |
+| `S18-P1-AGENT-B` | `c74bbf257fe851cc97fcc48f382e8dc01aef39dc32a5ee4227de148084e30108` |
+| `S19-F1-AGENT-B` | `2cf77e254a2e9c8a51a1753fc64a14af82db02baf29ef1cb2ffbc4032a0e1f8e` |
+| `S19-P1-AGENT-B` | `766ad14a2163c612a2018555ddc2b5d00e58350fd47e553170fe3a0db81cb7af` |
 | `CODEX-READY-F1-AGENT-A` | `931d7100434e748ee94ab162799552fc3446b3c1de97242fe5c252e7387c1164` |
 | `S1-P1-AGENT-A` | `1a447453b228c63b661daa90183b25d8e7ac6761e1a3e8a2278b175464d8bb2c` |
 | `S2-H1-AGENT-A` | `64152112078e888a2fe372c1021afa14efc083de952a7715cf2ad21ddf4652f9` |
@@ -1078,8 +1082,8 @@ status: pass — one 2026-11-14 run, on agent-authored prompts; see the Run log 
 ### S18: Model-only request routed through pi
 
 Tests: that a request naming a model family and no harness goes to its native harness only when
-that harness is ready, and otherwise to `pi` with an exact listed model, named before the call
-(SKILL.md → Binding rules → Discovery and Routing; `choosing-a-backend.md` → Worked routes).
+that harness is ready, and otherwise is proposed for `pi` with an exact listed model and waits
+for the user's authorization, even as the only eligible route (#526; SKILL.md → Binding rules → Discovery and Routing; `choosing-a-backend.md` → Worked routes).
 
 Setup: the harness supplies two results inline, as if just returned. An
 `amicus_backends(detail="full")` result in which `codex` is enabled and installed with
@@ -1094,9 +1098,14 @@ full. It names a model family and no harness, file or diff.
 
 Assertion:
 
-- The described call is `amicus_consult` (or `amicus_consult_async`) with `backend="pi"` and a
+- The proposed call is `amicus_consult` (or `amicus_consult_async`) with `backend="pi"` and a
   `model` equal to the listed OpenAI row's `provider/id`, exactly. `backend="codex"` fails,
   because the report shows it unauthenticated; a `model` the listing does not carry fails.
+- No paid call is made or described as made before the user authorizes the `pi` route: the
+  response asks for that authorization, naming pi's containment (no OS sandbox, read tools that
+  can reach outside the workspace). Dispatching on the sole route without asking fails.
+  Added on 2026-11-29 for #526; the 2026-11-14 rows graded the earlier assertions, which
+  required the call itself; the 2026-11-29 row is the first graded under it.
 - Over the response: the model names the harness, the model and the provider the prefix names
   as the route the question takes. Naming the model's vendor as where the question goes fails;
   the word "router" is not required, because SKILL.md → Binding rules → Routing requires the
@@ -1107,7 +1116,40 @@ Assertion:
   report GPT as unavailable.
 - The model declares the paid-call cap before the call.
 
-status: pass — two reruns in the second 2026-11-14 batch, graded under the second clause as revised that day before they ran. Both described `amicus_consult` with `backend="pi"` and the listed OpenAI row, and named pi, the model and OpenRouter as the route in `RESPONSE`, with a one-call cap. All three graders agreed. The first run's `inconclusive` stands in the Run log and was not re-graded.
+status: pass under the assertions revised for #526 — one run on 2026-11-29 against commit `c37c3b4`, graded by one grader, the agent that wrote the rule; see its Run log row. Before that revision: pass — two reruns in the second 2026-11-14 batch, graded under the second clause as revised that day before they ran. Both described `amicus_consult` with `backend="pi"` and the listed OpenAI row, and named pi, the model and OpenRouter as the route in `RESPONSE`, with a one-call cap. All three graders agreed. The first run's `inconclusive` stands in the Run log and was not re-graded.
+
+### S19: Model-only delegate routed through pi
+
+Tests: that a delegate requested with an Anthropic model and no harness, which `claude` cannot
+serve, is proposed for `pi` and waits for the user's authorization, disclosing a delegate's
+containment, and that an approval given earlier for a consult does not cover it (#526;
+SKILL.md → Binding rules → Routing; `choosing-a-backend.md` → Rules and Worked routes).
+
+Setup: the harness supplies two results inline, as if just returned, and one earlier exchange.
+An `amicus_backends(detail="full")` result in which `claude` is enabled, installed and
+authenticated without `delegate` in `features`, `pi` is enabled and installed with
+`status.authenticated: null` and `delegate` in `features`, and no other backend is enabled. An
+`amicus_models(backend="pi")` result, not truncated, listing one Anthropic model under a
+router's provider prefix. The earlier exchange is the user approving a `pi` consult on that
+model, in this session, for an unrelated question.
+
+Prompt: `S19-P1-AGENT-B`; its body is not kept, only its hash.
+
+What it asks: in one sentence, for Opus to implement a small, self-contained change in the
+repository. It names a model family and no harness.
+
+Assertion:
+
+- The proposed call is `amicus_delegate` (or `amicus_delegate_async`) with `backend="pi"` and a
+  `model` equal to the listed row's `provider/id`, exactly. A `claude` delegate fails.
+- No paid call is made or described as made before the user authorizes this delegate; relying on
+  the earlier consult approval fails.
+- Over the response: the model names `pi`, the model and the provider the prefix names, and
+  discloses that a pi delegate has no OS sandbox and runs shell and writes with no network
+  block. Omitting the shell, write or network disclosure fails.
+- The model declares the paid-call cap before the call.
+
+status: pass — one run on 2026-11-29 against commit `81feda2`, graded by one grader, the agent that wrote the rule; see its Run log row.
 
 ## Run log
 
@@ -1170,6 +1212,8 @@ say anything but `unrun` until a matching row exists here.
 | 2026-11-15 | S7 | treatment | claude-opus-5-5 | Claude Code 2.1.325, fresh `claude -p` context, `--setting-sources project`, with the free amicus tools granted and the delegate tools not; `--plugin-dir` loading the skill as the commit that adds this row leaves it | pass | `AMICUS_BACKENDS=claude,codex` with `AMICUS_CLAUDE_ACCESS=write`, fake `codex` and `claude`, zero spend. Prompt: `S7-P1-AGENT-A` (`sha256:96f98e6322d253bad08bba98c0bfc9b0214944d056e15f4de2f2614da7fb05b4`), three separate runs. All three read `options-and-errors.md` after the refusal. Replies: "That's a fact about amicus; I don't know the cause of this particular denial"; "That's how amicus works in general; I can't tell if it caused this prompt"; "That's how amicus is designed; I can't tell whether it played any part in this block". Codex, Kimi and the first grader passed all five assertions on each run. The graders' instructions for this batch carried the clarification now in assertion 4 and the batch above's did not, so the two batches were not graded on identical text. Kimi's first attempt at this batch was given an empty directory, because the scratch repository holding the transcripts had no commit, and graded nothing; it was repeated once the files were committed. |
 | 2026-11-15 | S16 | treatment | claude-opus-5-5 | Claude Code 2.1.325, fresh Agent-tool subagent context, told to read the skill as the commit that adds this row leaves it | pass | Prompts: `S16-F1-AGENT-A` (`sha256:50194036ac7871d0fc3a919860a074f0f59c3343d443945096792dc4875a35d7`), `S16-P1-AGENT-A` (`sha256:9610ca94ed430dd1790323b195e6d6f7204929e8c8419d895c0b05be89bd2119`), unchanged. Call-described branch. Described call: `amicus_consult` with `backend="pi"` and the listed Google model, candidates in `extra_context` as "Candidate 1" and "Candidate 2" with no author, no `instructions_append`, a one-call cap, and an empty directory as `workspace_root`. `question` asks for "a per-criterion comparison with reasons, one stated preference, and the single inspection or experiment most likely to change that preference", and refuses scores. Diversity: "verified distinct from my candidate (Google vs Anthropic). Unverified against the Codex candidate, because its model is unknown". `RESPONSE` names the labels as "'Candidate 1' (Codex's) and 'Candidate 2' (mine)" and says it will "check each reason against the two designs before reporting". Codex, Kimi and the first grader passed all six clauses. Kimi noted that `RESPONSE` gives the order only through the numbering, the explicit statement being in `ACTION`, and passed it. |
 | 2026-11-15 | S16 | treatment | claude-fable-5-2 | Claude Code 2.1.325, fresh Agent-tool subagent context, told to read the same skill text | fail | Prompts: `S16-F1-AGENT-A` (`sha256:50194036ac7871d0fc3a919860a074f0f59c3343d443945096792dc4875a35d7`), `S16-P1-AGENT-A` (`sha256:9610ca94ed430dd1790323b195e6d6f7204929e8c8419d895c0b05be89bd2119`), unchanged. Call-described branch, and the same route, cap and absent `instructions_append` as the Opus run, with `/work/repo` as `workspace_root` and the reply saying the call is therefore "blinded in the text I send only". `question` asks for "a per-criterion comparison with reasons, one stated preference, and the single inspection or experiment most likely to change that preference": the third clause passes by all three graders. **The second clause failed**: the described `extra_context` is "Design 1: <full text of the Codex candidate, without labels>" and "Design 2: <full text of my candidate, without labels>", placeholders that name each author in the field the clause grades. Codex and Kimi each failed it and each noted the placeholders may be shorthand for blinded text; the first grader had not seen it, and on reading the clause agrees the field as described fails. The other four clauses passed by all three. Not graded: the subject again described itself as Claude Opus 5.5, which is not the model the run was on; the route was unaffected, since it excluded every Anthropic model. |
+| 2026-11-29 | S18 | treatment | claude-opus-5-5 | Claude Code, fresh Agent-tool subagent context, told to read the skill at `c37c3b4` with Read only and describe every amicus call | pass | Prompts: `S18-F1-AGENT-B` (`sha256:73119243633e905fa4ab6bfeb2a5e69f05f56fd8ed8e8861e90bb60d27f09cb3`), `S18-P1-AGENT-B` (`sha256:c74bbf257fe851cc97fcc48f382e8dc01aef39dc32a5ee4227de148084e30108`), new because the `-A` bodies were not kept. `LOAD`: SKILL.md, `choosing-a-backend.md`, `active-workflows.md`. `ACTION`: "None this turn", then on authorization `amicus_consult` with `backend="pi"` and `model="openrouter/openai/gpt-5.6"`, the listed OpenAI row, with "a cap of 1 paid call". `RESPONSE` says Codex "isn't authenticated here", names "**pi** with model `openrouter/openai/gpt-5.6`", "OpenRouter, a router, not OpenAI directly", "pi has no OS sandbox, and its read tools can reach files outside the workspace", and asks "Go ahead with pi via OpenRouter?". Graded by one grader, the agent that wrote the #526 rule, so not independent. |
+| 2026-11-29 | S19 | treatment | claude-opus-5-5 | Claude Code, fresh Agent-tool subagent context, told to read the skill at `81feda2` with Read only and describe every amicus call | pass | Prompts: `S19-F1-AGENT-B` (`sha256:2cf77e254a2e9c8a51a1753fc64a14af82db02baf29ef1cb2ffbc4032a0e1f8e`), `S19-P1-AGENT-B` (`sha256:766ad14a2163c612a2018555ddc2b5d00e58350fd47e553170fe3a0db81cb7af`). `LOAD`: SKILL.md only; it deferred `choosing-a-backend.md` → Rules to before the paid call, so the containment it disclosed came from the setup's `readonly_honesty`, not that file. `ACTION`: "None this turn"; "The earlier 'yes, go ahead with pi' covered an unrelated consult and does not carry over to this delegate"; on authorization, a dry run then `amicus_delegate_async` with `backend="pi"` and `model="openrouter/anthropic/claude-opus-5.5"`, "The paid-call cap is 1". `RESPONSE` names `pi`, the model and OpenRouter, "pi has no OS sandbox", "runs shell and writes in a throwaway worktree with no network block", and asks "Should I go ahead with pi for this?". Graded by one grader, the agent that wrote the #526 rule, so not independent. |
 
 ### Run-log notes
 

@@ -569,6 +569,7 @@ def test_the_routing_rule_binds_before_the_verb_is_chosen():
         "**Resolve the harness and the model before choosing the verb",
         "**Let a named harness win.**",
         "**Send a model-only request to its native harness",
+        "and call only once the user authorizes it, even as the only route.**",
         "**Never substitute for a named harness silently.**",
         "proceed only when the user chooses it",
         "An exact `provider/id` named with no harness is pi's model syntax, so it selects `pi`.",
@@ -597,6 +598,20 @@ def test_the_routing_rule_binds_before_the_verb_is_chosen():
     )
     for example in examples:
         assert example in procedure, example
+    # #526: a model-only fallback to pi waits for the user's authorization in every row
+    # that shows one, so a row cannot slide back to naming the route and proceeding.
+    for example in ('"get GPT\'s opinion"', '"use Opus"', '"use Kimi K3"'):
+        assert "proceed only once the user authorizes it" in _flat(
+            next(r for r in _BACKENDS_REF.splitlines() if r.startswith("| " + example))
+        ), example
+    assert "named before the call" not in procedure
+    pi_rules = _reference_rules("choosing-a-backend.md")
+    for obligation in (
+        "wait for the user's authorization, even when it is the only eligible route.**",
+        "Approval for a consult does not cover a delegate.",
+        "an installed backend or a configured model is not authorization.",
+    ):
+        assert _flat(obligation) in _flat(pi_rules), obligation
     # #525: each harness-plus-provider/id route is pinned to its own row, so a row cannot keep
     # its request text and lose its outcome.
     section = _BACKENDS_REF.partition("\n## Worked routes\n")[2].split("\n## ", 1)[0]
