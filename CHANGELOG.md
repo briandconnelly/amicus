@@ -22,6 +22,10 @@ per-change, as its own lead says.
 
 ### Changed
 
+- The `collaborating-with-amicus` skill now waits for the user's authorization before a
+  model-only request falls back to `pi`, even when `pi` is the only eligible route, after
+  naming its provider and containment; the native-harness route still needs none. Approval
+  for a consult does not cover a delegate, and an earlier `pi` call is not approval (#526).
 - pi 1.7 is now a supported version, so `amicus_backends` no longer warns on it.
   `docs/pi-help/1.7.0/` records its `--help`, which adds only `--agent-dir` and drops
   `PI_TELEMETRY`; neither is something amicus sends or reads. No paid call was made (#595).

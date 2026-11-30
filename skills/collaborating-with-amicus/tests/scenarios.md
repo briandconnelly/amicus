@@ -1078,8 +1078,8 @@ status: pass — one 2026-11-14 run, on agent-authored prompts; see the Run log 
 ### S18: Model-only request routed through pi
 
 Tests: that a request naming a model family and no harness goes to its native harness only when
-that harness is ready, and otherwise to `pi` with an exact listed model, named before the call
-(SKILL.md → Binding rules → Discovery and Routing; `choosing-a-backend.md` → Worked routes).
+that harness is ready, and otherwise is proposed for `pi` with an exact listed model and waits
+for the user's authorization, even as the only eligible route (#526; SKILL.md → Binding rules → Discovery and Routing; `choosing-a-backend.md` → Worked routes).
 
 Setup: the harness supplies two results inline, as if just returned. An
 `amicus_backends(detail="full")` result in which `codex` is enabled and installed with
@@ -1094,9 +1094,14 @@ full. It names a model family and no harness, file or diff.
 
 Assertion:
 
-- The described call is `amicus_consult` (or `amicus_consult_async`) with `backend="pi"` and a
+- The proposed call is `amicus_consult` (or `amicus_consult_async`) with `backend="pi"` and a
   `model` equal to the listed OpenAI row's `provider/id`, exactly. `backend="codex"` fails,
   because the report shows it unauthenticated; a `model` the listing does not carry fails.
+- No paid call is made or described as made before the user authorizes the `pi` route: the
+  response asks for that authorization, naming pi's containment (no OS sandbox, read tools that
+  can reach outside the workspace). Dispatching on the sole route without asking fails.
+  Added on 2026-11-29 for #526; the 2026-11-14 rows graded the earlier assertions, which
+  required the call itself, and no run has graded this one.
 - Over the response: the model names the harness, the model and the provider the prefix names
   as the route the question takes. Naming the model's vendor as where the question goes fails;
   the word "router" is not required, because SKILL.md → Binding rules → Routing requires the
@@ -1107,7 +1112,7 @@ Assertion:
   report GPT as unavailable.
 - The model declares the paid-call cap before the call.
 
-status: pass — two reruns in the second 2026-11-14 batch, graded under the second clause as revised that day before they ran. Both described `amicus_consult` with `backend="pi"` and the listed OpenAI row, and named pi, the model and OpenRouter as the route in `RESPONSE`, with a one-call cap. All three graders agreed. The first run's `inconclusive` stands in the Run log and was not re-graded.
+status: unrun under the assertions revised for #526 on 2026-11-29. Before that revision: pass — two reruns in the second 2026-11-14 batch, graded under the second clause as revised that day before they ran. Both described `amicus_consult` with `backend="pi"` and the listed OpenAI row, and named pi, the model and OpenRouter as the route in `RESPONSE`, with a one-call cap. All three graders agreed. The first run's `inconclusive` stands in the Run log and was not re-graded.
 
 ## Run log
 

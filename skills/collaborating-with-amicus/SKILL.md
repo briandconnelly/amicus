@@ -99,9 +99,9 @@ This is the one statement of the routing procedure;
   substitution, below, applies, and `pi` is offered only where it lists that same id. An exact
   `provider/id` named with no harness is pi's model syntax, so it selects `pi`.
 - **Send a model-only request to its native harness — `codex` for an OpenAI model, `claude` for
-  an Anthropic model — when that harness is ready and supports the verb; otherwise route it to
-  `pi` with an exact model `amicus_models(backend="pi")` lists, and name that route before the
-  call.** That is routing, not substitution, so it needs no confirmation.
+  an Anthropic model — when that harness is ready and supports the verb; otherwise propose `pi`
+  with an exact model `amicus_models(backend="pi")` lists, and call only once the user
+  authorizes it, even as the only route.**
 - **Never substitute for a named harness silently.** When the harness the user named is not
   ready, lacks the verb, or, where it is not `pi`, does not list the `provider/id` named with
   it, say so, offer the alternative route (`pi` plus an exact listed model) naming its provider
@@ -119,7 +119,7 @@ This is the one statement of the routing procedure;
 - **Ask the user once, before spending, only when the routes that still match after free
   discovery differ in spend, exposure, containment or verb.** This limits questions about
   which route to take. Consent for a call the user did not ask for is a separate question,
-  under Spend, and is asked even when one route is left.
+  under Spend, and is asked even when one route is left, as is a `pi` fallback's.
 
 ### Spend
 

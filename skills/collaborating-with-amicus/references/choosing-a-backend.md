@@ -14,6 +14,16 @@ are governed by SKILL.md → Binding rules → Discovery, Routing and Composed w
 `access` and `config_mode` decision by Scope and inputs, and data exposure by Data
 exposure; they are not restated here. These are this file's own:
 
+- **Before a model-only request falls back to `pi`, name `pi`, the exact model, the provider
+  its prefix names (which may be a router), what the call will send, and its containment, and
+  wait for the user's authorization, even when it is the only eligible route.** Containment
+  means pi has no OS sandbox and its read tools can reach outside the workspace; for a delegate,
+  add shell and writes with no network block. Authorization is the user's explicit choice of
+  that route — naming `pi` with the provider, giving the exact `provider/id`, or accepting the
+  disclosed proposal — and covers that call as disclosed. Reuse it only where the user made it
+  standing, for this session unless they said longer, and ask again when the provider, the verb
+  or what is sent changes. Approval for a consult does not cover a delegate. An earlier call
+  through `pi`, an installed backend or a configured model is not authorization.
 - **Never spend a paid call to break a tie** between backends, or between models on one
   backend, that are equally suitable.
 - **For `pi`, pass `model` as an exact `provider/id` that `amicus_models(backend="pi")` lists,
@@ -43,20 +53,20 @@ Worked examples, each after `amicus_backends(detail="full")`:
 | --- | --- |
 | "collaborate with codex" | `codex`; its default model unless one is named |
 | "ask kimi" | the removed `kimi` harness; explain its removal and offer `pi` with an exact listed model, proceeding only when the user chooses it |
-| "get GPT's opinion" | `codex` when it is ready; otherwise `pi` with a listed OpenAI `provider/id`, named before the call |
+| "get GPT's opinion" | `codex` when it is ready; otherwise propose `pi` with a listed OpenAI `provider/id`, naming its provider and containment, and proceed only once the user authorizes it |
 | "collaborate with codex" while `codex` is not ready | say so and offer `pi` with a listed OpenAI `provider/id`, proceeding only on the user's choice |
-| "use Opus" | `claude` when it is ready and supports the verb, deciding `access` up front, because a `claude` consult defaults to `toolless` and cannot read the repository; otherwise `pi` with a listed Anthropic `provider/id`, named before the call. A delegate is not on `claude`, so it goes to `pi` the same way |
+| "use Opus" | `claude` when it is ready and supports the verb, deciding `access` up front, because a `claude` consult defaults to `toolless` and cannot read the repository; otherwise propose `pi` with a listed Anthropic `provider/id`, naming its provider and containment, and proceed only once the user authorizes it, even when it is the only eligible route. A delegate is not on `claude`, so it takes the same `pi` proposal, which also discloses shell and writes with no network block; approval for a consult does not cover it |
 | "have Claude adversarially review this" while `claude` is not ready | no eligible route: only `claude` has `adversarial_review`, so say so rather than switching harness or verb |
 | "use `<provider>/<id>`" (an exact `provider/id`) | `pi` with that `model`, once `amicus_models(backend="pi")` lists it; its egress is the provider the prefix names, which may be a router rather than the model's vendor, or the endpoint pi's `models.json` sets for it |
 | "ask pi to use `<provider>/<id>`" | `pi`, the named harness, with that `model`: the two selectors agree |
 | "ask codex to use `<provider>/<id>`", `codex` is ready and supports the verb, and `amicus_models(backend="codex")` lists that exact id | `codex`, as the named harness, with that `model` |
 | "ask codex to use `<provider>/<id>`", and that listing does not show the id | no call yet: say the `codex` listing does not confirm the pair; where `amicus_models(backend="pi")` lists that exact id and `pi` supports the verb, offer `pi` with it, naming its provider and containment, and proceed only on the user's choice; where it does not, report that no confirmed route exists |
-| "use Kimi K3" | `pi` with a listed `provider/id` for that model, named before the call |
+| "use Kimi K3" | no native harness, so propose `pi` with a listed `provider/id` for that model, naming its provider and containment, and proceed only once the user authorizes it |
 
 ## Choosing among pi's listed models
 
 `amicus_models(backend="pi")` can list several hundred rows, and amicus does not rank them. When
-the user named a model, SKILL.md → Binding rules → Routing has already chosen; this section is
+the user named a model, SKILL.md → Binding rules → Routing has already chosen the route, and says when it needs the user's authorization; this section is
 for the request that names none ("a cheap second opinion", "something that is not you").
 
 What the listing establishes, and what it does not:
