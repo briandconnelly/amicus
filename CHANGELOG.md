@@ -22,6 +22,11 @@ per-change, as its own lead says.
 
 ### Changed
 
+- `docs/claude-help/2.1.333/` records the `--help` of Claude Code 2.1.333, which every 2.x
+  release already satisfied: it differs from the 2.1.332 capture only in the `doctor`
+  subcommand's description, and the 2.1.333 notes change no flag amicus sends; the one that
+  names one, `--tools`, now rejects a list given as several values, and amicus passes each list
+  as one value. No paid call was made.
 - The README contrasts amicus with Claude Code's experimental advisor mode.
 - The `collaborating-with-amicus` skill now asks for selected excerpts rather than a pasted
   conversation, continues past a failed optional consult while a required one stays pending,
