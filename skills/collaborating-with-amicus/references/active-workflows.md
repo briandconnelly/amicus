@@ -39,6 +39,9 @@ Include:
   reproduction. Attach it; do not describe it.
 - **Constraints and acceptance criteria.** What a good answer must satisfy.
 - **What has already been tried, and what happened.** Especially failed fixes.
+- **Selected excerpts, not the conversation.** The few error messages, tool outputs and
+  decisions the question turns on, in `extra_context`; a pasted transcript costs tokens, sends
+  more to the provider and buries the evidence.
 - **The explicit unknowns.** What you could not determine, and why.
 - **The deliverable.** A ranked list, a yes/no with reasoning, a patch, a test plan.
 

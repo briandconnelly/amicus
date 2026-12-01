@@ -17,6 +17,8 @@ failed amicus response, a failed resource read or a host's denial, and before pa
   enabled, whichever backend the call names.** Give the policy as a fact about amicus, never
   as the reason for this denial. Say the cause of the denial is unknown, and name no backend
   as its cause, unless the host gave evidence of one.
+- **When a consult you chose to make fails, report that and continue where the task allows.**
+  A review the user or the project requires stays pending instead.
 - **Read `error.code` and, when present, `error.repair`; never infer a fix from the message
   prose.**
 - **Never retry a call whose failing condition has not changed**, except the keyed replay the
