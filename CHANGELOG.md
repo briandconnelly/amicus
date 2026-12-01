@@ -20,6 +20,14 @@ per-change, as its own lead says.
 
 ## [Unreleased]
 
+### Changed
+
+- `docs/claude-help/2.1.333/` records the `--help` of Claude Code 2.1.333, which every 2.x
+  release already satisfied: it differs from the 2.1.332 capture only in the `doctor`
+  subcommand's description, and the 2.1.333 notes change no flag amicus sends; the one that
+  names one, `--tools`, now rejects a list given as several values, and amicus passes each list
+  as one value. No paid call was made.
+
 ## [0.18.0] - 2026-11-30
 
 This release makes the `collaborating-with-amicus` skill ask before a model-only request falls
