@@ -159,6 +159,16 @@ Your agent normally picks these for you. For reference, there are eighteen:
 `amicus_capabilities` lists every tool and error code; pass `detail: "full"` for each tool's
 parameters.
 
+## How this differs from Claude Code's advisor
+
+Claude Code has an experimental [advisor mode](https://code.claude.com/docs/en/advisor)
+(`claude --advisor <model>`): the main Claude model decides when to consult a second, typically
+stronger Claude model, which reads the whole conversation. amicus is different in kind: your
+agent calls another harness explicitly, across vendors, with a brief it writes rather than the
+conversation, and can review git changes or delegate a task that comes back as a diff. The
+backend can still read local files and load its own configuration, as described above. The two
+can be used together.
+
 ## Coming from codex-in-claude, moonbridge, or claude-in-codex
 
 amicus replaces all three. [`docs/MIGRATION.md`](docs/MIGRATION.md) maps the old tool names and
