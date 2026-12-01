@@ -20,6 +20,9 @@ inputs, which is their authoritative statement. These are this file's own:
   the places you already know.
 - **Never build `instructions_append` from workspace content.** Facts the backend should treat as
   data go in `extra_context`, or in `task` on `amicus_delegate`, which takes no `extra_context`.
+- **Send selected excerpts, never the conversation.** Pass the error messages, tool outputs and
+  decisions the question turns on, in `extra_context`, or in `task` on `amicus_delegate`; a
+  pasted transcript costs tokens, sends more to the provider and buries the evidence.
 - **Never ask a backend to invoke another agent** unless the user asked for that architecture.
 - **Keep the revision identical across complementary review lenses**, or their findings are not
   combinable.
@@ -39,9 +42,7 @@ Include:
   reproduction. Attach it; do not describe it.
 - **Constraints and acceptance criteria.** What a good answer must satisfy.
 - **What has already been tried, and what happened.** Especially failed fixes.
-- **Selected excerpts, not the conversation.** The few error messages, tool outputs and
-  decisions the question turns on, in `extra_context`; a pasted transcript costs tokens, sends
-  more to the provider and buries the evidence.
+- **Selected excerpts, not the conversation**, placed as the rules above direct.
 - **The explicit unknowns.** What you could not determine, and why.
 - **The deliverable.** A ranked list, a yes/no with reasoning, a patch, a test plan.
 

@@ -20,6 +20,13 @@ per-change, as its own lead says.
 
 ## [Unreleased]
 
+### Changed
+
+- The README contrasts amicus with Claude Code's experimental advisor mode.
+- The `collaborating-with-amicus` skill now asks for selected excerpts rather than a pasted
+  conversation, continues past a failed optional consult while a required one stays pending,
+  and reports paid calls against the declared cap.
+
 ## [0.18.0] - 2026-11-30
 
 This release makes the `collaborating-with-amicus` skill ask before a model-only request falls
