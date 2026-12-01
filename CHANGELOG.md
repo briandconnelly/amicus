@@ -27,6 +27,10 @@ per-change, as its own lead says.
   subcommand's description, and the 2.1.333 notes change no flag amicus sends; the one that
   names one, `--tools`, now rejects a list given as several values, and amicus passes each list
   as one value. No paid call was made.
+- The README contrasts amicus with Claude Code's experimental advisor mode.
+- The `collaborating-with-amicus` skill now asks for selected excerpts rather than a pasted
+  conversation, continues past a failed optional consult while a required one stays pending,
+  and reports paid calls against the declared cap.
 
 ## [0.18.0] - 2026-11-30
 
