@@ -550,3 +550,36 @@ def test_without_the_probe_nothing_is_observed(docs):
     _capture(docs, "codex", CODEX_NEW, ["--model"])
     line = _codex_line(_brief(docs))
     assert "Observed" not in line and "Draft, yours" not in line
+
+
+def test_a_relative_codex_bin_is_resolved_before_the_scratch_directory(tmp_path, monkeypatch):
+    """Copilot on #609: the probes run inside a scratch directory, where a path relative to
+    the caller's directory names nothing."""
+    tool = tmp_path / "bin" / "codex"
+    tool.parent.mkdir()
+    tool.write_text("#!/bin/sh\n")
+    tool.chmod(0o755)
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("AMICUS_CODEX_BIN", "./bin/codex")
+    seen: list[str] = []
+    monkeypatch.setattr(compat, "read_version", lambda b: seen.append(b) or CODEX_NEW)
+
+    class FakeScratch:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return None
+
+        def run(self, argv):
+            seen.append(argv[0])
+            return compat.Run(tuple(argv), 0, "help\n")
+
+    monkeypatch.setattr(compat, "Scratch", FakeScratch)
+    assert compat.probe_installed_codex() == (CODEX_NEW, "help\n")
+    assert seen == [str(tool.resolve())] * 2
+
+
+def test_a_codex_bin_that_cannot_be_found_reads_as_unreadable(monkeypatch):
+    monkeypatch.setenv("AMICUS_CODEX_BIN", "/nonexistent/codex")
+    assert compat.probe_installed_codex() == (None, None)

@@ -724,6 +724,21 @@ def _print_fix_notes(*, fix: bool, warnings: list[str]) -> None:
         print("Say in the release PR why these changes ship with the fix.", file=sys.stderr)
 
 
+def _preflight_ci_problems(ctx: Context, pr: int, head: str, wait: float) -> list[str]:
+    """The gate in CI on `head`, waited for up to `wait` seconds; after a wait the PR is read
+    again, because it can move meanwhile and the evidence must cover the head it merges."""
+    problems = ci_problems(ctx, head, wait=wait)[1]
+    if wait > 0:
+        moved, moved_problems = _pull_request(ctx, pr)
+        problems += moved_problems
+        if moved is not None and moved["headRefOid"] != head:
+            problems.append(
+                f"PR #{pr}'s head moved to {moved['headRefOid']} while CI was waited for; "
+                f"the evidence would cover {head}, which it no longer merges"
+            )
+    return problems
+
+
 def cmd_preflight(ctx: Context, args: argparse.Namespace) -> int:
     version: str = args.version
     tag = f"v{version}"
@@ -768,7 +783,7 @@ def cmd_preflight(ctx: Context, args: argparse.Namespace) -> int:
             # The gate CI ran on the release commit: a failure found after the evidence would
             # mean a new commit and spending the quota again.
             print(f"reading the rule-2 gate's check runs on {head} (read-only):", flush=True)
-            problems += ci_problems(ctx, head, wait=args.wait_ci)[1]
+            problems += _preflight_ci_problems(ctx, args.pr, head, args.wait_ci)
 
     if problems:
         print(f"preflight for {version} does NOT hold; do not record evidence:", file=sys.stderr)

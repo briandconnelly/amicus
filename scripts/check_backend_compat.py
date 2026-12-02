@@ -2215,7 +2215,12 @@ def help_observation(
 def probe_installed_codex() -> tuple[str | None, str | None]:
     """The installed codex's release and its `exec --help`, as the evidence recorder resolves
     the binary (`AMICUS_CODEX_BIN`, else `codex` on PATH). Free: neither calls a model."""
-    binary = os.environ.get("AMICUS_CODEX_BIN") or "codex"
+    named = os.environ.get("AMICUS_CODEX_BIN") or "codex"
+    # Both probes run inside a scratch directory, so a relative path must be resolved here.
+    found = shutil.which(named)
+    if found is None:
+        return None, None
+    binary = str(Path(found).resolve())
     version = read_version(binary)
     with Scratch() as scratch:
         run = scratch.run([binary, *codex_contract.EXEC_HELP_ARGS])

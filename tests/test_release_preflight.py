@@ -465,3 +465,33 @@ def test_the_printed_evidence_command_records_the_fix_mode(layout, capsys):
     command = release.evidence_command(layout.worktree, NEXT, fix=True, override=True)
     assert command.endswith(f"--version {NEXT} --fix --override-fix-changelog")
     assert command in capsys.readouterr().out
+
+
+# --- the PR moving while CI is waited for (#604, Copilot on #609) --------------------------
+
+
+class MovingRun(FakeRun):
+    """The PR's head reads as `moved` from its second lookup on: a push during the wait."""
+
+    def __init__(self, head: str, moved: str):
+        super().__init__(head)
+        self.moved = moved
+        self.views = 0
+
+    def __call__(self, cmd, *args, **kwargs):
+        if [str(c) for c in cmd][:3] == ["gh", "pr", "view"]:
+            self.views += 1
+            if self.views > 1:
+                self.pr = {**self.pr, "headRefOid": self.moved}
+        return super().__call__(cmd, *args, **kwargs)
+
+
+def test_a_pr_that_moves_while_ci_is_waited_for_fails_the_preflight(layout, capsys):
+    run = MovingRun(layout.head, "e" * 40)
+    _assert_refused(layout, capsys, run, "moved to", extra=("--wait-ci", "60"))
+
+
+def test_without_a_wait_the_pr_is_read_once(layout):
+    run = MovingRun(layout.head, "e" * 40)
+    assert _preflight(layout.worktree, run) == 0
+    assert run.views == 1
