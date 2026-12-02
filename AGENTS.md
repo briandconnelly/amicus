@@ -106,7 +106,7 @@ That ruleset now exists — `release tags`, active, covering `refs/tags/v*` and 
 Its bypass list is the part an agent here cannot check: the ruleset response seen from this repository's agent token carries no `bypass_actors` key at all.
 GitHub omits that key from responses to requesters without sufficient permission on the ruleset rather than returning an empty list, so its absence is not evidence that nobody may bypass, and must never be reported as though it were.
 `docs/RELEASING.md` reads that back with the maintainer's own token rather than assuming it, through `scripts/release.py policy`, which reports the bypass list unknown, and fails, under a token that cannot see it.
-The executable procedure — preconditions, the evidence run, the environment approval pause and the post-tag checks — is `docs/RELEASING.md`; `scripts/release.py` scripts its mechanical steps, one subcommand per step, and never tags, pushes or merges.
+The executable procedure — preconditions, the evidence run, the environment approval pause and the post-tag checks — is `docs/RELEASING.md`; `scripts/release.py` scripts its mechanical steps, one subcommand per step, and never pushes or merges; the only tag it creates is the local annotated one `stage-tag` makes before the merge, which the maintainer pushes.
 
 Rules 20, 22 and 23 are shaped by what a CI job can and cannot establish, which is the subject of ADR 0014 and of issue #25 before it.
 The `verify` job runs `scripts/check_release_state.py` on the tagged commit, and the two halves of that script are worth different amounts.
