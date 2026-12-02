@@ -253,6 +253,7 @@ def test_session_runs_step_3_in_order_and_spends_only_after_the_typed_phrase(rep
         PREFLIGHT,
         PRICING,
         list(release.UPDATES_COMMAND),
+        GH_VIEW,
         EVIDENCE,
     ]
     for cmd, kwargs in run.calls[1:]:
@@ -759,6 +760,7 @@ def test_a_fix_session_plans_and_checks_with_fix_and_says_what_it_holds(repo, ca
         run.preflight,
         PRICING,
         run.updates_command,
+        GH_VIEW,
         run.evidence,
     ]
     assert run.updates_command[-1] == "--fix" and run.preflight[-1] == "--fix"
@@ -891,3 +893,41 @@ def test_a_configured_pi_model_that_is_not_a_provider_id_is_refused(repo, capsys
     assert _session(repo, run, Answers(), environ=_env_without_model()) == 1
     assert run.commands() == []
     assert "which is not a provider/id" in capsys.readouterr().err
+
+
+# --- the PR read again right before spending (Codex review on #609) -----------------------
+
+
+class Mover(Answers):
+    """Answers that change the PR as the spend prompt is answered."""
+
+    def __init__(self, run: FakeRun, change: dict, *answers):
+        super().__init__(*answers)
+        self.run = run
+        self.change = change
+
+    def __call__(self, question: str) -> str:
+        answer = super().__call__(question)
+        if question.startswith("Type `spend"):
+            self.run.pr = {**self.run.pr, **self.change}
+        return answer
+
+
+@pytest.mark.parametrize(
+    ("change", "reason"),
+    [
+        ({"headRefOid": "e" * 40}, "head moved"),
+        ({"isDraft": True}, "is a draft"),
+        ({"state": "CLOSED"}, "not OPEN"),
+        ({"baseRefName": "dev"}, "not main"),
+    ],
+)
+def test_a_pr_that_changes_while_the_spend_prompt_is_open_spends_nothing(
+    repo, capsys, change, reason
+):
+    run = FakeRun(repo.head)
+    assert _session(repo, run, Mover(run, change, "y", "y", PHRASE)) == 1
+    assert EVIDENCE not in run.commands()
+    err = capsys.readouterr().err
+    assert reason in err
+    assert "nothing was spent" in err

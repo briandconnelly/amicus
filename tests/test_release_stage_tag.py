@@ -69,6 +69,8 @@ class FakeRun:
         self.returncodes = returncodes
         # The head the PR reads as after its first lookup: a push while CI was waited for.
         self.moved_to: str | None = None
+        self.state = "OPEN"
+        self.base = "main"
         self.calls: list[list[str]] = []
 
     def __call__(self, cmd, *args, **kwargs):
@@ -82,7 +84,16 @@ class FakeRun:
         if cmd[:3] == ["gh", "pr", "view"]:
             views = sum(c[:3] == ["gh", "pr", "view"] for c in self.calls)
             head = self.moved_to if self.moved_to and views > 1 else self.sha
-            body = json.dumps({"isDraft": self.draft, "headRefOid": head})
+            body = json.dumps(
+                {
+                    "isDraft": self.draft,
+                    "headRefOid": head,
+                    "headRefName": "chore/release",
+                    "state": self.state,
+                    "baseRefName": self.base,
+                    "isCrossRepository": False,
+                }
+            )
             return subprocess.CompletedProcess(cmd, 0, body, "")
         if cmd[:2] == ["gh", "api"]:
             runs = [
@@ -245,3 +256,17 @@ def test_a_wait_that_never_ends_is_refused(wait, capsys):
     with pytest.raises(SystemExit):
         release.build_parser().parse_args(["ci", "--sha", "a" * 40, "--wait", wait])
     assert "--wait" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
+    ("field", "value", "reason"), [("state", "CLOSED", "not OPEN"), ("base", "dev", "not main")]
+)
+def test_a_closed_or_retargeted_pr_is_never_tagged(checkout, capsys, field, value, reason):
+    """Codex on #609: `ci --pr` reads only the draft state and head, so the full PR is read
+    again just before the tag."""
+    work, sha = checkout
+    run = FakeRun(sha)
+    setattr(run, field, value)
+    assert _stage(work, run, sha) == 1
+    assert reason in capsys.readouterr().err
+    assert not run.ran(["git", "tag"])

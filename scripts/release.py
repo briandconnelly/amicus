@@ -777,13 +777,14 @@ def cmd_preflight(ctx: Context, args: argparse.Namespace) -> int:
         # scripts run on its behalf.
         print("skipping scripts/check_backend_compat.py until the PR checks pass", flush=True)
     else:
-        print(f"running {' '.join(compat)} (spends nothing):", flush=True)
-        problems += _script_problems(ctx, *compat)
         if head is not None and head == pr["headRefOid"]:
             # The gate CI ran on the release commit: a failure found after the evidence would
             # mean a new commit and spending the quota again.
             print(f"reading the rule-2 gate's check runs on {head} (read-only):", flush=True)
             problems += _preflight_ci_problems(ctx, args.pr, head, args.wait_ci)
+        # After any wait for CI, so a CLI published meanwhile is checked against.
+        print(f"running {' '.join(compat)} (spends nothing):", flush=True)
+        problems += _script_problems(ctx, *compat)
 
     if problems:
         print(f"preflight for {version} does NOT hold; do not record evidence:", file=sys.stderr)
@@ -1234,6 +1235,19 @@ def _installed_version(ctx: Context, cwd: Path, backend: str) -> str | None:
     return found.pop() if len(found) == 1 else None
 
 
+def _pr_still_at(ctx: Context, pr: int, head: str) -> list[str]:
+    """The PR as the next irreversible step needs it: open, ready, from this repository,
+    targeting main, and still at `head`. Read fresh, because it can change at any time."""
+    info, problems = _pull_request(ctx, pr)
+    if info is None or problems:
+        return problems
+    if info["headRefOid"] != head:
+        return [f"PR #{pr}'s head moved from {head} to {info['headRefOid']}"]
+    if info.get("isDraft") is not False:
+        return [f"PR #{pr} is a draft (or its draft state is unreadable); `gh pr ready {pr}`"]
+    return []
+
+
 def _session_ready(ctx: Context, pr: int, head: str) -> list[str]:
     """A draft PR stops the tag block after the evidence, so it is offered `gh pr ready` here,
     before anything is spent, and read back after. Run before the checks, so CI that marking
@@ -1288,7 +1302,14 @@ def _session_checks(
 
 
 def _session_evidence(
-    ctx: Context, cwd: Path, version: str, head: str, *, fix: bool = False, override: bool = False
+    ctx: Context,
+    cwd: Path,
+    pr: int,
+    version: str,
+    head: str,
+    *,
+    fix: bool = False,
+    override: bool = False,
 ) -> list[str] | None:
     """Step 5: the evidence run, only on a typed confirmation. None when it was declined."""
     print("\n== 5. The live-gate evidence ==")
@@ -1301,6 +1322,13 @@ def _session_evidence(
         answer = ""
     if answer.strip() != phrase:
         return None
+    # The prompt can stay open for any length of time: read the PR and the worktree again,
+    # immediately before spending, so the evidence covers the commit the PR will merge.
+    problems = _pr_still_at(ctx, pr, head)
+    if _rev(dataclasses.replace(ctx, repo_root=cwd), "HEAD") != head:
+        problems.append(f"the worktree {cwd} is no longer at {head}")
+    if problems:
+        return [*problems, "nothing was spent; rerun the session"]
     cmd = [
         "uv",
         "run",
@@ -1387,7 +1415,7 @@ def cmd_session(ctx: Context, args: argparse.Namespace) -> int:
     models_note = models_json_note(ctx.environ, ctx.home())
     print("\n".join(models_note))
 
-    problems = _session_evidence(ctx, cwd, version, head, fix=fix, override=override)
+    problems = _session_evidence(ctx, cwd, pr, version, head, fix=fix, override=override)
     if problems is None:
         return _stop(["you did not confirm the evidence run"])
     if problems:
@@ -1502,7 +1530,8 @@ def cmd_stage_tag(ctx: Context, args: argparse.Namespace) -> int:
         return fail(problems)
 
     print(f"\n== the local tag {tag} ==", flush=True)
-    problems = _stage_local_tag(ctx, tag, sha)
+    # Closed, retargeted or moved while the checks above ran: read it in full, just before.
+    problems = _pr_still_at(ctx, args.pr, sha) or _stage_local_tag(ctx, tag, sha)
     if problems:
         return fail(problems)
     state = ["uv", "run", "python", "scripts/check_release_state.py", "--tag", tag]
