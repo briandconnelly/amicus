@@ -224,7 +224,7 @@ def test_next_steps_check_everything_before_the_push_and_chain_it():
     pre, post = release.next_steps("1.2.3", 42, sha)
     order = [
         f"uv run python scripts/release.py stage-tag --pr 42 --version 1.2.3 --sha {sha}",
-        "gh pr merge 42 --merge",
+        f"gh pr merge 42 --merge --match-head-commit {sha}",
         f"post-merge --release-sha {sha} --version 1.2.3",
         "git push origin v1.2.3",
     ]

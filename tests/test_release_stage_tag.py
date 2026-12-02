@@ -67,6 +67,8 @@ class FakeRun:
         self.draft = draft
         self.reply_version = reply_version
         self.returncodes = returncodes
+        # The head the PR reads as after its first lookup: a push while CI was waited for.
+        self.moved_to: str | None = None
         self.calls: list[list[str]] = []
 
     def __call__(self, cmd, *args, **kwargs):
@@ -78,7 +80,9 @@ class FakeRun:
             check = kwargs.pop("check", False)
             return subprocess.run(cmd, *args, check=check, env=env, **kwargs)
         if cmd[:3] == ["gh", "pr", "view"]:
-            body = json.dumps({"isDraft": self.draft, "headRefOid": self.sha})
+            views = sum(c[:3] == ["gh", "pr", "view"] for c in self.calls)
+            head = self.moved_to if self.moved_to and views > 1 else self.sha
+            body = json.dumps({"isDraft": self.draft, "headRefOid": head})
             return subprocess.CompletedProcess(cmd, 0, body, "")
         if cmd[:2] == ["gh", "api"]:
             runs = [
@@ -225,3 +229,19 @@ def test_a_rehearsal_answering_another_version_fails(checkout, capsys):
     work, sha = checkout
     assert _stage(work, FakeRun(sha, reply_version="1.2.9"), sha) == 1
     assert "reports version '1.2.9'" in capsys.readouterr().err
+
+
+def test_a_pr_that_moves_while_ci_is_waited_for_stops_before_tagging(checkout, capsys):
+    work, sha = checkout
+    run = FakeRun(sha)
+    run.moved_to = "e" * 40
+    assert _stage(work, run, sha) == 1
+    assert "differs from --sha" in capsys.readouterr().err
+    assert not run.ran(["git", "tag"])
+
+
+@pytest.mark.parametrize("wait", ["inf", "nan", "-1", "soon"])
+def test_a_wait_that_never_ends_is_refused(wait, capsys):
+    with pytest.raises(SystemExit):
+        release.build_parser().parse_args(["ci", "--sha", "a" * 40, "--wait", wait])
+    assert "--wait" in capsys.readouterr().err

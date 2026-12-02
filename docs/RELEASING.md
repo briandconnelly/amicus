@@ -364,7 +364,7 @@ The tag therefore deliberately points at a commit that is in `main`'s history bu
    What it does not prove is that the string `vX.Y.Z` resolves, which is the trivial remainder and is covered by the post-tag checks.
    The 24-hour freshness window this evidence carries (`validate`'s `max_age_hours`) is checked only here, at step 3, and deliberately not by CI afterward: a tag is immutable, so a window applied after tagging could let queue time or a slow deployment approval turn a legitimate tag into one that can never be published.
    The window is therefore yours to honor: merge PR C, the next step, before the day is out — otherwise this step must be repeated.
-4. Merge PR C with an ordinary merge commit: `gh pr merge --merge`.
+4. Merge PR C with an ordinary merge commit: `gh pr merge <number> --merge --match-head-commit <release-sha>`, which GitHub refuses if the PR's head has moved off the release commit.
    This is the strategy this repository already uses for its PRs, including #7 through #10.
    Squash and rebase are forbidden here, not merely discouraged: both create a new commit and drop the release commit from `main`'s history entirely, which would destroy the subject the evidence names, leaving no commit in `main`'s history for the tag to legitimately point at.
    Do not re-run `AMICUS_RELEASE_CHECK=1 uv run pytest tests/test_release_evidence.py` after this merge "just to be sure": it compares the record with the `HEAD` of whichever checkout runs it, so it tells you nothing new.

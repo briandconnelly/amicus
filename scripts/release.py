@@ -62,12 +62,13 @@ every job of the AGENTS.md rule-2 gate CI runs (`.github/workflows/test.yml`'s `
 for each Python version in its matrix, called from `ci.yml`) completed with success, and when
 origin's `main`, which it fetches, is in SHA's history: CI on a pull request tests the head
 merged with `main`, and only then is that SHA's own tree. Only check runs GitHub Actions
-created count. `preflight` runs the same check before the evidence, and the block it prints
-after the evidence opens with it again, in place of running the gate by hand: CI already ran
-it on the release commit, on every supported Python. With `--pr N`, `ci` first checks that
-the release PR is ready for review and still points to SHA. With `--wait SECONDS` (and
-`preflight --wait-ci SECONDS`) a gate job that has not run or is still running is waited for,
-up to that long; a job that failed still fails at once.
+created count. `preflight` runs the same check before the evidence, and `stage-tag`, which
+opens the block printed for after the evidence, runs it again, in place of running the gate
+by hand: CI already ran it on the release commit, on every supported Python. With `--pr N`,
+`ci` first checks that the release PR is ready for review and still points to SHA, and
+again after any wait. With `--wait SECONDS` (and `preflight --wait-ci SECONDS`) a gate job
+that has not run or is still running is waited for, up to that long; a job that failed still
+fails at once.
 
 `stage-tag --pr N --version X.Y.Z --sha SHA` runs in the release worktree after a passing
 evidence run and does the rest of RELEASING step 3: it checks `HEAD` is SHA on a clean tree
@@ -147,6 +148,7 @@ import difflib
 import fnmatch
 import importlib.util
 import json
+import math
 import os
 import re
 import shlex
@@ -512,7 +514,8 @@ def cmd_prepare(ctx: Context, args: argparse.Namespace) -> int:
     print("  - paste `uv run python scripts/check_backend_compat.py release-brief` into the PR:")
     print("    it drafts the backend versions and the rule-18 carrier re-check, whose codex")
     print("    verdict is yours to write")
-    print("  - then everything from RELEASING step 3 on: `release.py session` runs it in one go")
+    print("  - then RELEASING step 3: `release.py session` runs it up to the evidence, and prints")
+    print("    the rest, which opens with `release.py stage-tag`")
     return 0
 
 
@@ -813,7 +816,7 @@ def next_steps(version: str, pr: int, release_sha: str) -> list[list[str]]:
         [
             f"uv run python scripts/release.py stage-tag --pr {pr} --version {version} "
             f"--sha {release_sha}",
-            f"gh pr merge {pr} --merge",
+            f"gh pr merge {pr} --merge --match-head-commit {release_sha}",
             f"uv run python scripts/release.py post-merge --release-sha {release_sha} "
             f"--version {version}",
             f"git push origin {tag}",
@@ -1468,6 +1471,10 @@ def cmd_stage_tag(ctx: Context, args: argparse.Namespace) -> int:
     passed, problems = ci_problems(ctx, sha, wait=args.wait)
     if problems:
         return fail(problems)
+    # The PR can move or go back to draft while the wait runs; read it again after.
+    problem = _ci_pr_problem(ctx, args.pr, sha)
+    if problem:
+        return fail([problem])
     print(f"the rule-2 gate passed in CI on {sha}: {', '.join(passed)}.")
 
     print("\n== the record ==", flush=True)
@@ -2512,6 +2519,11 @@ def cmd_ci(ctx: Context, args: argparse.Namespace) -> int:
             print(problem, file=sys.stderr)
             return 1
     passed, problems = ci_problems(ctx, args.sha, wait=args.wait)
+    if args.pr is not None and args.wait > 0 and not problems:
+        # The PR can move or go back to draft while the wait runs; read it again after.
+        problem = _ci_pr_problem(ctx, args.pr, args.sha)
+        if problem:
+            problems = [problem]
     if problems:
         print(f"the rule-2 gate has NOT passed in CI on {args.sha}:", file=sys.stderr)
         for problem in problems:
@@ -2519,6 +2531,17 @@ def cmd_ci(ctx: Context, args: argparse.Namespace) -> int:
         return 1
     print(f"the rule-2 gate passed in CI on {args.sha}: {', '.join(passed)}.")
     return 0
+
+
+def _seconds(text: str) -> float:
+    """A wait in seconds: finite and not negative, so a deadline always arrives."""
+    try:
+        value = float(text)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"{text!r} is not a number of seconds") from None
+    if not math.isfinite(value) or value < 0:
+        raise argparse.ArgumentTypeError(f"{text!r} is not a finite, non-negative wait")
+    return value
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -2560,7 +2583,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="with --fix: warn rather than fail when the CHANGELOG.md section has other "
         "entries; say why in the release PR",
     )
-    preflight.add_argument("--wait-ci", type=float, default=0, metavar="SECONDS", help=wait_help)
+    preflight.add_argument("--wait-ci", type=_seconds, default=0, metavar="SECONDS", help=wait_help)
     preflight.set_defaults(handler=cmd_preflight)
 
     session = commands.add_parser(
@@ -2599,7 +2622,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     ci.add_argument("--sha", required=True, help="the release commit")
     ci.add_argument("--pr", type=int, help="check this PR is ready and points to --sha")
-    ci.add_argument("--wait", type=float, default=0, metavar="SECONDS", help=wait_help)
+    ci.add_argument("--wait", type=_seconds, default=0, metavar="SECONDS", help=wait_help)
     ci.set_defaults(handler=cmd_ci)
 
     stage = commands.add_parser(
@@ -2612,7 +2635,7 @@ def build_parser() -> argparse.ArgumentParser:
     stage.add_argument("--version", required=True, help="the version being released, X.Y.Z")
     stage.add_argument("--sha", required=True, help="the release commit")
     stage.add_argument(
-        "--wait", type=float, default=STAGE_CI_WAIT, metavar="SECONDS", help=wait_help
+        "--wait", type=_seconds, default=STAGE_CI_WAIT, metavar="SECONDS", help=wait_help
     )
     stage.add_argument(
         "--timeout",
