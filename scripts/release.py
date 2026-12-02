@@ -41,11 +41,14 @@ check into a warning; the release PR then says why the other changes ship with t
 
 `session --pr N --version X.Y.Z [--worktree PATH]` is RELEASING step 3 as one command, for
 the maintainer at a terminal. It refuses unless stdin and stdout are a terminal, `CI` is unset
-and `AMICUS_PI_MODEL` is set. It creates the release worktree beside this checkout, detached
+and the pi model is known: `AMICUS_PI_MODEL`, else `git config amicus.releasePiModel`, which it
+passes on as `AMICUS_PI_MODEL` to everything it runs. It creates the release worktree beside
+this checkout, detached
 at PR N's head as GitHub reports it, or reuses a clean one and moves it to that head. It shows
 the installs `check_backend_compat.py print-updates --json` names and runs them on a yes, asks
-whether the rule-18 carrier re-check is in the PR, then runs `policy`, `preflight` and
-`check_pi_pricing.py` in the worktree, stopping at the first failure. It prints the note
+whether the rule-18 carrier re-check is in the PR, offers `gh pr ready N` when the PR is a
+draft, then runs `policy`, `preflight --wait-ci` and `check_pi_pricing.py` in the worktree,
+stopping at the first failure. It prints the note
 RELEASING asks for about pi's `models.json`, with values only for keys that cannot carry a
 secret. Only then, and only once the maintainer types `spend X.Y.Z`, does it run the evidence
 script, which spends live quota on every backend: typing that phrase is the authorization in
@@ -62,7 +65,17 @@ merged with `main`, and only then is that SHA's own tree. Only check runs GitHub
 created count. `preflight` runs the same check before the evidence, and the block it prints
 after the evidence opens with it again, in place of running the gate by hand: CI already ran
 it on the release commit, on every supported Python. With `--pr N`, `ci` first checks that
-the release PR is ready for review and still points to SHA.
+the release PR is ready for review and still points to SHA. With `--wait SECONDS` (and
+`preflight --wait-ci SECONDS`) a gate job that has not run or is still running is waited for,
+up to that long; a job that failed still fails at once.
+
+`stage-tag --pr N --version X.Y.Z --sha SHA` runs in the release worktree after a passing
+evidence run and does the rest of RELEASING step 3: it checks `HEAD` is SHA on a clean tree
+and that `vX.Y.Z` is not on origin, runs `ci --pr N` (waiting up to `--wait`), checks the
+record names SHA and passes `tests/test_release_evidence.py`, creates the annotated tag
+`vX.Y.Z` locally from the record's absolute path (or keeps one an earlier run made that
+matches byte for byte), runs `check_release_state.py --tag`, and rehearses the install of SHA
+with nothing cached. The local tag is the only thing it creates; it never pushes or merges.
 
 `post-merge --release-sha SHA --version X.Y.Z` runs in the same worktree after the release PR
 merges (RELEASING step 5). It fetches `main` from `origin` first and fails if it cannot, then
@@ -108,11 +121,13 @@ whoever's token ran it. Only the maintainer's own token can make it pass.
 
 Usage:
     uv run python scripts/release.py prepare X.Y.Z [--check]
-    uv run python scripts/release.py preflight --pr N --version X.Y.Z
+    uv run python scripts/release.py preflight --pr N --version X.Y.Z [--wait-ci SECONDS]
                                                [--fix [--override-fix-changelog]]
     uv run python scripts/release.py session --pr N --version X.Y.Z [--worktree PATH]
                                              [--fix [--override-fix-changelog]]
-    uv run python scripts/release.py ci --sha SHA
+    uv run python scripts/release.py ci --sha SHA [--pr N] [--wait SECONDS]
+    uv run python scripts/release.py stage-tag --pr N --version X.Y.Z --sha SHA
+                                               [--wait SECONDS] [--timeout SECONDS]
     uv run python scripts/release.py post-merge --release-sha SHA --version X.Y.Z
     uv run python scripts/release.py post-publish --version X.Y.Z [--timeout SECONDS]
     uv run python scripts/release.py pointer --version X.Y.Z [--timeout SECONDS]
@@ -139,6 +154,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -220,6 +236,9 @@ class Context:
     )
     environ: Mapping[str, str] = field(default_factory=lambda: os.environ)
     home: Callable[[], Path] = Path.home
+    # Waiting for CI (`--wait-ci`): a monotonic clock and a sleep, both replaced in tests.
+    monotonic: Callable[[], float] = time.monotonic
+    sleep: Callable[[float], None] = time.sleep
 
     def git_out(self, *args: str) -> subprocess.CompletedProcess[str]:
         return self.git(
@@ -603,7 +622,7 @@ def _pull_request(ctx: Context, number: int) -> tuple[dict | None, list[str]]:
         "view",
         str(number),
         "--json",
-        "headRefOid,headRefName,state,baseRefName,isCrossRepository",
+        "headRefOid,headRefName,state,baseRefName,isCrossRepository,isDraft",
     ]
     try:
         proc = ctx.run(cmd, cwd=ctx.repo_root, capture_output=True, text=True, check=False)
@@ -746,7 +765,7 @@ def cmd_preflight(ctx: Context, args: argparse.Namespace) -> int:
             # The gate CI ran on the release commit: a failure found after the evidence would
             # mean a new commit and spending the quota again.
             print(f"reading the rule-2 gate's check runs on {head} (read-only):", flush=True)
-            problems += ci_problems(ctx, head)[1]
+            problems += ci_problems(ctx, head, wait=args.wait_ci)[1]
 
     if problems:
         print(f"preflight for {version} does NOT hold; do not record evidence:", file=sys.stderr)
@@ -770,45 +789,30 @@ def cmd_preflight(ctx: Context, args: argparse.Namespace) -> int:
     print("Then, if every suite passed, the rest of the release with this commit filled in.")
     print("Run it the same day as the evidence (its freshness window is 24 hours); each block")
     print("stops at its first failure, and the second waits for your pypi approval:")
-    for block in next_steps(ctx.repo_root, version, args.pr, head or ""):
+    for block in next_steps(version, args.pr, head or ""):
         print()
         print("  " + " &&\\\n  ".join(block))
     return 0
 
 
-def next_steps(repo_root: Path, version: str, pr: int, release_sha: str) -> list[list[str]]:
+def next_steps(version: str, pr: int, release_sha: str) -> list[list[str]]:
     """RELEASING steps 3 (after the evidence) through the post-tag checks, as commands to copy.
 
     Each inner list is one block, printed joined with `&&` so a failing check stops everything
     after it; the blocks break only where the maintainer must act between them. Printed, never
     run: tagging, merging and pushing are the maintainer's alone.
 
-    The first block opens with `ci`, the AGENTS.md rule-2 gate as CI ran it on the release
-    commit, so a draft PR or a gate still running or failing stops it before anything is
-    tagged, and the block can simply be run again. The gate is not run again locally: CI is
-    authoritative for it, on every supported Python, where a local run covers one.
+    The first block opens with `stage-tag`, which checks the gate as CI ran it on the release
+    commit, the record, and the local tag, and rehearses the install, so a draft PR or a gate
+    still failing stops it before anything is merged, and the block can simply be run again.
+    The gate is not run again locally: CI is authoritative for it, on every supported Python,
+    where a local run covers one.
     """
     tag = f"v{version}"
-    record = shlex.quote(str(repo_root / EVIDENCE_PATH))
-    handshake = shlex.quote(
-        '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":'
-        '"2025-06-18","capabilities":{},"clientInfo":{"name":"rehearsal","version":"0"}}}'
-    )
-    expect = shlex.quote(
-        "import json,sys; info=json.loads(sys.stdin.readline())['result']['serverInfo']; "
-        f"assert (info['name'], info['version']) == ('amicus', '{version}'), info; "
-        "print('rehearsal answered', info)"
-    )
-    pkg = f"git+https://github.com/briandconnelly/amicus.git@{release_sha}"
     return [
         [
-            f"uv run python scripts/release.py ci --sha {release_sha} --pr {pr}",
-            f'grep -q \'"commit": "{release_sha}"\' {record}',
-            "AMICUS_RELEASE_CHECK=1 uv run pytest tests/test_release_evidence.py -v --no-cov",
-            f"git tag -a {tag} --cleanup=verbatim -F {record} {release_sha}",
-            f"uv run python scripts/check_release_state.py --tag {tag} --commit {release_sha}",
-            f"printf '%s\\n' {handshake} | UV_CACHE_DIR=\"$(mktemp -d)\" "
-            f"uvx --from {pkg} amicus-mcp | python3 -c {expect}",
+            f"uv run python scripts/release.py stage-tag --pr {pr} --version {version} "
+            f"--sha {release_sha}",
             f"gh pr merge {pr} --merge",
             f"uv run python scripts/release.py post-merge --release-sha {release_sha} "
             f"--version {version}",
@@ -823,6 +827,11 @@ def next_steps(repo_root: Path, version: str, pr: int, release_sha: str) -> list
 # --- session: RELEASING step 3 as one command, asking before it installs or spends -------
 
 PI_MODEL_ENV = "AMICUS_PI_MODEL"
+# Where `session` finds the pi model when PI_MODEL_ENV is unset: a value the maintainer keeps
+# in this repository's git config (`git config amicus.releasePiModel provider/id`), which a
+# linked worktree shares and nothing commits.
+PI_MODEL_CONFIG = "amicus.releasePiModel"
+_PI_MODEL_RE = re.compile(r"[^/\s]+/\S+")
 # The backends `print-updates` plans an install for: check_backend_compat.BACKENDS, which this
 # stdlib script cannot import; tests/test_release_session.py holds the two equal.
 SESSION_BACKENDS = ("codex", "claude", "pi")
@@ -1126,12 +1135,25 @@ def _session_refusals(
         )
     if ctx.environ.get("CI"):
         problems.append("CI is set; the evidence run spends live quota and never runs in CI")
-    if not ctx.environ.get(PI_MODEL_ENV):
+    model, source = pi_model(ctx)
+    if model is None:
         problems.append(
-            f"{PI_MODEL_ENV} is not set; the pi gate needs an exact provider/id whose provider "
-            "is ready, or it fails rather than skips"
+            f"{PI_MODEL_ENV} is not set, nor is `git config {PI_MODEL_CONFIG}`; the pi gate needs "
+            "an exact provider/id whose provider is ready, or it fails rather than skips"
         )
+    elif not _PI_MODEL_RE.fullmatch(model):
+        problems.append(f"{source} gives {model!r} for the pi model, which is not a provider/id")
     return problems
+
+
+def pi_model(ctx: Context) -> tuple[str | None, str]:
+    """The pi gate's model and where it came from: PI_MODEL_ENV, else PI_MODEL_CONFIG read from
+    this repository's own git config (`--local`, includes off). None when neither is set."""
+    if ctx.environ.get(PI_MODEL_ENV):
+        return ctx.environ[PI_MODEL_ENV], PI_MODEL_ENV
+    proc = ctx.git_out("config", "--local", "--no-includes", "--get", PI_MODEL_CONFIG)
+    value = proc.stdout.strip() if proc.returncode == 0 else ""
+    return value or None, f"`git config {PI_MODEL_CONFIG}`"
 
 
 def _session_updates(ctx: Context, cwd: Path, *, fix: bool = False) -> tuple[list[dict], list[str]]:
@@ -1194,6 +1216,36 @@ def _installed_version(ctx: Context, cwd: Path, backend: str) -> str | None:
     return found.pop() if len(found) == 1 else None
 
 
+def _session_ready(ctx: Context, pr: int, head: str) -> list[str]:
+    """A draft PR stops the tag block after the evidence, so it is offered `gh pr ready` here,
+    before anything is spent, and read back after. Run before the checks, so CI that marking
+    it ready starts is waited for with the rest."""
+    info, problems = _pull_request(ctx, pr)
+    if info is None or problems:
+        return problems
+    if info["headRefOid"] != head:
+        return [f"PR #{pr}'s head moved from {head} to {info['headRefOid']}; rerun the session"]
+    draft = info.get("isDraft")
+    if draft is False:
+        return []
+    if draft is not True:
+        return [f"could not tell whether PR #{pr} is a draft (isDraft {draft!r})"]
+    print(f"\nPR #{pr} is a draft, and the tag block after the evidence stops on a draft.")
+    if not _yes(ctx, f"Mark it ready for review now (`gh pr ready {pr}`)? [y/N] "):
+        return [f"PR #{pr} is a draft; run `gh pr ready {pr}` and rerun the session"]
+    problems = _run_step(ctx, ctx.repo_root, ["gh", "pr", "ready", str(pr)], {})
+    if problems:
+        return problems
+    info, problems = _pull_request(ctx, pr)
+    if info is None or problems:
+        return problems
+    if info["headRefOid"] != head:
+        return [f"PR #{pr}'s head moved from {head} to {info['headRefOid']}; rerun the session"]
+    if info.get("isDraft") is not False:
+        return [f"PR #{pr} still reads as a draft after `gh pr ready {pr}`"]
+    return []
+
+
 def _session_checks(
     ctx: Context, cwd: Path, pr: int, version: str, *, fix: bool = False, override: bool = False
 ) -> list[str]:
@@ -1201,6 +1253,7 @@ def _session_checks(
     print("\n== 3. Checks that spend nothing ==")
     script = ["uv", "run", "python", "scripts/release.py"]
     preflight = [*script, "preflight", "--pr", str(pr), "--version", version]
+    preflight += ["--wait-ci", str(SESSION_CI_WAIT)]
     for cmd in (
         [*script, "policy"],
         [
@@ -1264,6 +1317,10 @@ def cmd_session(ctx: Context, args: argparse.Namespace) -> int:
     problems = _session_refusals(ctx, version, fix=fix, override=override)
     if problems:
         return _stop(problems)
+    model, source = pi_model(ctx)
+    print(f"The pi gate runs on {model} (from {source}).")
+    # Every command the session runs, the evidence included, sees the model it printed.
+    ctx = dataclasses.replace(ctx, environ={**ctx.environ, PI_MODEL_ENV: cast("str", model)})
     pr_info, problems = _pull_request(ctx, pr)
     if pr_info is None or problems:
         return _stop(problems)
@@ -1280,10 +1337,14 @@ def cmd_session(ctx: Context, args: argparse.Namespace) -> int:
 
     print("\n== 2. Rule-18 carrier re-check ==")
     print(f"The evidence will vouch for {_named(updates)}.")
-    brief = "check_backend_compat.py release-brief" + (" --fix" if fix else "")
+    brief = "check_backend_compat.py release-brief --probe-installed" + (" --fix" if fix else "")
     print(f"`uv run python scripts/{brief}` drafts the re-check.")
     if not _yes(ctx, f"Is the re-check for these versions in PR #{pr}'s description? [y/N] "):
         return _stop(["write the carrier re-check into the release PR first (RELEASING step 3)"])
+
+    problems = _session_ready(ctx, pr, head)
+    if problems:
+        return _stop(problems)
 
     problems = _session_checks(ctx, cwd, pr, version, fix=fix, override=override)
     if problems:
@@ -1322,13 +1383,117 @@ def cmd_session(ctx: Context, args: argparse.Namespace) -> int:
 
     print("\n== 7. The rest of the release ==")
     print("Run it today (the record's freshness window is 24 hours). Each block stops at its")
-    print("first failure, and the second waits for your pypi approval. This script never tags,")
-    print("merges or pushes; those are yours. Each block starts by moving into the worktree,")
+    print("first failure, and the second waits for your pypi approval. This script never pushes")
+    print("or merges, and only `stage-tag` tags, locally; the rest is yours. Each block starts")
+    print("by moving into the worktree,")
     print("because its checks read the record there, not in the checkout you started from:")
     enter = f"cd {shlex.quote(str(cwd))}"
-    for block in next_steps(cwd, version, pr, head):
+    for block in next_steps(version, pr, head):
         print()
         print("  " + " &&\\\n  ".join([enter, *block]))
+    return 0
+
+
+# --- stage-tag: RELEASING step 3 after the evidence, up to the local tag ------------------
+
+STAGE_CI_WAIT = 1800.0
+
+
+def _record_commit_problems(ctx: Context, sha: str) -> list[str]:
+    """The record in this checkout must name `sha`: the check the hand-typed `grep` made."""
+    path = ctx.repo_root / EVIDENCE_PATH
+    try:
+        record = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        return [f"could not read {path}: {exc}"]
+    named = record.get("commit") if isinstance(record, dict) else None
+    if named != sha:
+        return [f"{path} names commit {named!r}, not the release commit {sha}"]
+    return []
+
+
+def _stage_local_tag(ctx: Context, tag: str, sha: str) -> list[str]:
+    """Create the annotated tag from the record's absolute path, or accept one an earlier run
+    made, only when it is annotated, points at `sha` and carries the record byte for byte."""
+    exists = ctx.git_out("rev-parse", "-q", "--verify", f"refs/tags/{tag}")
+    if exists.returncode == 0:
+        problems = _tag_problems(ctx, tag, sha)
+        if problems:
+            return [
+                *problems,
+                f"the local {tag} is not the one this would make; if it was never pushed, "
+                f"`git tag -d {tag}` and rerun",
+            ]
+        print(f"the local {tag} already carries this record at {sha}; keeping it")
+        return []
+    if exists.returncode != 1:
+        return [f"could not tell whether a local tag {tag} exists: {_stderr_line(exists)}"]
+    record = str(ctx.repo_root / EVIDENCE_PATH)
+    cmd = ["git", "tag", "-a", tag, "--cleanup=verbatim", "-F", record, sha]
+    problems = _run_step(ctx, ctx.repo_root, cmd, {})
+    return problems or _tag_problems(ctx, tag, sha)
+
+
+def cmd_stage_tag(ctx: Context, args: argparse.Namespace) -> int:
+    """Everything in RELEASING step 3 after a passing evidence run, ending at a local tag and
+    an install rehearsal. It creates only the local tag; it never pushes, merges or tags on
+    origin, so a failure anywhere leaves nothing published and the command can be rerun."""
+    version: str = args.version
+    sha: str = args.sha
+    tag = f"v{version}"
+
+    def fail(problems: list[str]) -> int:
+        print(f"stage-tag for {version} stopped; nothing was pushed:", file=sys.stderr)
+        for problem in problems:
+            print(f"  - {problem}", file=sys.stderr)
+        return 1
+
+    problems = _version_problems(version)
+    if not _FULL_SHA_RE.fullmatch(sha):
+        problems.append(f"{sha!r} is not a full commit SHA")
+    if problems:
+        return fail(problems)
+    head = _rev(ctx, "HEAD")
+    if head != sha:
+        problems.append(f"HEAD is {head}, not the release commit {sha}; run this in its worktree")
+    problems += _clean_tree_problems(ctx)
+    problems += _remote_tag_problems(ctx, tag)
+    if problems:
+        return fail(problems)
+
+    print("== the rule-2 gate in CI (read-only) ==", flush=True)
+    problem = _ci_pr_problem(ctx, args.pr, sha)
+    if problem:
+        return fail([problem])
+    passed, problems = ci_problems(ctx, sha, wait=args.wait)
+    if problems:
+        return fail(problems)
+    print(f"the rule-2 gate passed in CI on {sha}: {', '.join(passed)}.")
+
+    print("\n== the record ==", flush=True)
+    problems = _record_commit_problems(ctx, sha)
+    if problems:
+        return fail(problems)
+    check = ["uv", "run", "pytest", "tests/test_release_evidence.py", "-v", "--no-cov"]
+    problems = _run_step(ctx, ctx.repo_root, check, {"AMICUS_RELEASE_CHECK": "1"})
+    if problems:
+        return fail(problems)
+
+    print(f"\n== the local tag {tag} ==", flush=True)
+    problems = _stage_local_tag(ctx, tag, sha)
+    if problems:
+        return fail(problems)
+    state = ["uv", "run", "python", "scripts/check_release_state.py", "--tag", tag]
+    problems = _run_step(ctx, ctx.repo_root, [*state, "--commit", sha], {})
+    if problems:
+        return fail(problems)
+
+    print(f"\n== rehearsing the install of {sha} with nothing cached ==", flush=True)
+    problems = _install_problems(ctx, version, args.timeout, ref=sha)
+    if problems:
+        return fail(problems)
+    print(f"{tag} is staged locally at {sha}, and the install rehearsal answered as amicus")
+    print(f"{version}. Nothing was pushed or merged: those are yours.")
     return 0
 
 
@@ -1731,8 +1896,12 @@ def _server_info(stdout: str) -> dict | None:
     return None
 
 
-def _install_problems(ctx: Context, version: str, timeout: float) -> list[str]:
-    tag = f"v{version}"
+def _install_problems(
+    ctx: Context, version: str, timeout: float, ref: str | None = None
+) -> list[str]:
+    """Install `ref` (default the tag `vX.Y.Z`) from nothing cached and check its server
+    answers `initialize` as amicus at `version`."""
+    tag = ref or f"v{version}"
     try:
         proc = _uvx(ctx, tag, timeout)
     except subprocess.TimeoutExpired:
@@ -2238,17 +2407,47 @@ def _tested_tree_problems(ctx: Context, sha: str) -> list[str]:
     return []
 
 
-def ci_problems(ctx: Context, sha: str) -> tuple[list[str], list[str]]:
+def ci_problems(ctx: Context, sha: str, *, wait: float = 0) -> tuple[list[str], list[str]]:
     """Whether every rule-2 gate job passed on `sha`, from GitHub's check runs, on `sha`'s own
     tree. Returns the jobs that passed and the problems; a job that has not run, is still
     running, or ended any way but success is a problem. The newest run of a job decides, so a
-    rerun that passed replaces a failure."""
+    rerun that passed replaces a failure.
+
+    With `wait` seconds, a job that has not run or is still running is waited for, polling
+    every `CI_POLL_SECONDS`, until every job has finished or the time is up; any other problem
+    (a failed job, a lookup error, a tree CI did not test) stops the wait at once. Waiting
+    changes only when the answer is read, never what passes."""
+    deadline = ctx.monotonic() + max(wait, 0)
+    while True:
+        passed, problems, pending = _ci_state(ctx, sha)
+        if not pending or len(pending) != len(problems):
+            return passed, problems
+        remaining = deadline - ctx.monotonic()
+        if remaining <= 0:
+            return passed, problems
+        print(
+            f"waiting for {len(pending)} rule-2 gate job(s) on {sha} "
+            f"({remaining:.0f}s left before giving up)",
+            flush=True,
+        )
+        ctx.sleep(min(CI_POLL_SECONDS, remaining))
+
+
+# How often `ci_problems` reads the check runs again while it waits for unfinished jobs.
+CI_POLL_SECONDS = 30.0
+# How long `session` lets the preflight wait for CI before it stops (`--wait-ci`).
+SESSION_CI_WAIT = 1800
+
+
+def _ci_state(ctx: Context, sha: str) -> tuple[list[str], list[str], list[str]]:
+    """One read of the check runs: the jobs that passed, every problem, and the problems that
+    are only a job not yet run or not yet finished, which waiting could resolve."""
     if not _FULL_SHA_RE.fullmatch(sha):
-        return [], [f"{sha!r} is not a full commit SHA"]
+        return [], [f"{sha!r} is not a full commit SHA"], []
     try:
         expected = gate_checks(ctx.repo_root)
     except (OSError, ValueError) as exc:
-        return [], [f"could not tell which jobs are the gate: {exc}"]
+        return [], [f"could not tell which jobs are the gate: {exc}"], []
     tree_problems = _tested_tree_problems(ctx, sha)
     try:
         pages = cast(
@@ -2264,19 +2463,21 @@ def ci_problems(ctx: Context, sha: str) -> tuple[list[str], list[str]]:
             if (run.get("app") or {}).get("slug") == GITHUB_ACTIONS_APP:
                 newest[run["name"]] = run
     except (ApiError, KeyError, TypeError) as exc:
-        return [], [*tree_problems, f"could not read the check runs on {sha}: {exc}"]
-    passed, problems = [], list(tree_problems)
+        return [], [*tree_problems, f"could not read the check runs on {sha}: {exc}"], []
+    passed, problems, pending = [], list(tree_problems), []
     for name in expected:
         run = newest.get(name)
         if run is None:
-            problems.append(f"{name}: has not run on {sha}")
+            pending.append(f"{name}: has not run on {sha}")
+            problems.append(pending[-1])
         elif run.get("status") != "completed":
-            problems.append(f"{name}: still {run.get('status')}; wait for it, then run this again")
+            pending.append(f"{name}: still {run.get('status')}; wait for it, then run this again")
+            problems.append(pending[-1])
         elif run.get("conclusion") != "success":
             problems.append(f"{name}: {run.get('conclusion')} ({run.get('html_url')})")
         else:
             passed.append(name)
-    return passed, problems
+    return passed, problems, pending
 
 
 def _ci_pr_problem(ctx: Context, number: int, sha: str) -> str | None:
@@ -2310,7 +2511,7 @@ def cmd_ci(ctx: Context, args: argparse.Namespace) -> int:
         if problem:
             print(problem, file=sys.stderr)
             return 1
-    passed, problems = ci_problems(ctx, args.sha)
+    passed, problems = ci_problems(ctx, args.sha, wait=args.wait)
     if problems:
         print(f"the rule-2 gate has NOT passed in CI on {args.sha}:", file=sys.stderr)
         for problem in problems:
@@ -2322,6 +2523,10 @@ def cmd_ci(ctx: Context, args: argparse.Namespace) -> int:
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    wait_help = (
+        "wait up to this many seconds for rule-2 gate jobs that have not run or are still "
+        "running; a failed job still fails at once (default: no wait)"
+    )
     commands = parser.add_subparsers(dest="command", required=True, metavar="COMMAND")
 
     prepare = commands.add_parser(
@@ -2355,6 +2560,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="with --fix: warn rather than fail when the CHANGELOG.md section has other "
         "entries; say why in the release PR",
     )
+    preflight.add_argument("--wait-ci", type=float, default=0, metavar="SECONDS", help=wait_help)
     preflight.set_defaults(handler=cmd_preflight)
 
     session = commands.add_parser(
@@ -2393,7 +2599,28 @@ def build_parser() -> argparse.ArgumentParser:
     )
     ci.add_argument("--sha", required=True, help="the release commit")
     ci.add_argument("--pr", type=int, help="check this PR is ready and points to --sha")
+    ci.add_argument("--wait", type=float, default=0, metavar="SECONDS", help=wait_help)
     ci.set_defaults(handler=cmd_ci)
+
+    stage = commands.add_parser(
+        "stage-tag",
+        help="after the evidence: check CI and the record, tag locally, rehearse the install",
+        description="Check the gate in CI, the record and its freshness, create the annotated "
+        "tag locally, run the release-state check and the install rehearsal. Never pushes.",
+    )
+    stage.add_argument("--pr", type=int, required=True, help="the release PR's number")
+    stage.add_argument("--version", required=True, help="the version being released, X.Y.Z")
+    stage.add_argument("--sha", required=True, help="the release commit")
+    stage.add_argument(
+        "--wait", type=float, default=STAGE_CI_WAIT, metavar="SECONDS", help=wait_help
+    )
+    stage.add_argument(
+        "--timeout",
+        type=float,
+        default=DEFAULT_INSTALL_TIMEOUT,
+        help="seconds to allow the install rehearsal (default %(default)g)",
+    )
+    stage.set_defaults(handler=cmd_stage_tag)
 
     post_merge = commands.add_parser(
         "post-merge",

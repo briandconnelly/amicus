@@ -55,10 +55,11 @@ UPDATES = [
 EVIDENCE = ["uv", "run", "python", release.EVIDENCE_SCRIPT, "--version", NEXT]
 POLICY = ["uv", "run", "python", "scripts/release.py", "policy"]
 PREFLIGHT = ["uv", "run", "python", "scripts/release.py", "preflight", "--pr", str(PR)]
-PREFLIGHT += ["--version", NEXT]
+PREFLIGHT += ["--version", NEXT, "--wait-ci", str(release.SESSION_CI_WAIT)]
 PRICING = list(release.PI_PRICING_COMMAND)
 PROBES = [[backend, "--version"] for backend in release.SESSION_BACKENDS]
-GH_FIELDS = "headRefOid,headRefName,state,baseRefName,isCrossRepository"
+GH_FIELDS = "headRefOid,headRefName,state,baseRefName,isCrossRepository,isDraft"
+GH_VIEW = ["gh", "pr", "view", str(PR), "--json", GH_FIELDS]
 
 
 class Repo:
@@ -109,8 +110,9 @@ class FakeRun:
         flag = ["--fix"] if fix else []
         self.updates_command = [*release.UPDATES_COMMAND, *flag]
         self.preflight = [
-            *PREFLIGHT[:-1],
+            *PREFLIGHT[:-3],
             version,
+            *PREFLIGHT[-2:],
             *flag,
             *(["--override-fix-changelog"] if override else []),
         ]
@@ -125,7 +127,11 @@ class FakeRun:
             "state": "OPEN",
             "baseRefName": "main",
             "isCrossRepository": False,
+            "isDraft": False,
         }
+        # Whether the PR reads as a draft after `gh pr ready`; the PR's state is unchanged
+        # by it when None.
+        self.ready_leaves_draft = False
         self.updates: object = {"updates": UPDATES, "failed": []}
         # What the second `print-updates`, just before the spend prompt, reports; the first
         # plan's when None.
@@ -146,6 +152,11 @@ class FakeRun:
         self.calls.append((cmd, kwargs))
         if cmd[:3] == ["gh", "pr", "view"]:
             return self._done(cmd, "gh", json.dumps(self.pr))
+        if cmd == ["gh", "pr", "ready", str(PR)]:
+            done = self._done(cmd, "ready")
+            if done.returncode == 0 and not self.ready_leaves_draft:
+                self.pr = {**self.pr, "isDraft": False}
+            return done
         if cmd == self.updates_command:
             self.plans += 1
             plan = self.replan if self.plans > 1 and self.replan is not None else self.updates
@@ -233,10 +244,11 @@ def test_session_runs_step_3_in_order_and_spends_only_after_the_typed_phrase(rep
     assert _git(repo.worktree, "rev-parse", "HEAD") == repo.head
     assert _git(repo.worktree, "branch", "--show-current") == ""
     assert run.commands() == [
-        ["gh", "pr", "view", str(PR), "--json", GH_FIELDS],
+        GH_VIEW,
         list(release.UPDATES_COMMAND),
         *PROBES,
         *[u["argv"] for u in UPDATES],
+        GH_VIEW,
         POLICY,
         PREFLIGHT,
         PRICING,
@@ -244,7 +256,8 @@ def test_session_runs_step_3_in_order_and_spends_only_after_the_typed_phrase(rep
         EVIDENCE,
     ]
     for cmd, kwargs in run.calls[1:]:
-        assert Path(kwargs["cwd"]) == repo.worktree.resolve(), cmd
+        if cmd != GH_VIEW:
+            assert Path(kwargs["cwd"]) == repo.worktree.resolve(), cmd
     assert run.kwargs(UPDATES[1]["argv"])["env"]["DISABLE_AUTOUPDATER"] == "1"
     assert "DISABLE_AUTOUPDATER" not in run.kwargs(UPDATES[0]["argv"])["env"]
     assert run.kwargs(EVIDENCE)["env"]["AMICUS_REQUIRE_LIVE"] == "1"
@@ -266,12 +279,10 @@ def test_session_runs_step_3_in_order_and_spends_only_after_the_typed_phrase(rep
     # that ran the session is still in the checkout it started from.
     worktree = repo.worktree.resolve()
     enter = f"cd {shlex.quote(str(worktree))}"
-    for block in release.next_steps(worktree, NEXT, PR, repo.head):
+    for block in release.next_steps(NEXT, PR, repo.head):
         assert "  " + " &&\\\n  ".join([enter, *block]) in out.out
-    assert out.out.count(f"  {enter} &&\\\n") == len(
-        release.next_steps(worktree, NEXT, PR, repo.head)
-    )
-    assert "never tags,\nmerges or pushes" in out.out
+    assert out.out.count(f"  {enter} &&\\\n") == len(release.next_steps(NEXT, PR, repo.head))
+    assert "never pushes\nor merges, and only `stage-tag` tags, locally" in out.out
 
 
 # --- what it asks, and what an answer other than yes does -------------------------------
@@ -740,9 +751,10 @@ def test_a_fix_session_plans_and_checks_with_fix_and_says_what_it_holds(repo, ca
     assert _session(repo, run, ask, extra=["--fix"], version=PATCH) == 0
     out = capsys.readouterr().out
     assert run.commands() == [
-        ["gh", "pr", "view", str(PR), "--json", GH_FIELDS],
+        GH_VIEW,
         run.updates_command,
         *PROBES,
+        GH_VIEW,
         POLICY,
         run.preflight,
         PRICING,
@@ -753,7 +765,9 @@ def test_a_fix_session_plans_and_checks_with_fix_and_says_what_it_holds(repo, ca
     assert "== 1. Backend CLIs for a fix release ==" in out
     assert "codex stays on 0.171.1: npm's latest 0.172.0 is outside the shipped contract" in out
     assert "Skipped. The preflight below fails if a CLI is not at these versions." in out
-    assert "check_backend_compat.py release-brief --fix` drafts the re-check" in out
+    assert (
+        "check_backend_compat.py release-brief --probe-installed --fix` drafts the re-check" in out
+    )
     assert "codex 0.171.1 (held below 0.172.0), claude 2.1.331, pi 1.6.0" in out
 
 
@@ -792,3 +806,88 @@ def test_an_update_plan_with_a_malformed_hold_stops_the_session(repo, capsys):
     run.updates = {"updates": [{**UPDATES[0], "held_below": 172}, *UPDATES[1:]], "failed": []}
     assert _session(repo, run, Answers()) == 1
     assert "malformed update" in capsys.readouterr().err
+
+
+# --- the release PR as a draft (#604) ----------------------------------------------------
+
+
+def test_a_draft_pr_is_marked_ready_on_a_yes_before_anything_is_checked_or_spent(repo, capsys):
+    run = FakeRun(repo.head)
+    run.pr["isDraft"] = True
+    ask = Answers("y", "y", "y", PHRASE)
+    assert _session(repo, run, ask) == 0
+    assert ask.questions[2].startswith(f"Mark it ready for review now (`gh pr ready {PR}`)?")
+    cmds = run.commands()
+    ready = cmds.index(["gh", "pr", "ready", str(PR)])
+    # Read back after, and before the checks, so CI it starts is waited for with the rest.
+    assert cmds[ready + 1] == GH_VIEW
+    assert ready < cmds.index(PREFLIGHT) < cmds.index(EVIDENCE)
+
+
+@pytest.mark.parametrize("answer", ["n", EOFError])
+def test_a_draft_left_as_it_is_stops_before_the_checks(repo, capsys, answer):
+    run = FakeRun(repo.head)
+    run.pr["isDraft"] = True
+    assert _session(repo, run, Answers("y", "y", answer)) == 1
+    assert ["gh", "pr", "ready", str(PR)] not in run.commands()
+    assert PREFLIGHT not in run.commands()
+    err = capsys.readouterr().err
+    assert f"run `gh pr ready {PR}` and rerun the session" in err
+    assert "Nothing was spent." in err
+
+
+@pytest.mark.parametrize(
+    ("setup", "reason"),
+    [
+        (lambda run: setattr(run, "ready_leaves_draft", True), "still reads as a draft"),
+        (lambda run: run.returncodes.update(ready=1), "`gh pr ready 42` failed"),
+    ],
+)
+def test_a_ready_that_does_not_take_stops_before_the_checks(repo, capsys, setup, reason):
+    run = FakeRun(repo.head)
+    run.pr["isDraft"] = True
+    setup(run)
+    assert _session(repo, run, Answers("y", "y", "y")) == 1
+    assert PREFLIGHT not in run.commands()
+    assert reason in capsys.readouterr().err
+
+
+def test_an_unreadable_draft_state_stops_rather_than_guessing(repo, capsys):
+    run = FakeRun(repo.head)
+    del run.pr["isDraft"]
+    assert _session(repo, run, Answers("y", "y")) == 1
+    assert "could not tell whether PR #42 is a draft" in capsys.readouterr().err
+
+
+# --- the pi model from git config (#604) ---------------------------------------------------
+
+
+def _env_without_model() -> dict[str, str]:
+    return {"PATH": os.environ.get("PATH", "")}
+
+
+def test_the_pi_model_falls_back_to_repo_git_config_and_reaches_every_command(repo, capsys):
+    _git(repo.main, "config", "--local", release.PI_MODEL_CONFIG, MODEL)
+    run = FakeRun(repo.head)
+    assert _session(repo, run, Answers("y", "y", PHRASE), environ=_env_without_model()) == 0
+    assert f"The pi gate runs on {MODEL} (from `git config {release.PI_MODEL_CONFIG}`)." in (
+        capsys.readouterr().out
+    )
+    for cmd in (PREFLIGHT, PRICING, EVIDENCE):
+        assert run.kwargs(cmd)["env"][release.PI_MODEL_ENV] == MODEL, cmd
+
+
+def test_the_environment_wins_over_git_config(repo, capsys):
+    _git(repo.main, "config", "--local", release.PI_MODEL_CONFIG, "other/model")
+    run = FakeRun(repo.head)
+    assert _session(repo, run, Answers("y", "y", PHRASE)) == 0
+    assert run.kwargs(EVIDENCE)["env"][release.PI_MODEL_ENV] == MODEL
+
+
+@pytest.mark.parametrize("value", ["kimi-k3", "openrouter/", "a b/c"])
+def test_a_configured_pi_model_that_is_not_a_provider_id_is_refused(repo, capsys, value):
+    _git(repo.main, "config", "--local", release.PI_MODEL_CONFIG, value)
+    run = FakeRun(repo.head)
+    assert _session(repo, run, Answers(), environ=_env_without_model()) == 1
+    assert run.commands() == []
+    assert "which is not a provider/id" in capsys.readouterr().err

@@ -257,9 +257,13 @@ The tag therefore deliberately points at a commit that is in `main`'s history bu
    Every command below is relative to the directory it runs in.
    The evidence was recorded in the main checkout for 0.3.0, 0.6.0 and 0.7.0; each time a later check caught it, but only after the quota on all three backends was spent (#241).
    `uv run python scripts/release.py session --pr <N> --version X.Y.Z` runs this whole step in order, started from the main checkout at a terminal, and asks before it installs or spends anything.
-   It refuses without a terminal on stdin and stdout, when `CI` is set, and when `AMICUS_PI_MODEL` is not exported.
+   It refuses without a terminal on stdin and stdout, when `CI` is set, and when the pi model is unknown.
+   It takes the pi model from `AMICUS_PI_MODEL`, else from `git config --local amicus.releasePiModel`, which you set once per clone (`git config amicus.releasePiModel <provider/id>`) and which linked worktrees share; it prints which one it used, refuses a value that is not a `provider/id`, and passes it on as `AMICUS_PI_MODEL` to everything it runs.
    It creates the worktree beside the main checkout as `amicus-wt-release-X-Y-Z`, detached at PR C's head as GitHub reports it, or reuses a clean worktree there and moves it to that head; `--worktree` names another path.
-   In that worktree it shows the installs `print-updates` names and runs them on your yes, asks whether the carrier re-check is in PR C, then runs `release.py policy`, the preflight below and `scripts/check_pi_pricing.py`, stopping at the first failure.
+   In that worktree it shows the installs `print-updates` names and runs them on your yes, and asks whether the carrier re-check is in PR C.
+   `check_backend_compat.py release-brief --probe-installed` drafts that re-check: it compares the installed codex's `exec --help` with the committed capture of the version the brief names, and when they match and the help declares no developer-instructions flag it drafts the codex verdict as text for you to confirm against the release notes, still leaving the verdict `_to write_`.
+   If PR C is a draft, it offers to run `gh pr ready <number>` and reads the PR back; declining stops it with nothing spent.
+   Then it runs `release.py policy`, the preflight below with `--wait-ci 1800` and `scripts/check_pi_pricing.py`, stopping at the first failure.
    With `--fix` it plans and checks the CLIs for a fix release, as "Bug-fix and security releases" above describes.
    It prints the `models.json` note described below, with values only for keys that cannot carry a secret.
    Only then does it ask you to type `spend X.Y.Z`, and typing that is your authorization for the evidence run in this session; any other answer stops it with nothing spent.
@@ -284,9 +288,10 @@ The tag therefore deliberately points at a commit that is in `main`'s history bu
    - `uv run python scripts/check_backend_compat.py` must pass, as in the precondition above, because a CLI that is behind, ahead, unauthenticated or outside the contract would make the evidence describe the wrong thing.
      `preflight --fix` runs it with `--fix`, and first refuses a release whose `CHANGELOG.md` section is not a fix release's, unless `--override-fix-changelog` is also given, as "Bug-fix and security releases" above describes.
    - Every job of the AGENTS.md rule-2 gate that CI runs must have passed on this commit, as `release.py ci` below checks, because a gate that fails after the evidence would mean a new commit and spending the quota again.
+     With `--wait-ci SECONDS` it waits up to that long for a gate job that has not run or is still running, reading the check runs every 30 seconds; a job that failed or was cancelled still fails it at once, and waiting changes only when the answer is read, never what passes.
 
    On success it prints the release commit and the exact evidence command, and it never runs that command.
-   It then prints the rest of steps 3 to 6 with this PR's number and this release commit filled in, to copy once the evidence passes: the gate's result in CI, the record and freshness checks, the local tag, the release-state check, the install rehearsal, the merge, `post-merge` and the push, joined with `&&` so the first failure stops everything after it, then `post-publish` for after the pypi approval.
+   It then prints the rest of steps 3 to 6 with this PR's number and this release commit filled in, to copy once the evidence passes: `release.py stage-tag`, the merge, `post-merge` and the push, joined with `&&` so the first failure stops everything after it, then `post-publish` for after the pypi approval.
    It runs none of them either.
    Record the release commit's SHA, and note it well: it is the commit that gets tagged, and it will not be `main`'s head after the next step.
    If the PR C branch gains any commit after this point — an "Update branch" click, or a review pushing a change — this step must be redone from the new tip: the evidence would otherwise cover a commit that is no longer what step 4 actually merges.
@@ -305,6 +310,11 @@ The tag therefore deliberately points at a commit that is in `main`'s history bu
    pi loads `models.json` from `$PI_CODING_AGENT_DIR` when that is set and `~/.pi/agent` otherwise, and its per-model overrides, such as a `maxTokens` cap, change what the pi gate exercises.
    Note in the release PR whether that file was present, or `unknown` if it was not checked, and, if so, which override keys and values apply to `AMICUS_PI_MODEL`'s provider and model, such as `baseUrl`, `api` or `maxTokens`; never record a credential, a header value or a `!command` value.
    That note is the maintainer's statement, like the record itself, and rule 23 applies to it.
+   Once the evidence passes, `uv run python scripts/release.py stage-tag --pr <N> --version X.Y.Z --sha <release-sha>`, in the worktree, runs the rest of this step in order and stops at the first failure.
+   It checks that `HEAD` is the release commit on a clean tree and that `vX.Y.Z` is not on `origin`, runs `ci --pr` waiting up to 30 minutes by default (`--wait`), checks the record names the release commit, runs the freshness check, creates the annotated tag locally from the record's absolute path, runs the release-state check and rehearses the install with nothing cached.
+   A local tag an earlier run made is kept only when it is annotated, points at the release commit and carries the record byte for byte; any other is left as it is for you to delete, so a failed run can simply be run again.
+   The local tag is the only thing it creates: it never pushes, merges or tags on `origin`.
+   The rest of this step is what it runs, for doing the step by hand.
    Confirm that CI ran the gate defined by AGENTS.md rule 2 on the release commit, and that it passed:
 
    ```sh
