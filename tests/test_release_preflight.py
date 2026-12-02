@@ -211,33 +211,26 @@ def test_preflight_holds_in_the_release_worktree_and_prints_the_command(layout, 
     ]
     # The rest of the release, with this PR and commit filled in, printed after the command.
     after = out.out.split(command, 1)[1]
-    for block in release.next_steps(layout.worktree, NEXT, PR, layout.head):
+    for block in release.next_steps(NEXT, PR, layout.head):
         assert " &&\\\n  ".join(block) in after, block
     assert f"post-merge --release-sha {layout.head} --version {NEXT}" in after
 
 
-def test_next_steps_check_everything_before_the_push_and_chain_it(tmp_path):
+def test_next_steps_check_everything_before_the_push_and_chain_it():
     """Copilot on #571: lines pasted one by one still push after a failed check, and the
-    first draft skipped step 3's freshness, tag-state, rehearsal and gate checks. The gate is
-    read from CI first, before anything is tagged, rather than run again here."""
+    first draft skipped step 3's freshness, tag-state, rehearsal and gate checks. Those now run
+    in `stage-tag`, before anything is merged, rather than as lines to paste (#604)."""
     sha = "abc123"
-    pre, post = release.next_steps(tmp_path, "1.2.3", 42, sha)
-    record = tmp_path / release.EVIDENCE_PATH
+    pre, post = release.next_steps("1.2.3", 42, sha)
     order = [
-        f"uv run python scripts/release.py ci --sha {sha} --pr 42",
-        f'"commit": "{sha}"',
-        "AMICUS_RELEASE_CHECK=1 uv run pytest tests/test_release_evidence.py",
-        f"git tag -a v1.2.3 --cleanup=verbatim -F {record} {sha}",
-        f"check_release_state.py --tag v1.2.3 --commit {sha}",
-        f'UV_CACHE_DIR="$(mktemp -d)" uvx --from git+https://github.com/briandconnelly/amicus.git@{sha}',
-        "gh pr merge 42 --merge",
+        f"uv run python scripts/release.py stage-tag --pr 42 --version 1.2.3 --sha {sha}",
+        f"gh pr merge 42 --merge --match-head-commit {sha}",
         f"post-merge --release-sha {sha} --version 1.2.3",
         "git push origin v1.2.3",
     ]
     assert len(pre) == len(order)
     for line, expected in zip(pre, order, strict=True):
         assert expected in line, (expected, line)
-    assert "1.2.3" in pre[5] and "serverInfo" in pre[5], pre[5]
     assert not any("uv run pytest &&" in line or line.endswith("uv run pytest") for line in pre)
     assert post == ["uv run python scripts/release.py post-publish --version 1.2.3"]
 
@@ -472,3 +465,46 @@ def test_the_printed_evidence_command_records_the_fix_mode(layout, capsys):
     command = release.evidence_command(layout.worktree, NEXT, fix=True, override=True)
     assert command.endswith(f"--version {NEXT} --fix --override-fix-changelog")
     assert command in capsys.readouterr().out
+
+
+# --- the PR moving while CI is waited for (#604, Copilot on #609) --------------------------
+
+
+class MovingRun(FakeRun):
+    """The PR's head reads as `moved` from its second lookup on: a push during the wait."""
+
+    def __init__(self, head: str, moved: str):
+        super().__init__(head)
+        self.moved = moved
+        self.views = 0
+
+    def __call__(self, cmd, *args, **kwargs):
+        if [str(c) for c in cmd][:3] == ["gh", "pr", "view"]:
+            self.views += 1
+            if self.views > 1:
+                self.pr = {**self.pr, "headRefOid": self.moved}
+        return super().__call__(cmd, *args, **kwargs)
+
+
+def test_a_pr_that_moves_while_ci_is_waited_for_fails_the_preflight(layout, capsys):
+    run = MovingRun(layout.head, "e" * 40)
+    _assert_refused(layout, capsys, run, "moved to", extra=("--wait-ci", "60"))
+
+
+def test_without_a_wait_the_pr_is_read_once(layout):
+    run = MovingRun(layout.head, "e" * 40)
+    assert _preflight(layout.worktree, run) == 0
+    assert run.views == 1
+
+
+def test_the_cli_check_runs_after_the_ci_wait(layout):
+    """Fable on #609: a CLI published during the wait is checked, so the order is the point."""
+    run = FakeRun(layout.head)
+    assert _preflight(layout.worktree, run, extra=["--wait-ci", "60"]) == 0
+    ci = max(i for i, c in enumerate(run.calls) if c[:2] == ["gh", "api"])
+    compat = min(
+        i
+        for i, c in enumerate(run.calls)
+        if c[1:] and c[1].endswith("scripts/check_backend_compat.py")
+    )
+    assert ci < compat

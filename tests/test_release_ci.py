@@ -283,3 +283,111 @@ def test_only_the_gate_jobs_own_matrix_and_name_are_read(tmp_path):
     other = "\n  other:\n    name: other\n    strategy:\n      matrix:\n        include:\n"
     (workflows / "test.yml").write_text(gate + other + "          - x: 1\n")
     assert release.gate_checks(tmp_path) == GATE
+
+
+# --- waiting for jobs that have not finished (#604) ----------------------------------------
+
+
+class Clock:
+    """A fake monotonic clock that `sleep` advances, so a wait runs instantly."""
+
+    def __init__(self):
+        self.now = 0.0
+        self.slept: list[float] = []
+
+    def monotonic(self) -> float:
+        return self.now
+
+    def sleep(self, seconds: float) -> None:
+        self.slept.append(seconds)
+        self.now += seconds
+
+
+class SequenceGh(FakeGh):
+    """Each check-run lookup answers with the next page set; the last one repeats."""
+
+    def __init__(self, reads: list[list[dict]]):
+        super().__init__([])
+        self.reads = reads
+
+    def __call__(self, cmd, *args, **kwargs):
+        index = min(sum(c[:2] == ["gh", "api"] for c in self.calls), len(self.reads) - 1)
+        self.pages = [{"total_count": len(self.reads[index]), "check_runs": self.reads[index]}]
+        return super().__call__(cmd, *args, **kwargs)
+
+
+def _waiting(run: FakeGh, wait: float, clock: Clock, *, pr: int | None = None) -> int:
+    ctx = release.Context(
+        repo_root=REPO, run=run, git=FakeGit(), monotonic=clock.monotonic, sleep=clock.sleep
+    )
+    extra = ["--pr", str(pr)] if pr is not None else []
+    return release.main(["ci", "--sha", SHA, "--wait", str(wait), *extra], context=ctx)
+
+
+def test_a_wait_sees_running_jobs_through_to_success(capsys):
+    running = [_run(name, n, status="in_progress", conclusion=None) for n, name in enumerate(GATE)]
+    run = SequenceGh([running[:1], running, _passing(10)])
+    clock = Clock()
+    assert _waiting(run, 600, clock) == 0
+    assert clock.slept == [release.CI_POLL_SECONDS] * 2
+    out = capsys.readouterr()
+    assert "waiting for" in out.out
+    assert "the rule-2 gate passed" in out.out
+
+
+def test_a_wait_gives_up_at_its_deadline_and_still_fails(capsys):
+    running = [_run(name, n, status="queued", conclusion=None) for n, name in enumerate(GATE)]
+    clock = Clock()
+    assert _waiting(SequenceGh([running]), 70, clock) == 1
+    assert sum(clock.slept) == 70  # never sleeps past the deadline
+    assert "still queued" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("conclusion", ["failure", "cancelled"])
+def test_a_finished_failure_stops_the_wait_at_once(capsys, conclusion):
+    """Waiting can only let unfinished jobs finish; it never sits on a known failure."""
+    jobs = [_run(GATE[0], 1, conclusion=conclusion)]
+    jobs += [
+        _run(name, n + 2, status="in_progress", conclusion=None) for n, name in enumerate(GATE[1:])
+    ]
+    clock = Clock()
+    assert _waiting(SequenceGh([jobs]), 600, clock) == 1
+    assert clock.slept == []
+    assert conclusion in capsys.readouterr().err
+
+
+def test_without_a_wait_an_unfinished_job_fails_at_once(capsys):
+    running = [_run(name, n, status="in_progress", conclusion=None) for n, name in enumerate(GATE)]
+    clock = Clock()
+    assert _waiting(SequenceGh([running]), 0, clock) == 1
+    assert clock.slept == []
+
+
+class ChangingPr(SequenceGh):
+    """CI runs, then passes; the PR reads as `after` from its second lookup on."""
+
+    def __init__(self, reads: list[list[dict]], after: dict):
+        super().__init__(reads)
+        self.after = after
+
+    def __call__(self, cmd, *args, **kwargs):
+        views = sum(c == PR_VIEW for c in self.calls)
+        body = self.after if views else {"isDraft": False, "headRefOid": SHA}
+        self.pr_response = (0, json.dumps(body))
+        return super().__call__(cmd, *args, **kwargs)
+
+
+@pytest.mark.parametrize(
+    ("after", "reason"),
+    [
+        ({"isDraft": True, "headRefOid": SHA}, "draft"),
+        ({"isDraft": False, "headRefOid": MAIN}, MAIN),
+    ],
+)
+def test_a_pr_that_changes_during_the_wait_fails_ci(capsys, after, reason):
+    """Fable on #609: `ci --pr --wait` reads the PR again once the wait is over."""
+    running = [_run(name, n, status="in_progress", conclusion=None) for n, name in enumerate(GATE)]
+    run = ChangingPr([running, _passing(10)], after)
+    assert _waiting(run, 600, Clock(), pr=PR) == 1
+    assert [c for c in run.calls if c == PR_VIEW] == [PR_VIEW, PR_VIEW]
+    assert reason in capsys.readouterr().err

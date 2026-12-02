@@ -481,3 +481,112 @@ def test_print_updates_json_still_fails_on_a_lookup_it_could_not_make(capsys, mo
         "pi: the latest release could not be read from npm",
     ]
     assert "FAIL pi:" in out.err
+
+
+# --- `--probe-installed`: the codex carrier observation (#604) ----------------------------
+
+
+def _help(docs: Path, version: str) -> str:
+    return (docs / "codex-help" / version / "codex-help.txt").read_text()
+
+
+def _codex_line(brief) -> str:
+    text = "\n".join(compat.describe_brief(brief))
+    (line,) = [line for line in text.splitlines() if line.startswith(f"- codex {CODEX_NEW}")]
+    return line
+
+
+def test_a_matching_installed_help_drafts_the_verdict_and_still_leaves_it_to_write(docs):
+    _capture(docs, "codex", CODEX_NEW, ["--model", "--sandbox"])
+    # Raw help pads lines with spaces, as codex's does; the comparison uses the hooks' policy.
+    raw = _help(docs, CODEX_NEW).replace("\n", "  \n")
+    brief = _brief(docs, probe=lambda: (CODEX_NEW, raw))
+    codex = brief.rows[0]
+    assert codex.help_clean
+    assert "no flag was added since the previous release" in (codex.help_observed or "")
+    line = _codex_line(brief)
+    assert "Observed: the installed codex" in line
+    assert "Draft, yours to confirm against the release notes or replace" in line
+    # The draft never stands in for the verdict: rule 18's re-check takes a reader.
+    assert line.endswith(f"Verdict: {compat.TO_WRITE}.")
+    # Only codex is probed.
+    assert all(row.help_observed is None for row in brief.rows[1:])
+
+
+@pytest.mark.parametrize(
+    ("installed", "help_text", "flags", "expect"),
+    [
+        (CODEX_NEW, None, None, "could not be read"),
+        (None, "x", None, "could not be read"),
+        (CODEX_OLD, "x", None, f"is {CODEX_OLD}, not {CODEX_NEW}"),
+        (CODEX_NEW, "Usage: codex\n", None, "no capture is committed"),
+        (CODEX_NEW, "Usage: codex\n\nOptions:\n  --other <value>  x\n", ["--model"], "differs"),
+        (CODEX_NEW, "SAME", ["--model", "--developer-instructions"], "may be another channel"),
+        # Fable on #609: a system-prompt flag is a channel too, whatever its words.
+        (CODEX_NEW, "SAME", ["--model", "--system-prompt-file"], "may be another channel"),
+        # A flag no word names is still new since the previous release, so it is read, not drafted.
+        (CODEX_NEW, "SAME", ["--model", "--sandbox", "--brief"], "flags were added"),
+    ],
+)
+def test_anything_but_a_clean_match_drafts_no_verdict(docs, installed, help_text, flags, expect):
+    if flags is not None:
+        _capture(docs, "codex", CODEX_NEW, flags)
+    if help_text == "SAME":
+        help_text = _help(docs, CODEX_NEW)
+    brief = _brief(docs, probe=lambda: (installed, help_text))
+    codex = brief.rows[0]
+    assert not codex.help_clean
+    assert expect in (codex.help_observed or "")
+    line = _codex_line(brief)
+    assert "Draft, yours" not in line
+    assert line.endswith(f"Verdict: {compat.TO_WRITE}.")
+
+
+def test_a_flag_merely_mentioned_in_prose_is_not_a_declared_channel(docs):
+    _capture(docs, "codex", CODEX_NEW, ["--model"])
+    path = docs / "codex-help" / CODEX_NEW / "codex-help.txt"
+    path.write_text(path.read_text() + "\nSee --developer-instructions in the docs.\n")
+    brief = _brief(docs, probe=lambda: (CODEX_NEW, path.read_text()))
+    assert brief.rows[0].help_clean
+
+
+def test_without_the_probe_nothing_is_observed(docs):
+    _capture(docs, "codex", CODEX_NEW, ["--model"])
+    line = _codex_line(_brief(docs))
+    assert "Observed" not in line and "Draft, yours" not in line
+
+
+def test_a_relative_codex_bin_is_resolved_before_the_scratch_directory(tmp_path, monkeypatch):
+    """Copilot on #609: the probes run inside a scratch directory, where a path relative to
+    the caller's directory names nothing. Fable on #609: the link itself is run, not its
+    target, as the evidence recorder runs it, so a shim manager's link keeps its name."""
+    shim = tmp_path / "shim"
+    shim.write_text("#!/bin/sh\n")
+    shim.chmod(0o755)
+    tool = tmp_path / "bin" / "codex"
+    tool.parent.mkdir()
+    tool.symlink_to(shim)
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("AMICUS_CODEX_BIN", "./bin/codex")
+    seen: list[str] = []
+    monkeypatch.setattr(compat, "read_version", lambda b: seen.append(b) or CODEX_NEW)
+
+    class FakeScratch:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return None
+
+        def run(self, argv):
+            seen.append(argv[0])
+            return compat.Run(tuple(argv), 0, "help\n")
+
+    monkeypatch.setattr(compat, "Scratch", FakeScratch)
+    assert compat.probe_installed_codex() == (CODEX_NEW, "help\n")
+    assert seen == [str(Path.cwd() / "bin" / "codex")] * 2
+
+
+def test_a_codex_bin_that_cannot_be_found_reads_as_unreadable(monkeypatch):
+    monkeypatch.setenv("AMICUS_CODEX_BIN", "/nonexistent/codex")
+    assert compat.probe_installed_codex() == (None, None)

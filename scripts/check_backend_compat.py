@@ -49,7 +49,7 @@ Subcommands (a first argument naming one selects it; anything else is the check 
     watch [--json] [--file-issues [--dry-run]] [--repo OWNER/NAME] [--docs-root docs]
           [--pyproject pyproject.toml]
     print-updates [--json] [--fix]
-    release-brief [--since vX.Y.Z] [--docs-root docs] [--json] [--fix]
+    release-brief [--since vX.Y.Z] [--docs-root docs] [--json] [--fix] [--probe-installed]
 
 `print-updates` prints, and never runs, the commands that install npm's `latest` of every
 backend CLI, Claude Code's with its autoupdater held; a failed lookup exits 1. `--json` prints
@@ -71,6 +71,11 @@ or when a backend's `latest` is outside the shipped contract, which blocks the e
 `--fix` drafts it for a bug or security fix release: such a backend is held at the newest stable
 release the contract supports, the row describes that version, and only a backend with no such
 release blocks.
+`--probe-installed` also runs the installed codex's `--version` and `exec --help`, which call no
+model, and notes whether that help matches the committed capture of the version the brief
+names, declares no flag naming another channel, and adds none since the previous release; when
+so, it drafts the codex verdict as text for the maintainer to confirm, and still leaves the
+verdict `_to write_`.
 
 `watch` (#378) reads only npm and PyPI metadata, so it needs no installed CLI: pi's
 latest minors against the shipped sets, claude's latest against the newest docs/claude-help
@@ -1851,6 +1856,10 @@ class BriefRow:
     flags_added: list[str] = field(default_factory=list)
     flags_removed: list[str] = field(default_factory=list)
     findings: list[str] = field(default_factory=list)  # FINDINGS.md since `previous`
+    # `--probe-installed`: what the installed CLI's help showed against the committed capture,
+    # and whether it matched, named no other channel and added no flag.
+    help_observed: str | None = None
+    help_clean: bool = False
 
     @property
     def subject(self) -> str | None:
@@ -2061,6 +2070,7 @@ def release_brief(
     latest: Callable[[str], str | None] = latest_upstream,
     versions: Callable[[str], list[str] | None] = published_versions,
     fix: bool = False,
+    probe: Callable[[], tuple[str | None, str | None]] | None = None,
 ) -> Brief:
     """What changed in every backend CLI since the previous release's evidence. Spends nothing:
     it reads origin's tags, one tag's message, npm's metadata and the committed captures.
@@ -2095,6 +2105,8 @@ def release_brief(
         row = brief_row(
             backend, docs_root, previous.get(backend), latest(backend), versions, fix=fix
         )
+        if probe is not None and backend == "codex":
+            row.help_observed, row.help_clean = help_observation(row, docs_root, *probe())
         rows.append(row)
         if record_read and row.previous is None:
             problems.append(f"{backend}: {tag}'s evidence record names no version for it")
@@ -2159,6 +2171,73 @@ def _flag_line(row: BriefRow) -> str:
     return f"{head} from {row.baseline} to {row.subject}, {'; '.join(changes)}."
 
 
+# Words a long flag for developer-role or system instructions would carry, so
+# `--developer-instructions` or `--system-prompt-file` reads as a possible channel; a match is
+# for the maintainer to read. A word list cannot be complete, so any flag added since the
+# previous release also withholds the draft.
+_INSTRUCTION_FLAG_WORDS = ("developer", "instruction", "system", "prompt", "append", "role")
+
+
+def help_observation(
+    row: BriefRow, docs_root: Path, installed: str | None, help_text: str | None
+) -> tuple[str, bool]:
+    """What the installed codex's `exec --help` shows about the release's version, and whether
+    it matched that version's committed capture, named no other channel and added no flag.
+    A match is an observation for the maintainer's verdict, never the verdict (rule 18)."""
+    version = row.subject
+    if version is None:
+        return "npm's latest could not be read, so the installed help was not compared", False
+    if installed is None or help_text is None:
+        return "the installed codex's version or `exec --help` could not be read", False
+    if installed != version:
+        return (
+            f"the installed codex is {installed}, not {version}, so its `exec --help` says "
+            f"nothing about {version}"
+        ), False
+    capture = docs_root / "codex-help" / version / "codex-help.txt"
+    if not capture.is_file():
+        return f"no capture is committed for {version} to compare its `exec --help` with", False
+    if hygiene(capture.read_text(encoding="utf-8")) != hygiene(help_text):
+        return f"the installed codex {version}'s `exec --help` differs from {capture}", False
+    named = sorted(
+        flag
+        for flag in declared_flags(help_text)
+        if any(word in flag for word in _INSTRUCTION_FLAG_WORDS)
+    )
+    if named:
+        return (
+            f"the installed codex {version}'s `exec --help` matches {capture} and declares "
+            f"{', '.join(named)}, which may be another channel"
+        ), False
+    if row.flags_added:
+        return (
+            f"the installed codex {version}'s `exec --help` matches {capture}, and flags were "
+            "added since the previous release, so their help is for the maintainer to read"
+        ), False
+    return (
+        f"the installed codex {version}'s `exec --help` matches {capture} and declares no "
+        "flag naming developer, instruction, system, prompt, append or role, and no flag was "
+        "added since the previous release"
+    ), True
+
+
+def probe_installed_codex() -> tuple[str | None, str | None]:
+    """The installed codex's release and its `exec --help`, as the evidence recorder resolves
+    the binary (`AMICUS_CODEX_BIN`, else `codex` on PATH), made absolute without following a
+    link. Free: neither calls a model."""
+    named = os.environ.get("AMICUS_CODEX_BIN") or "codex"
+    # Both probes run inside a scratch directory, so a relative path must be resolved here.
+    found = shutil.which(named)
+    if found is None:
+        return None, None
+    # Absolute, not resolved: a shim manager's link keeps its own name, as the recorder runs it.
+    binary = os.path.abspath(found)  # noqa: PTH100 - Path.resolve() would follow the link
+    version = read_version(binary)
+    with Scratch() as scratch:
+        run = scratch.run([binary, *codex_contract.EXEC_HELP_ARGS])
+    return version, run.stdout if surface_ok(run) else None
+
+
 def _carrier_line(row: BriefRow, tag: str) -> str:
     version = row.subject
     if version is None:
@@ -2170,11 +2249,20 @@ def _carrier_line(row: BriefRow, tag: str) -> str:
             "rides stdin), so there is no carrier to re-check."
         )
     since = _published_cell(row.published) if row.published else f"the releases since {tag}"
-    return (
+    line = (
         f"{row.backend} {version}: the exempt carrier is {carrier}. Read `{row.backend} "
         f"--help` on {version} and the release notes for {since} for any other channel for "
-        f"developer instructions. Verdict: {TO_WRITE}."
+        "developer instructions."
     )
+    if row.help_observed:
+        line += f" Observed: {row.help_observed}."
+    if row.help_clean:
+        line += (
+            f" Draft, yours to confirm against the release notes or replace: no flag in `exec "
+            f"--help` on {version} names another channel and none was added since the previous "
+            "release, so the carrier stays exempt."
+        )
+    return f"{line} Verdict: {TO_WRITE}."
 
 
 def _join(items: list[str]) -> str:
@@ -2251,6 +2339,12 @@ def release_brief_main(argv: list[str]) -> int:
         help="a bug or security fix release: hold a backend whose latest the shipped contract "
         "does not support at the newest stable release it does",
     )
+    parser.add_argument(
+        "--probe-installed",
+        action="store_true",
+        help="compare the installed codex's `exec --help` with the committed capture of the "
+        "version the brief names, and draft the carrier observation from it (free)",
+    )
     args = parser.parse_args(argv)
     brief = release_brief(
         args.docs_root,
@@ -2259,6 +2353,7 @@ def release_brief_main(argv: list[str]) -> int:
         latest=latest_upstream,
         versions=published_versions,
         fix=args.fix,
+        probe=probe_installed_codex if args.probe_installed else None,
     )
     if args.json:
         payload = {

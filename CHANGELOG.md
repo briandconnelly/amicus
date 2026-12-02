@@ -31,6 +31,16 @@ per-change, as its own lead says.
 - The `collaborating-with-amicus` skill now asks for selected excerpts rather than a pasted
   conversation, continues past a failed optional consult while a required one stays pending,
   and reports paid calls against the declared cap.
+- Release tooling asks for less by hand (#604). `scripts/release.py preflight --wait-ci` and
+  `ci --wait` wait, up to a limit, for rule-2 gate jobs still running instead of failing, and a
+  failed job still fails at once. `session` waits up to 30 minutes, offers `gh pr ready` for a
+  draft release PR before anything is spent, and takes the pi model from
+  `git config amicus.releasePiModel` when `AMICUS_PI_MODEL` is unset. The new
+  `release.py stage-tag` runs everything in RELEASING step 3 after the evidence, ending at a
+  local annotated tag and the install rehearsal; it never pushes or merges.
+  `check_backend_compat.py release-brief --probe-installed` compares the installed codex's
+  `exec --help` with the committed capture and, on a match that declares no
+  flag naming another channel and adds none, drafts the codex carrier verdict for the maintainer to confirm.
 
 ## [0.18.0] - 2026-11-30
 
