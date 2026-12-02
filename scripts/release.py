@@ -819,7 +819,8 @@ def next_steps(version: str, pr: int, release_sha: str) -> list[list[str]]:
 
     Each inner list is one block, printed joined with `&&` so a failing check stops everything
     after it; the blocks break only where the maintainer must act between them. Printed, never
-    run: tagging, merging and pushing are the maintainer's alone.
+    run: the only tag the script makes is `stage-tag`'s local one, and merging and pushing are
+    the maintainer's alone.
 
     The first block opens with `stage-tag`, which checks the gate as CI ran it on the release
     commit, the record, and the local tag, and rehearses the install, so a draft PR or a gate
@@ -1250,8 +1251,9 @@ def _pr_still_at(ctx: Context, pr: int, head: str) -> list[str]:
 
 def _session_ready(ctx: Context, pr: int, head: str) -> list[str]:
     """A draft PR stops the tag block after the evidence, so it is offered `gh pr ready` here,
-    before anything is spent, and read back after. Run before the checks, so CI that marking
-    it ready starts is waited for with the rest."""
+    before anything is spent, and read back after. It runs before the checks so a head that
+    moved is caught before any of them run; marking a PR ready starts no CI, because
+    `ci.yml`'s `pull_request` trigger does not include `ready_for_review`."""
     info, problems = _pull_request(ctx, pr)
     if info is None or problems:
         return problems
@@ -1487,9 +1489,11 @@ def cmd_stage_tag(ctx: Context, args: argparse.Namespace) -> int:
     version: str = args.version
     sha: str = args.sha
     tag = f"v{version}"
+    tagged = False
 
     def fail(problems: list[str]) -> int:
-        print(f"stage-tag for {version} stopped; nothing was pushed:", file=sys.stderr)
+        left = f"; the local {tag} it made stays, for a rerun to check" if tagged else ""
+        print(f"stage-tag for {version} stopped; nothing was pushed{left}:", file=sys.stderr)
         for problem in problems:
             print(f"  - {problem}", file=sys.stderr)
         return 1
@@ -1534,6 +1538,7 @@ def cmd_stage_tag(ctx: Context, args: argparse.Namespace) -> int:
     problems = _pr_still_at(ctx, args.pr, sha) or _stage_local_tag(ctx, tag, sha)
     if problems:
         return fail(problems)
+    tagged = True
     state = ["uv", "run", "python", "scripts/check_release_state.py", "--tag", tag]
     problems = _run_step(ctx, ctx.repo_root, [*state, "--commit", sha], {})
     if problems:

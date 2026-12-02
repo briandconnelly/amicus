@@ -503,7 +503,7 @@ def test_a_matching_installed_help_drafts_the_verdict_and_still_leaves_it_to_wri
     brief = _brief(docs, probe=lambda: (CODEX_NEW, raw))
     codex = brief.rows[0]
     assert codex.help_clean
-    assert "declares no developer-instructions flag" in (codex.help_observed or "")
+    assert "no flag was added since the previous release" in (codex.help_observed or "")
     line = _codex_line(brief)
     assert "Observed: the installed codex" in line
     assert "Draft, yours to confirm against the release notes or replace" in line
@@ -522,6 +522,10 @@ def test_a_matching_installed_help_drafts_the_verdict_and_still_leaves_it_to_wri
         (CODEX_NEW, "Usage: codex\n", None, "no capture is committed"),
         (CODEX_NEW, "Usage: codex\n\nOptions:\n  --other <value>  x\n", ["--model"], "differs"),
         (CODEX_NEW, "SAME", ["--model", "--developer-instructions"], "may be another channel"),
+        # Fable on #609: a system-prompt flag is a channel too, whatever its words.
+        (CODEX_NEW, "SAME", ["--model", "--system-prompt-file"], "may be another channel"),
+        # A flag no word names is still new since the previous release, so it is read, not drafted.
+        (CODEX_NEW, "SAME", ["--model", "--sandbox", "--brief"], "flags were added"),
     ],
 )
 def test_anything_but_a_clean_match_drafts_no_verdict(docs, installed, help_text, flags, expect):
@@ -554,11 +558,14 @@ def test_without_the_probe_nothing_is_observed(docs):
 
 def test_a_relative_codex_bin_is_resolved_before_the_scratch_directory(tmp_path, monkeypatch):
     """Copilot on #609: the probes run inside a scratch directory, where a path relative to
-    the caller's directory names nothing."""
+    the caller's directory names nothing. Fable on #609: the link itself is run, not its
+    target, as the evidence recorder runs it, so a shim manager's link keeps its name."""
+    shim = tmp_path / "shim"
+    shim.write_text("#!/bin/sh\n")
+    shim.chmod(0o755)
     tool = tmp_path / "bin" / "codex"
     tool.parent.mkdir()
-    tool.write_text("#!/bin/sh\n")
-    tool.chmod(0o755)
+    tool.symlink_to(shim)
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("AMICUS_CODEX_BIN", "./bin/codex")
     seen: list[str] = []
@@ -577,7 +584,7 @@ def test_a_relative_codex_bin_is_resolved_before_the_scratch_directory(tmp_path,
 
     monkeypatch.setattr(compat, "Scratch", FakeScratch)
     assert compat.probe_installed_codex() == (CODEX_NEW, "help\n")
-    assert seen == [str(tool.resolve())] * 2
+    assert seen == [str(Path.cwd() / "bin" / "codex")] * 2
 
 
 def test_a_codex_bin_that_cannot_be_found_reads_as_unreadable(monkeypatch):

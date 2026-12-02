@@ -132,6 +132,8 @@ class FakeRun:
         # Whether the PR reads as a draft after `gh pr ready`; the PR's state is unchanged
         # by it when None.
         self.ready_leaves_draft = False
+        # The head the PR reads as after `gh pr ready`: a push that landed meanwhile.
+        self.ready_moves_head: str | None = None
         self.updates: object = {"updates": UPDATES, "failed": []}
         # What the second `print-updates`, just before the spend prompt, reports; the first
         # plan's when None.
@@ -156,6 +158,8 @@ class FakeRun:
             done = self._done(cmd, "ready")
             if done.returncode == 0 and not self.ready_leaves_draft:
                 self.pr = {**self.pr, "isDraft": False}
+            if self.ready_moves_head:
+                self.pr = {**self.pr, "headRefOid": self.ready_moves_head}
             return done
         if cmd == self.updates_command:
             self.plans += 1
@@ -821,7 +825,7 @@ def test_a_draft_pr_is_marked_ready_on_a_yes_before_anything_is_checked_or_spent
     assert ask.questions[2].startswith(f"Mark it ready for review now (`gh pr ready {PR}`)?")
     cmds = run.commands()
     ready = cmds.index(["gh", "pr", "ready", str(PR)])
-    # Read back after, and before the checks, so CI it starts is waited for with the rest.
+    # Read back after, and before the checks, so a head that moved stops them all.
     assert cmds[ready + 1] == GH_VIEW
     assert ready < cmds.index(PREFLIGHT) < cmds.index(EVIDENCE)
 
@@ -843,6 +847,7 @@ def test_a_draft_left_as_it_is_stops_before_the_checks(repo, capsys, answer):
     [
         (lambda run: setattr(run, "ready_leaves_draft", True), "still reads as a draft"),
         (lambda run: run.returncodes.update(ready=1), "`gh pr ready 42` failed"),
+        (lambda run: setattr(run, "ready_moves_head", "e" * 40), "head moved"),
     ],
 )
 def test_a_ready_that_does_not_take_stops_before_the_checks(repo, capsys, setup, reason):
@@ -930,4 +935,33 @@ def test_a_pr_that_changes_while_the_spend_prompt_is_open_spends_nothing(
     assert EVIDENCE not in run.commands()
     err = capsys.readouterr().err
     assert reason in err
+    assert "nothing was spent" in err
+
+
+def test_a_worktree_moved_while_the_spend_prompt_is_open_spends_nothing(repo, capsys):
+    """Fable on #609: the PR unchanged, but the worktree's HEAD no longer the release commit."""
+    run = FakeRun(repo.head)
+
+    class MoveWorktree(Answers):
+        def __call__(self, question: str) -> str:
+            answer = super().__call__(question)
+            if question.startswith("Type `spend"):
+                _git(
+                    repo.worktree,
+                    "-c",
+                    "user.name=t",
+                    "-c",
+                    "user.email=t@example.invalid",
+                    "commit",
+                    "-q",
+                    "--allow-empty",
+                    "-m",
+                    "moved",
+                )
+            return answer
+
+    assert _session(repo, run, MoveWorktree("y", "y", PHRASE)) == 1
+    assert EVIDENCE not in run.commands()
+    err = capsys.readouterr().err
+    assert f"is no longer at {repo.head}" in err
     assert "nothing was spent" in err

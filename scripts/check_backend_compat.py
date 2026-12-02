@@ -72,9 +72,10 @@ or when a backend's `latest` is outside the shipped contract, which blocks the e
 release the contract supports, the row describes that version, and only a backend with no such
 release blocks.
 `--probe-installed` also runs the installed codex's `--version` and `exec --help`, which call no
-model, and notes whether that help matches the committed capture of the version the brief names
-and declares no developer-instructions flag; when it does, it drafts the codex verdict as text
-for the maintainer to confirm, and still leaves the verdict `_to write_`.
+model, and notes whether that help matches the committed capture of the version the brief
+names, declares no flag naming another channel, and adds none since the previous release; when
+so, it drafts the codex verdict as text for the maintainer to confirm, and still leaves the
+verdict `_to write_`.
 
 `watch` (#378) reads only npm and PyPI metadata, so it needs no installed CLI: pi's
 latest minors against the shipped sets, claude's latest against the newest docs/claude-help
@@ -1856,7 +1857,7 @@ class BriefRow:
     flags_removed: list[str] = field(default_factory=list)
     findings: list[str] = field(default_factory=list)  # FINDINGS.md since `previous`
     # `--probe-installed`: what the installed CLI's help showed against the committed capture,
-    # and whether it matched that capture and declared no developer-instructions flag.
+    # and whether it matched, named no other channel and added no flag.
     help_observed: str | None = None
     help_clean: bool = False
 
@@ -2170,16 +2171,18 @@ def _flag_line(row: BriefRow) -> str:
     return f"{head} from {row.baseline} to {row.subject}, {'; '.join(changes)}."
 
 
-# Words a long flag for developer-role instructions would carry, so `--developer-instructions`
-# or `--instructions-file` reads as a possible channel; a match is for the maintainer to read.
-_INSTRUCTION_FLAG_WORDS = ("developer", "instruction")
+# Words a long flag for developer-role or system instructions would carry, so
+# `--developer-instructions` or `--system-prompt-file` reads as a possible channel; a match is
+# for the maintainer to read. A word list cannot be complete, so any flag added since the
+# previous release also withholds the draft.
+_INSTRUCTION_FLAG_WORDS = ("developer", "instruction", "system", "prompt", "append", "role")
 
 
 def help_observation(
     row: BriefRow, docs_root: Path, installed: str | None, help_text: str | None
 ) -> tuple[str, bool]:
     """What the installed codex's `exec --help` shows about the release's version, and whether
-    it matched that version's committed capture and declared no developer-instructions flag.
+    it matched that version's committed capture, named no other channel and added no flag.
     A match is an observation for the maintainer's verdict, never the verdict (rule 18)."""
     version = row.subject
     if version is None:
@@ -2206,21 +2209,29 @@ def help_observation(
             f"the installed codex {version}'s `exec --help` matches {capture} and declares "
             f"{', '.join(named)}, which may be another channel"
         ), False
+    if row.flags_added:
+        return (
+            f"the installed codex {version}'s `exec --help` matches {capture}, and flags were "
+            "added since the previous release, so their help is for the maintainer to read"
+        ), False
     return (
         f"the installed codex {version}'s `exec --help` matches {capture} and declares no "
-        "developer-instructions flag"
+        "flag naming developer, instruction, system, prompt, append or role, and no flag was "
+        "added since the previous release"
     ), True
 
 
 def probe_installed_codex() -> tuple[str | None, str | None]:
     """The installed codex's release and its `exec --help`, as the evidence recorder resolves
-    the binary (`AMICUS_CODEX_BIN`, else `codex` on PATH). Free: neither calls a model."""
+    the binary (`AMICUS_CODEX_BIN`, else `codex` on PATH), made absolute without following a
+    link. Free: neither calls a model."""
     named = os.environ.get("AMICUS_CODEX_BIN") or "codex"
     # Both probes run inside a scratch directory, so a relative path must be resolved here.
     found = shutil.which(named)
     if found is None:
         return None, None
-    binary = str(Path(found).resolve())
+    # Absolute, not resolved: a shim manager's link keeps its own name, as the recorder runs it.
+    binary = os.path.abspath(found)  # noqa: PTH100 - Path.resolve() would follow the link
     version = read_version(binary)
     with Scratch() as scratch:
         run = scratch.run([binary, *codex_contract.EXEC_HELP_ARGS])
@@ -2247,8 +2258,9 @@ def _carrier_line(row: BriefRow, tag: str) -> str:
         line += f" Observed: {row.help_observed}."
     if row.help_clean:
         line += (
-            f" Draft, yours to confirm against the release notes or replace: no other channel "
-            f"was found in `exec --help` on {version}, so the carrier stays exempt."
+            f" Draft, yours to confirm against the release notes or replace: no flag in `exec "
+            f"--help` on {version} names another channel and none was added since the previous "
+            "release, so the carrier stays exempt."
         )
     return f"{line} Verdict: {TO_WRITE}."
 

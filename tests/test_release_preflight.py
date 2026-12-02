@@ -495,3 +495,16 @@ def test_without_a_wait_the_pr_is_read_once(layout):
     run = MovingRun(layout.head, "e" * 40)
     assert _preflight(layout.worktree, run) == 0
     assert run.views == 1
+
+
+def test_the_cli_check_runs_after_the_ci_wait(layout):
+    """Fable on #609: a CLI published during the wait is checked, so the order is the point."""
+    run = FakeRun(layout.head)
+    assert _preflight(layout.worktree, run, extra=["--wait-ci", "60"]) == 0
+    ci = max(i for i, c in enumerate(run.calls) if c[:2] == ["gh", "api"])
+    compat = min(
+        i
+        for i, c in enumerate(run.calls)
+        if c[1:] and c[1].endswith("scripts/check_backend_compat.py")
+    )
+    assert ci < compat

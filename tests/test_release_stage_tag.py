@@ -200,6 +200,17 @@ def test_a_stale_record_stops_before_tagging(checkout, capsys):
     run = FakeRun(sha, pytest=1)
     assert _stage(work, run, sha) == 1
     assert not run.ran(["git", "tag"])
+    assert "it made stays" not in capsys.readouterr().err
+
+
+def test_a_dirty_tree_stops_before_anything(checkout, capsys):
+    """Fable on #609: nothing else in these tests would catch an uncommitted change."""
+    work, sha = checkout
+    (work / "stray.txt").write_text("x\n")
+    run = FakeRun(sha)
+    assert _stage(work, run, sha) == 1
+    assert not run.ran(["gh"])
+    assert not run.ran(["git", "tag"])
 
 
 def test_a_draft_pr_stops_before_anything(checkout, capsys):
@@ -232,7 +243,7 @@ def test_a_tag_already_on_origin_stops(checkout, capsys):
 def test_a_failed_release_state_check_leaves_the_local_tag_for_a_rerun(checkout, capsys):
     work, sha = checkout
     assert _stage(work, FakeRun(sha, state=1), sha) == 1
-    assert "nothing was pushed" in capsys.readouterr().err
+    assert f"nothing was pushed; the local {TAG} it made stays" in capsys.readouterr().err
     assert _stage(work, FakeRun(sha), sha) == 0
 
 

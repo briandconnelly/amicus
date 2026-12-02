@@ -40,7 +40,7 @@ per-change, as its own lead says.
   local annotated tag and the install rehearsal; it never pushes or merges.
   `check_backend_compat.py release-brief --probe-installed` compares the installed codex's
   `exec --help` with the committed capture and, on a match that declares no
-  developer-instructions flag, drafts the codex carrier verdict for the maintainer to confirm.
+  flag naming another channel and adds none, drafts the codex carrier verdict for the maintainer to confirm.
 
 ## [0.18.0] - 2026-11-30
 
