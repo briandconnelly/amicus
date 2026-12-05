@@ -22,6 +22,16 @@ per-change, as its own lead says.
 
 ### Changed
 
+- **Breaking:** `meta.usage.input_tokens` now counts every prompt token on every backend, cache
+  reads and cache writes included, so `cached_input_tokens` and `cache_creation_input_tokens`
+  are parts of it (#614, ADR 0056). Codex already counted this way; claude and pi reported
+  the uncached remainder, so their `input_tokens` rises by both cache counts, and a caller
+  that added the cache counters to it must stop. A claude envelope that lacks a cache key now
+  reports `input_tokens: null`, and claude's `total_tokens` stays `null`. Pi derives a missing
+  or zero `totalTokens` from all four components instead of input plus output. The `Usage`
+  schema now describes each field, so the fingerprint moves to `amicus/0.1/schema-84`;
+  `RESULT_FORMAT` does not move, and a stored result keeps the counts its producer wrote.
+
 - `docs/claude-help/2.1.333/` records the `--help` of Claude Code 2.1.333, which every 2.x
   release already satisfied: it differs from the 2.1.332 capture only in the `doctor`
   subcommand's description, and the 2.1.333 notes change no flag amicus sends; the one that

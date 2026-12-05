@@ -198,6 +198,15 @@ A `null` there means no loaded plugin declares one.
 The `amicus://backends/{backend}` resource is always the full entry.
 `amicus_capabilities(detail="contracts")` is removed: pass `include_tool_details=false` for the same rowless payload, and `detail` now selects only how much each `tool_details` row carries (`summary` is `name`, `cost`, `stability`, `backends`; `full` adds the rest, including `error_codes`).
 
+## Upgrading from 0.18.0
+
+The fingerprint moves to `amicus/0.1/schema-84`, so a fingerprint-aware client re-reads the catalog.
+`meta.usage.input_tokens` now counts every prompt token on every backend, cache reads and cache writes included (#614, ADR 0056).
+On claude and pi it rises by `cached_input_tokens` plus `cache_creation_input_tokens`; a caller that added those to it must stop, and should read both as parts of it.
+A claude envelope that lacks a cache key now reports `input_tokens: null`.
+`total_tokens` is the backend's own total when it reports one, so it need not equal `input_tokens + output_tokens`.
+`RESULT_FORMAT` does not move, so a result stored by an earlier server stays readable and keeps the counts that server wrote; its `meta.server_version` names the release that produced it, and a release after 0.18.0 uses the new counts.
+
 ## Upgrading from 0.17.0
 
 Nothing in this release breaks a 0.17.0 caller, and `RESULT_FORMAT` does not move, so a result a 0.17.0 server stored stays readable.
