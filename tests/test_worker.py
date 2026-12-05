@@ -60,7 +60,7 @@ def test_worker_runs_the_loop_with_the_streamed_inputs(tmp_path, monkeypatch):
     _use_fake_plugin(monkeypatch)
     seen = {}
 
-    async def fake_run(spec, plugin, *, on_event=None, on_worktree_parent=None):
+    async def fake_run(spec, plugin, *, on_event=None, on_worktree_parent=None, **_):
         seen["spec"] = spec
         assert callable(on_event) and callable(on_worktree_parent)
         return {"ok": True, "tool": "amicus_consult", "summary": spec.question}
@@ -142,7 +142,7 @@ def test_worker_refuses_undecodable_stdin(tmp_path, monkeypatch):
     run_calls: list[str] = []
     _spy_load_plugin(monkeypatch, plugin_calls)
 
-    async def fake_run(spec, plugin, *, on_event=None, on_worktree_parent=None):
+    async def fake_run(spec, plugin, *, on_event=None, on_worktree_parent=None, **_):
         run_calls.append("ran")
         return {"ok": True, "tool": "amicus_consult", "summary": "s"}
 
@@ -161,7 +161,7 @@ def test_worker_refuses_a_non_object_stdin_payload(tmp_path, monkeypatch):
     run_calls: list[str] = []
     _spy_load_plugin(monkeypatch, plugin_calls)
 
-    async def fake_run(spec, plugin, *, on_event=None, on_worktree_parent=None):
+    async def fake_run(spec, plugin, *, on_event=None, on_worktree_parent=None, **_):
         run_calls.append("ran")
         return {"ok": True, "tool": "amicus_consult", "summary": "s"}
 
@@ -184,8 +184,12 @@ def test_worker_no_args_and_missing_spec(tmp_path):
 def test_worker_records_activity_and_cleanup_manifest(tmp_path, monkeypatch):
     _use_fake_plugin(monkeypatch)
 
-    async def fake_run(spec, plugin, *, on_event=None, on_worktree_parent=None):
+    roots: list[str | None] = []
+
+    async def fake_run(spec, plugin, *, on_event=None, on_worktree_parent=None, capture_root=None):
+        roots.append(capture_root)
         on_worktree_parent("/tmp/amicus-wt-abc")
+        on_worktree_parent("/state-capture/amicus-cap-abc")
         on_event('{"type":"x"}')
         on_event("not json")
         return {"ok": True, "tool": "amicus_consult", "summary": "s"}
@@ -193,7 +197,11 @@ def test_worker_records_activity_and_cleanup_manifest(tmp_path, monkeypatch):
     monkeypatch.setattr(_worker, "run_request", fake_run)
     jd = _job(tmp_path)
     _worker.main([str(jd)], stdin_text="{}")
-    assert json.loads((jd / "cleanup.json").read_text()) == {"paths": ["/tmp/amicus-wt-abc"]}
+    # A delegate declares its worktree parent and then its capture dir; both are kept.
+    assert json.loads((jd / "cleanup.json").read_text()) == {
+        "paths": ["/tmp/amicus-wt-abc", "/state-capture/amicus-cap-abc"]
+    }
+    assert roots and roots[0] is not None and roots[0].endswith("-capture")
     assert json.loads((jd / "activity.json").read_text())["events_seen"] == 1
 
 
@@ -202,7 +210,7 @@ def test_worker_sigterm_cancels_cleanly_and_leaves_no_result(tmp_path, monkeypat
     _use_fake_plugin(monkeypatch)
     state = {"cleaned": False}
 
-    async def fake_run(spec, plugin, *, on_event=None, on_worktree_parent=None):
+    async def fake_run(spec, plugin, *, on_event=None, on_worktree_parent=None, **_):
         try:
             await asyncio.sleep(10)
         finally:
@@ -391,3 +399,12 @@ def test_the_worker_takes_its_lock_after_a_probe_releases_it(tmp_path):
         for fd in [fd for fd in _worker._held_locks if fd not in before]:
             _worker._held_locks.remove(fd)
             os.close(fd)
+
+
+def test_cleanup_manifest_starts_over_when_unreadable(tmp_path):
+    (tmp_path / "cleanup.json").write_text("not json")
+    _worker._write_cleanup_manifest(tmp_path, "/tmp/amicus-wt-x")
+    assert json.loads((tmp_path / "cleanup.json").read_text()) == {"paths": ["/tmp/amicus-wt-x"]}
+    (tmp_path / "cleanup.json").write_text('{"paths": "bad"}')
+    _worker._write_cleanup_manifest(tmp_path, "/tmp/amicus-wt-y")
+    assert json.loads((tmp_path / "cleanup.json").read_text()) == {"paths": ["/tmp/amicus-wt-y"]}

@@ -85,6 +85,9 @@ def _sleeping_worker_cmd(seconds=60.0):
 def test_job_store_is_wired_to_settings_and_the_worktree_prefix(tmp_path):
     store = lifecycle.job_store(_settings(tmp_path))
     assert store.root == tmp_path / "state" and store.cleanup_prefix == "amicus-wt-"
+    capture = lifecycle.capture_root(_settings(tmp_path))
+    assert capture == tmp_path / "state-capture"
+    assert store.extra_cleanup_areas == ((capture, "amicus-cap-"),)
     assert store.ttl_seconds == 86_400 and store.max_seconds == 1_800 and store.max_count == 50
     assert lifecycle.worker_cmd("/jd") == [sys.executable, "-m", "amicus._worker", "/jd"]
 

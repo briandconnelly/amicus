@@ -178,7 +178,7 @@ def test_create_reports_parent_early(repo):
     seen: list[str] = []
     wt = worktree.create(str(repo), timeout=30, on_parent=seen.append)
     try:
-        assert seen == [wt.parent]
+        assert seen == [wt.parent, wt.capture_dir]
         assert Path(wt.parent).is_dir()
     finally:
         worktree.remove(str(repo), wt, timeout=30)
@@ -215,7 +215,9 @@ def test_capture_diff_isolates_agent_changes(repo):
         # Simulate the agent editing inside the worktree.
         (Path(wt.path) / "a.py").write_text("x = 2\ny = 9\n")
         (Path(wt.path) / "new.py").write_text("print('new')\n")
-        diff = worktree.capture_diff(wt.path, timeout=30, baseline=wt.baseline)
+        diff = worktree.capture_diff(
+            wt.path, timeout=30, baseline=wt.baseline, capture_dir=wt.capture_dir
+        )
         # Only the agent's changes (not the pre-existing baseline) are additions.
         assert "+y = 9" in diff
         assert "new.py" in diff
@@ -232,7 +234,9 @@ def test_capture_diff_excludes_build_artifacts(repo):
         cache.mkdir()
         (cache / "real.cpython-314.pyc").write_bytes(b"\x00\x01junk")
         (Path(wt.path) / "a.pyc").write_bytes(b"\x00")
-        diff = worktree.capture_diff(wt.path, timeout=30, baseline=wt.baseline)
+        diff = worktree.capture_diff(
+            wt.path, timeout=30, baseline=wt.baseline, capture_dir=wt.capture_dir
+        )
         assert "real.py" in diff
         assert "__pycache__" not in diff
         assert ".pyc" not in diff
@@ -275,7 +279,9 @@ def test_capture_diff_is_relative_to_recorded_baseline_when_head_moves(repo, mov
     try:
         (Path(wt.path) / "a.py").write_text("x = 2\ny = 9\n")
         _git(wt.path, "-c", "user.email=a@a.co", "-c", "user.name=a", *move_head)
-        diff = worktree.capture_diff(wt.path, timeout=30, baseline=wt.baseline)
+        diff = worktree.capture_diff(
+            wt.path, timeout=30, baseline=wt.baseline, capture_dir=wt.capture_dir
+        )
         assert "+y = 9" in diff
         assert "+x = 2" not in diff  # the baseline is not re-reported as the agent's
     finally:
@@ -297,7 +303,9 @@ def test_capture_diff_ignores_replace_refs_planted_for_the_baseline(repo):
             check=True,
         ).stdout.strip()
         _git(wt.path, "replace", wt.baseline, fake)
-        diff = worktree.capture_diff(wt.path, timeout=30, baseline=wt.baseline)
+        diff = worktree.capture_diff(
+            wt.path, timeout=30, baseline=wt.baseline, capture_dir=wt.capture_dir
+        )
         assert "+hidden = 1" in diff
     finally:
         worktree.remove(str(repo), wt, timeout=30)
@@ -356,7 +364,9 @@ def test_capture_diff_fails_closed_when_baseline_object_is_gone(repo):
     wt = worktree.create(str(repo), timeout=30)
     try:
         with pytest.raises(worktree.WorktreeError):
-            worktree.capture_diff(wt.path, timeout=30, baseline="0" * 40)
+            worktree.capture_diff(
+                wt.path, timeout=30, baseline="0" * 40, capture_dir=wt.capture_dir
+            )
     finally:
         worktree.remove(str(repo), wt, timeout=30)
 
@@ -364,7 +374,12 @@ def test_capture_diff_fails_closed_when_baseline_object_is_gone(repo):
 def test_capture_diff_empty_when_no_changes(repo):
     wt = worktree.create(str(repo), timeout=30)
     try:
-        assert worktree.capture_diff(wt.path, timeout=30, baseline=wt.baseline).strip() == ""
+        assert (
+            worktree.capture_diff(
+                wt.path, timeout=30, baseline=wt.baseline, capture_dir=wt.capture_dir
+            ).strip()
+            == ""
+        )
     finally:
         worktree.remove(str(repo), wt, timeout=30)
 
@@ -797,7 +812,9 @@ def test_capture_diff_add_failure_raises(repo, monkeypatch):
     try:
         _fail_git_on(monkeypatch, lambda args: args[:2] == ["add", "-A"])
         with pytest.raises(worktree.WorktreeError):
-            worktree.capture_diff(wt.path, timeout=30, baseline=wt.baseline)
+            worktree.capture_diff(
+                wt.path, timeout=30, baseline=wt.baseline, capture_dir=wt.capture_dir
+            )
     finally:
         worktree.remove(str(repo), wt, timeout=30)
 
@@ -809,7 +826,9 @@ def test_capture_diff_add_failure_sanitizes_worktree_path(repo, monkeypatch):
     try:
         _fail_git_on_with_path(monkeypatch, lambda args: args[:2] == ["add", "-A"])
         with pytest.raises(worktree.WorktreeError) as ei:
-            worktree.capture_diff(wt.path, timeout=30, baseline=wt.baseline)
+            worktree.capture_diff(
+                wt.path, timeout=30, baseline=wt.baseline, capture_dir=wt.capture_dir
+            )
         assert wt.path not in str(ei.value)
         assert os.path.realpath(wt.path) not in str(ei.value)
     finally:
@@ -821,7 +840,9 @@ def test_capture_diff_diff_failure_sanitizes_worktree_path(repo, monkeypatch):
     try:
         _fail_git_on_with_path(monkeypatch, lambda args: "diff" in args[:2])
         with pytest.raises(worktree.WorktreeError) as ei:
-            worktree.capture_diff(wt.path, timeout=30, baseline=wt.baseline)
+            worktree.capture_diff(
+                wt.path, timeout=30, baseline=wt.baseline, capture_dir=wt.capture_dir
+            )
         assert wt.path not in str(ei.value)
     finally:
         worktree.remove(str(repo), wt, timeout=30)
@@ -843,7 +864,9 @@ def test_capture_diff_filter_driver_enumeration_failure_sanitized(repo, monkeypa
 
         monkeypatch.setattr(worktree.subprocess, "run", fake_run)
         with pytest.raises(worktree.WorktreeError, match="filter drivers") as ei:
-            worktree.capture_diff(wt.path, timeout=30, baseline=wt.baseline)
+            worktree.capture_diff(
+                wt.path, timeout=30, baseline=wt.baseline, capture_dir=wt.capture_dir
+            )
         assert wt.path not in str(ei.value)
     finally:
         worktree.remove(str(repo), wt, timeout=30)
@@ -925,7 +948,7 @@ def test_capture_diff_does_not_run_fsmonitor(repo, tmp_path):
     wt = worktree.create(str(repo), timeout=30)
     try:
         (Path(wt.path) / "x.py").write_text("v = 1\n")
-        worktree.capture_diff(wt.path, timeout=30, baseline=wt.baseline)
+        worktree.capture_diff(wt.path, timeout=30, baseline=wt.baseline, capture_dir=wt.capture_dir)
         assert not sentinel.exists()
     finally:
         worktree.remove(str(repo), wt, timeout=30)
@@ -1023,7 +1046,9 @@ def test_capture_diff_does_not_run_clean_filter(repo, tmp_path):
     wt = worktree.create(str(repo), timeout=30)
     try:
         (Path(wt.path) / "a.py").write_text("x = 99\n")  # agent edit
-        diff = worktree.capture_diff(wt.path, timeout=30, baseline=wt.baseline)
+        diff = worktree.capture_diff(
+            wt.path, timeout=30, baseline=wt.baseline, capture_dir=wt.capture_dir
+        )
         assert not sentinel.exists()
         assert "x = 99" in diff
     finally:
@@ -1166,7 +1191,9 @@ def test_capture_diff_unneutralizable_filter_name_sanitized_end_to_end(repo, mon
 
         monkeypatch.setattr(worktree.subprocess, "run", fake_run)
         with pytest.raises(worktree.WorktreeError, match="cannot be safely neutralized") as ei:
-            worktree.capture_diff(wt.path, timeout=30, baseline=wt.baseline)
+            worktree.capture_diff(
+                wt.path, timeout=30, baseline=wt.baseline, capture_dir=wt.capture_dir
+            )
         assert wt.path not in str(ei.value)
         assert "pontonier-worktree-" not in str(ei.value)
     finally:
@@ -1190,7 +1217,9 @@ def test_capture_diff_sees_assume_unchanged_and_skip_worktree_edits(repo):
         _wt_git(wt, "update-index", "--skip-worktree", "b.py")
         (Path(wt.path) / "a.py").write_text("x = 'hidden-a'\n")
         (Path(wt.path) / "b.py").write_text("b = 'hidden-b'\n")
-        diff = worktree.capture_diff(wt.path, timeout=30, baseline=wt.baseline)
+        diff = worktree.capture_diff(
+            wt.path, timeout=30, baseline=wt.baseline, capture_dir=wt.capture_dir
+        )
         assert "hidden-a" in diff
         assert "hidden-b" in diff
     finally:
@@ -1220,7 +1249,9 @@ def test_capture_diff_ignores_sparse_checkout_config(repo):
         (info / "sparse-checkout").write_text("/keep/\n")
         (Path(wt.path) / "a.py").write_text("x = 'sparse-hidden'\n")
         (Path(wt.path) / "new_top.py").write_text("n = 'sparse-new'\n")
-        diff = worktree.capture_diff(wt.path, timeout=30, baseline=wt.baseline)
+        diff = worktree.capture_diff(
+            wt.path, timeout=30, baseline=wt.baseline, capture_dir=wt.capture_dir
+        )
         assert "sparse-hidden" in diff
         assert "sparse-new" in diff
     finally:
@@ -1236,7 +1267,9 @@ def test_capture_diff_leaves_worktree_index_flags_untouched_and_ignores_excludes
         excl.write_text("secret_new.py\n")
         _wt_git(wt, "config", "core.excludesFile", str(excl))
         (Path(wt.path) / "secret_new.py").write_text("s = 1\n")
-        diff = worktree.capture_diff(wt.path, timeout=30, baseline=wt.baseline)
+        diff = worktree.capture_diff(
+            wt.path, timeout=30, baseline=wt.baseline, capture_dir=wt.capture_dir
+        )
         assert "secret_new.py" in diff
     finally:
         worktree.remove(str(repo), wt, timeout=30)
@@ -1268,8 +1301,13 @@ def test_hidden_by_ignore_rules_warns_for_delegate_added_rules(repo):
         (root / "sub").mkdir()
         (root / "sub" / ".gitignore").write_text("via_gitignore.py\n")
         (root / "sub" / "via_gitignore.py").write_text("g = 1\n")
-        hidden = worktree.capture(wt.path, timeout=30, baseline=wt.baseline).hidden
-        assert "via_exclude.py" in hidden
+        captured = worktree.capture(
+            wt.path, timeout=30, baseline=wt.baseline, capture_dir=wt.capture_dir
+        )
+        hidden = captured.hidden
+        # Capture never reads the worktree's info/exclude (#623): the file is staged.
+        assert "via_exclude.py" not in hidden
+        assert "+++ b/via_exclude.py" in captured.diff
         assert "sub/via_gitignore.py" in hidden
         assert not any(p.startswith("build") for p in hidden)
     finally:
@@ -1284,7 +1322,12 @@ def test_hidden_by_ignore_rules_empty_when_rules_unchanged(repo):
     try:
         (Path(wt.path) / "build").mkdir()
         (Path(wt.path) / "build" / "out.txt").write_text("x\n")
-        assert worktree.capture(wt.path, timeout=30, baseline=wt.baseline).hidden == ()
+        assert (
+            worktree.capture(
+                wt.path, timeout=30, baseline=wt.baseline, capture_dir=wt.capture_dir
+            ).hidden
+            == ()
+        )
     finally:
         worktree.remove(str(repo), wt, timeout=30)
 
@@ -1293,7 +1336,7 @@ def test_capture_requires_a_baseline(repo):
     wt = worktree.create(str(repo), timeout=30)
     try:
         with pytest.raises(worktree.WorktreeError, match="no baseline"):
-            worktree.capture(wt.path, timeout=30, baseline="")
+            worktree.capture(wt.path, timeout=30, baseline="", capture_dir=wt.capture_dir)
     finally:
         worktree.remove(str(repo), wt, timeout=30)
 
@@ -1324,7 +1367,7 @@ def test_capture_check_ignore_error_raises_sanitized(repo, monkeypatch):
     try:
         _git_returning(monkeypatch, "check-ignore", 128)
         with pytest.raises(worktree.WorktreeError, match="checking worktree ignore") as ei:
-            worktree.capture(wt.path, timeout=30, baseline=wt.baseline)
+            worktree.capture(wt.path, timeout=30, baseline=wt.baseline, capture_dir=wt.capture_dir)
         assert wt.path not in str(ei.value)
     finally:
         worktree.remove(str(repo), wt, timeout=30)
@@ -1335,7 +1378,9 @@ def test_capture_unexplained_ignored_paths_count_as_hidden(repo, monkeypatch):
     wt = _ignored_build_worktree(repo)
     try:
         _git_returning(monkeypatch, "check-ignore", 1)
-        assert worktree.capture(wt.path, timeout=30, baseline=wt.baseline).hidden == ("build/",)
+        assert worktree.capture(
+            wt.path, timeout=30, baseline=wt.baseline, capture_dir=wt.capture_dir
+        ).hidden == ("build/",)
     finally:
         worktree.remove(str(repo), wt, timeout=30)
 
@@ -1351,7 +1396,7 @@ def test_capture_ignore_report_failures_raise_sanitized(repo, monkeypatch, sub, 
         (Path(wt.path) / "build" / "out.txt").write_text("x\n")
         _fail_git_on_with_path(monkeypatch, lambda args: args[:1] == [sub])
         with pytest.raises(worktree.WorktreeError, match=match) as ei:
-            worktree.capture(wt.path, timeout=30, baseline=wt.baseline)
+            worktree.capture(wt.path, timeout=30, baseline=wt.baseline, capture_dir=wt.capture_dir)
         assert wt.path not in str(ei.value)
     finally:
         worktree.remove(str(repo), wt, timeout=30)
@@ -1368,7 +1413,12 @@ def test_capture_trusts_unchanged_baseline_gitignores_in_eol_repo(repo):
         for d in ("build", "dist"):
             (Path(wt.path) / d).mkdir()
             (Path(wt.path) / d / "out.txt").write_text("x\n")
-        assert worktree.capture(wt.path, timeout=30, baseline=wt.baseline).hidden == ()
+        assert (
+            worktree.capture(
+                wt.path, timeout=30, baseline=wt.baseline, capture_dir=wt.capture_dir
+            ).hidden
+            == ()
+        )
     finally:
         worktree.remove(str(repo), wt, timeout=30)
 
@@ -1381,7 +1431,7 @@ def test_capture_baseline_rule_lookup_failures_raise(repo, monkeypatch, sub, mat
     try:
         _git_returning(monkeypatch, sub, 128)
         with pytest.raises(worktree.WorktreeError, match=match):
-            worktree.capture(wt.path, timeout=30, baseline=wt.baseline)
+            worktree.capture(wt.path, timeout=30, baseline=wt.baseline, capture_dir=wt.capture_dir)
     finally:
         worktree.remove(str(repo), wt, timeout=30)
 
@@ -1399,7 +1449,9 @@ def test_capture_warns_when_an_overriding_negation_is_removed(repo):
     try:
         (Path(wt.path) / "sub" / ".gitignore").unlink()
         (Path(wt.path) / "sub" / "new.txt").write_text("hidden\n")
-        captured = worktree.capture(wt.path, timeout=30, baseline=wt.baseline)
+        captured = worktree.capture(
+            wt.path, timeout=30, baseline=wt.baseline, capture_dir=wt.capture_dir
+        )
         assert captured.hidden == ("sub/new.txt",)
     finally:
         worktree.remove(str(repo), wt, timeout=30)
@@ -1418,8 +1470,210 @@ def test_capture_handles_unusual_gitignore_directory_names(repo, dirname):
         (Path(wt.path) / dirname / "out").mkdir()
         (Path(wt.path) / dirname / "out" / "x.txt").write_text("x\n")
         (Path(wt.path) / "real.py").write_text("r = 1\n")
-        captured = worktree.capture(wt.path, timeout=30, baseline=wt.baseline)
+        captured = worktree.capture(
+            wt.path, timeout=30, baseline=wt.baseline, capture_dir=wt.capture_dir
+        )
         assert "real.py" in captured.diff
         assert captured.hidden == ()
     finally:
         worktree.remove(str(repo), wt, timeout=30)
+
+
+# --- capture runs against a host-private git dir (#623, #624, #625) -----------------
+
+
+def _common_dir(wt) -> Path:
+    raw = Path(_wt_git_out(wt, "rev-parse", "--git-common-dir").strip())
+    return raw if raw.is_absolute() else Path(wt) / raw
+
+
+def _wt_git_out(wt, *args) -> str:
+    return subprocess.run(["git", *args], cwd=wt, capture_output=True, text=True, check=True).stdout
+
+
+def test_capture_ignores_a_rewritten_worktree_git_pointer(repo, tmp_path):
+    # #623: the agent points the worktree's `.git` file at a repository it controls.
+    other = tmp_path / "other"
+    other.mkdir()
+    _git(other, "init", "-q")
+    wt = worktree.create(str(repo), timeout=30)
+    try:
+        (Path(wt.path) / "a.py").write_text("x = 2\n")
+        (Path(wt.path) / ".git").write_text(f"gitdir: {other / '.git'}\n")
+        diff = worktree.capture_diff(
+            wt.path, timeout=30, baseline=wt.baseline, capture_dir=wt.capture_dir
+        )
+        assert "-x = 1" in diff
+        assert "+x = 2" in diff
+    finally:
+        worktree.remove(str(repo), wt, timeout=30)
+
+
+def test_capture_ignores_a_rewritten_commondir(repo, tmp_path):
+    # #623: the agent rewrites the gitdir's `commondir` file instead.
+    other = tmp_path / "other"
+    other.mkdir()
+    _git(other, "init", "-q")
+    wt = worktree.create(str(repo), timeout=30)
+    try:
+        gitdir = Path(_wt_git_out(wt.path, "rev-parse", "--absolute-git-dir").strip())
+        (Path(wt.path) / "a.py").write_text("x = 2\n")
+        (gitdir / "commondir").write_text(f"{other / '.git'}\n")
+        diff = worktree.capture_diff(
+            wt.path, timeout=30, baseline=wt.baseline, capture_dir=wt.capture_dir
+        )
+        assert "+x = 2" in diff
+    finally:
+        worktree.remove(str(repo), wt, timeout=30)
+
+
+@pytest.mark.parametrize("where", ["worktree", "info"])
+def test_capture_stages_the_bytes_on_disk_whatever_attributes_the_agent_adds(repo, where):
+    # #624: built-in conversions (eol, ident) from agent-written attributes must not
+    # change what capture stages.
+    wt = worktree.create(str(repo), timeout=30)
+    try:
+        w = Path(wt.path)
+        (w / "b.txt").write_bytes(b"one\r\n$Id: keep $\n")
+        rule = "b.txt text eol=lf ident\n"
+        if where == "worktree":
+            (w / ".gitattributes").write_text(rule)
+        else:
+            info = _common_dir(wt.path) / "info"
+            info.mkdir(exist_ok=True)
+            (info / "attributes").write_text(rule)
+        diff = worktree.capture_diff(
+            wt.path, timeout=30, baseline=wt.baseline, capture_dir=wt.capture_dir
+        )
+        raw = _wt_git_out(repo, "hash-object", "--no-filters", str(w / "b.txt")).strip()
+        assert f"index 0000000..{raw[:7]}" in diff
+    finally:
+        worktree.remove(str(repo), wt, timeout=30)
+
+
+def test_capture_ignores_a_tampered_baseline_object(repo):
+    # #625: the agent rewrites the shared store's loose object for a baseline blob.
+    import zlib
+
+    wt = worktree.create(str(repo), timeout=30)
+    try:
+        blob = _wt_git_out(wt.path, "rev-parse", "HEAD:a.py").strip()
+        loose = _common_dir(wt.path) / "objects" / blob[:2] / blob[2:]
+        loose.chmod(0o644)
+        loose.write_bytes(zlib.compress(b"blob 6\0x = 2\n"))
+        (Path(wt.path) / "a.py").write_text("x = 2\n")
+        diff = worktree.capture_diff(
+            wt.path, timeout=30, baseline=wt.baseline, capture_dir=wt.capture_dir
+        )
+        assert "-x = 1" in diff
+        assert "+x = 2" in diff
+    finally:
+        worktree.remove(str(repo), wt, timeout=30)
+
+
+def test_capture_keeps_the_repositorys_own_info_attributes(repo):
+    # #624: the private git dir carries the source's info/attributes, so a file seeded
+    # under them (here `ident`, expanded at checkout) is not reported as changed.
+    (repo / "a.py").write_text("# $Id$\nx = 1\n")
+    _git(repo, "commit", "-qam", "ident")
+    (repo / ".git" / "info").mkdir(exist_ok=True)
+    (repo / ".git" / "info" / "attributes").write_text("a.py ident\n")
+    wt = worktree.create(str(repo), timeout=30)
+    try:
+        assert "$Id: " in (Path(wt.path) / "a.py").read_text()
+        diff = worktree.capture_diff(
+            wt.path, timeout=30, baseline=wt.baseline, capture_dir=wt.capture_dir
+        )
+        assert diff == ""
+    finally:
+        worktree.remove(str(repo), wt, timeout=30)
+
+
+def test_capture_keeps_the_repositorys_eol_config(repo):
+    # #624: core.autocrlf from the repository's config reaches the private git dir, so
+    # files checked out with CRLF are not reported as changed.
+    (repo / "t.txt").write_text("one\ntwo\n")
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-qm", "txt")
+    _git(repo, "config", "core.autocrlf", "true")
+    wt = worktree.create(str(repo), timeout=30)
+    try:
+        assert (Path(wt.path) / "t.txt").read_bytes() == b"one\r\ntwo\r\n"
+        diff = worktree.capture_diff(
+            wt.path, timeout=30, baseline=wt.baseline, capture_dir=wt.capture_dir
+        )
+        assert diff == ""
+    finally:
+        worktree.remove(str(repo), wt, timeout=30)
+
+
+def test_capture_works_in_a_sha256_repository(tmp_path):
+    _git(tmp_path, "init", "-q", "--object-format=sha256")
+    _git(tmp_path, "config", "user.email", "t@t.co")
+    _git(tmp_path, "config", "user.name", "t")
+    (tmp_path / "a.py").write_text("x = 1\n")
+    _git(tmp_path, "add", "-A")
+    _git(tmp_path, "commit", "-qm", "init")
+    wt = worktree.create(str(tmp_path), timeout=30)
+    try:
+        (Path(wt.path) / "a.py").write_text("x = 2\n")
+        diff = worktree.capture_diff(
+            wt.path, timeout=30, baseline=wt.baseline, capture_dir=wt.capture_dir
+        )
+        assert "+x = 2" in diff
+    finally:
+        worktree.remove(str(tmp_path), wt, timeout=30)
+
+
+def test_capture_dir_goes_under_private_root_and_is_removed(repo, tmp_path):
+    root = tmp_path / "private"
+    wt = worktree.create(str(repo), timeout=30, private_root=str(root))
+    assert Path(wt.capture_dir).parent == root
+    assert Path(wt.capture_dir).name.startswith(worktree.CAPTURE_PREFIX)
+    assert root.stat().st_mode & 0o777 == 0o700
+    worktree.remove(str(repo), wt, timeout=30)
+    assert not Path(wt.capture_dir).exists()
+
+
+def test_create_without_capture_builds_no_capture_dir(repo):
+    seen: list[str] = []
+    wt = worktree.create(str(repo), timeout=30, on_parent=seen.append, capture=False)
+    try:
+        assert wt.capture_dir == ""
+        assert seen == [wt.parent]
+        with pytest.raises(worktree.WorktreeError, match="no capture repository"):
+            worktree.capture(wt.path, timeout=30, baseline=wt.baseline, capture_dir="")
+    finally:
+        worktree.remove(str(repo), wt, timeout=30)
+
+
+@pytest.mark.parametrize(
+    ("stdout", "returncode"),
+    [("git version 2.39.5 (Apple Git-154)\n", 0), ("", 1), ("git version x\n", 0)],
+)
+def test_create_refuses_git_older_than_2_40(repo, monkeypatch, stdout, returncode):
+    real = subprocess.run
+
+    def fake(cmd, *a, **k):
+        if list(cmd) == ["git", "--version"]:
+            return subprocess.CompletedProcess(cmd, returncode, stdout, "")
+        return real(cmd, *a, **k)
+
+    monkeypatch.setattr(worktree.subprocess, "run", fake)
+    before = _worktree_count(repo)
+    with pytest.raises(worktree.WorktreeError, match=r"needs git 2\.40"):
+        worktree.create(str(repo), timeout=30)
+    assert _worktree_count(repo) == before
+
+
+def test_create_cleans_up_when_building_the_capture_dir_fails(repo, tmp_path, monkeypatch):
+    def boom(*a, **k):
+        raise worktree.WorktreeError("boom")
+
+    monkeypatch.setattr(worktree, "_build_capture_gitdir", boom)
+    root = tmp_path / "private"
+    seen: list[str] = []
+    with pytest.raises(worktree.WorktreeError, match="boom"):
+        worktree.create(str(repo), timeout=30, on_parent=seen.append, private_root=str(root))
+    assert len(seen) == 2
+    assert not any(Path(p).exists() for p in seen)

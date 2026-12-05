@@ -29,6 +29,7 @@ from typing import TYPE_CHECKING, Any
 
 from amicus import config, obs
 from amicus.errors import error_envelope, keyed_stored_error
+from amicus.jobs.lifecycle import capture_root
 from amicus.jobs.store import ActivityRecorder
 from amicus.orchestration.run import run_request
 from amicus.registry import BackendRegistry
@@ -87,8 +88,17 @@ def _atomic_write(path: Path, payload: dict[str, Any]) -> None:
     tmp.replace(path)
 
 
-def _write_cleanup_manifest(job_dir: Path, parent: str) -> None:
-    _atomic_write(job_dir / "cleanup.json", {"paths": [parent]})
+def _write_cleanup_manifest(job_dir: Path, path: str) -> None:
+    """Add ``path`` to the job's cleanup manifest: a delegate declares its worktree parent
+    and then its capture dir, and a hard kill must leave both reapable."""
+    manifest = job_dir / "cleanup.json"
+    try:
+        paths = json.loads(manifest.read_text()).get("paths", [])
+    except (OSError, ValueError, AttributeError):
+        paths = []
+    if not isinstance(paths, list):
+        paths = []
+    _atomic_write(manifest, {"paths": [*paths, path]})
 
 
 def _activity_observer(job_dir: Path) -> tuple[Callable[[str], None], ActivityRecorder]:
@@ -121,6 +131,7 @@ async def _run(job_dir: Path, spec: RunSpec, plugin: BackendPlugin) -> dict[str,
             plugin,
             on_event=on_event,
             on_worktree_parent=lambda parent: _write_cleanup_manifest(job_dir, parent),
+            capture_root=str(capture_root(_worker_settings())),
         )
     finally:
         recorder.flush()

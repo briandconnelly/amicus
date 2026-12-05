@@ -19,7 +19,7 @@ from amicus.errors import async_twin_for, error_envelope
 from amicus.jobs.delivery import finished_job_envelope, unreadable_result_envelope
 from amicus.jobs.polling import job_status_arguments, poll_hint_ms
 from amicus.jobs.store import JobCapReached, JobStore, MetaUnreadable, ResultUnreadable
-from amicus.orchestration.isolation import WORKTREE_PREFIX
+from amicus.orchestration.isolation import CAPTURE_PREFIX, WORKTREE_PREFIX
 from amicus.schemas.fingerprint import RESULT_FORMAT
 from amicus.schemas.results import JobFollowUp, JobResultFollowUp, JobStarted
 
@@ -111,7 +111,15 @@ def job_store(settings: Settings) -> JobStore:
         max_count=settings.job_max_count,
         cleanup_root=Path(tempfile.gettempdir()),
         cleanup_prefix=WORKTREE_PREFIX,
+        extra_cleanup_areas=((capture_root(settings), CAPTURE_PREFIX),),
     )
+
+
+def capture_root(settings: Settings) -> Path:
+    """Where a delegate's capture git dir goes: beside the job store, so outside the temp
+    roots a codex sandbox may write (#623, #625). pi has no sandbox, so for pi this is no
+    boundary; nothing a same-user process can reach is."""
+    return settings.state_dir.with_name(f"{settings.state_dir.name}-capture")
 
 
 def worker_cmd(job_dir: object) -> list[str]:

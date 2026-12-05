@@ -69,7 +69,9 @@ def test_extra_excludes_filter_the_captured_diff(tmp_path: Path):
         secret_dir = Path(wt.path) / ".bridge-x"
         secret_dir.mkdir()
         (secret_dir / "handshake.md").write_text("plumbing\n")
-        diff = worktree.capture_diff(wt.path, timeout=30, baseline=wt.baseline, config=cfg)
+        diff = worktree.capture_diff(
+            wt.path, timeout=30, baseline=wt.baseline, capture_dir=wt.capture_dir, config=cfg
+        )
         assert "work.txt" in diff
         assert ".bridge-x" not in diff
     finally:
@@ -86,7 +88,9 @@ def test_default_excludes_still_apply_alongside_extra(tmp_path: Path):
         cache.mkdir()
         (cache / "junk.pyc").write_text("x")
         (Path(wt.path) / "kept.txt").write_text("kept\n")
-        diff = worktree.capture_diff(wt.path, timeout=30, baseline=wt.baseline, config=cfg)
+        diff = worktree.capture_diff(
+            wt.path, timeout=30, baseline=wt.baseline, capture_dir=wt.capture_dir, config=cfg
+        )
         assert "kept.txt" in diff
         assert "__pycache__" not in diff
     finally:

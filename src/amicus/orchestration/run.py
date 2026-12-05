@@ -436,6 +436,7 @@ async def run_request(
     *,
     on_event: Callable[[str], None] | None = None,
     on_worktree_parent: Callable[[str], None] | None = None,
+    capture_root: str | None = None,
 ) -> dict[str, Any]:
     meta = meta_for(spec)
     composed = _compose(spec, meta, plugin)
@@ -444,7 +445,7 @@ async def run_request(
     prompt, schema, coverage = composed
 
     try:
-        with select_site(spec, plugin, on_worktree_parent) as site:
+        with select_site(spec, plugin, on_worktree_parent, capture_root) as site:
             if site.security_warnings:
                 meta.security_warnings = list(site.security_warnings)
             request = build_request(spec, prompt, schema, cwd=site.cwd, aliases=site.aliases)
