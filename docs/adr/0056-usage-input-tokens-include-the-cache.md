@@ -21,6 +21,7 @@ Codex is unchanged.
 Claude's `input_tokens` is its input count plus both cache counts, read from the one source ADR 0034 selects, and `None` unless that source states all three; ADR 0034's other rules stand.
 Claude's `total_tokens` stays `None`: the inclusive input removes ADR 0034's reason, but a sum would still claim that `outputTokens` covers thinking tokens, which is unrecorded.
 Pi's `input_tokens` sums `input + cacheRead + cacheWrite` over every model call, and is `None` unless every call states all three.
+A pi call whose usage is absent or not an object leaves every whole-run figure `None`, cost included, since any sum would be partial.
 A pi call's positive `totalTokens` is authoritative; a missing or zero one is derived from the four components, and the run's total is `None` when any call can be neither read nor derived.
 A total a backend reports wins over the component sum everywhere, so `input_tokens + output_tokens` equals `total_tokens` only where amicus derived the total.
 

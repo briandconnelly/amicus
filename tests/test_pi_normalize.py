@@ -285,3 +285,21 @@ def test_a_call_missing_an_input_bucket_makes_input_and_total_unknown():
     assert usage is not None
     assert usage.input_tokens is None and usage.total_tokens is None
     assert usage.output_tokens == 4 and usage.cached_input_tokens == 40
+
+
+@pytest.mark.parametrize("bad", [None, "nope", 3])
+def test_a_call_without_readable_usage_makes_every_run_figure_unknown(bad):
+    """#618 review: an assistant call whose usage is absent or not an object is unaccounted,
+    so the run's sums would be partial."""
+    counted = _assistant(_text("a"), _usage(10, 5, cr=30, cw=4))
+    blind = _assistant(_text("b"))
+    if bad is None:
+        blind.pop("usage", None)
+    else:
+        blind["usage"] = bad
+    for stream in (_end(counted) + _end(blind), _end(blind) + _end(counted)):
+        usage, _ = normalize.parse_event_metadata(stream)
+        assert usage == normalize.Usage(), stream
+    # Control: the counted call alone is fully reported.
+    alone, _ = normalize.parse_event_metadata(_end(counted))
+    assert alone is not None and alone.input_tokens == 44 and alone.total_tokens == 49

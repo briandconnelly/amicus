@@ -145,7 +145,8 @@ def parse_event_metadata(events: str) -> tuple[Usage | None, str | None]:
 
 def _usage_blobs(events: str):
     """Each model call's usage: every assistant message's, and every finished compaction's,
-    whose summary calls produce no message of their own (#454 review)."""
+    whose summary calls produce no message of their own (#454 review). A call whose usage
+    is absent or not an object yields None, so the caller can tell its totals are partial."""
     for event in _events(events):
         message = _assistant_message(event)
         if message is not None:
@@ -154,8 +155,7 @@ def _usage_blobs(events: str):
             blob = event["result"].get("usage")
         else:
             continue
-        if isinstance(blob, dict):
-            yield blob
+        yield blob if isinstance(blob, dict) else None
 
 
 def _usage(events: str) -> Usage | None:
@@ -164,7 +164,8 @@ def _usage(events: str) -> Usage | None:
     the sum is None unless every call states all three. A call's `totalTokens` is
     authoritative when positive; pi-ai itself treats zero as unknown (`utils/estimate.js`),
     so a missing or zero total is derived from the four components, and the run's total is
-    None when any call can be neither read nor derived."""
+    None when any call can be neither read nor derived. A call with no readable usage makes
+    every whole-run figure None; a run where no call reports usage gives None (#618 review)."""
     counted = 0
     sums = {"input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0}
     seen = dict.fromkeys(sums, False)
@@ -172,7 +173,11 @@ def _usage(events: str) -> Usage | None:
     total: int | None = 0
     cost = 0.0
     cost_ok = True
+    unreadable = False
     for blob in _usage_blobs(events):
+        if blob is None:
+            unreadable = True
+            continue
         counted += 1
         values = {key: _int(blob.get(key)) for key in sums}
         for key, value in values.items():
@@ -194,6 +199,8 @@ def _usage(events: str) -> Usage | None:
             cost += call_cost
     if counted == 0:
         return None
+    if unreadable:
+        return Usage()
 
     def _sum(key: str) -> int | None:
         return sums[key] if seen[key] else None
