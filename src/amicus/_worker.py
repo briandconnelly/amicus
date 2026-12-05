@@ -131,7 +131,9 @@ async def _run(job_dir: Path, spec: RunSpec, plugin: BackendPlugin) -> dict[str,
             plugin,
             on_event=on_event,
             on_worktree_parent=lambda parent: _write_cleanup_manifest(job_dir, parent),
-            capture_root=str(capture_root(_worker_settings())),
+            # A job dir is <store root>/<workspace>/<job id>: name the capture root from the
+            # store that started this job, which is the one that will reap it.
+            capture_root=str(capture_root(job_dir.parent.parent)),
         )
     finally:
         recorder.flush()

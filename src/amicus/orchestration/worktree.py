@@ -615,18 +615,21 @@ def _build_capture_gitdir(wt: str, capture_dir: str, baseline: str, timeout: int
         info = Path(gitdir) / "info"
         info.mkdir(exist_ok=True)
         shutil.copyfile(attributes, info / "attributes")
-    settings = [("core.bare", "false")]
-    # A repository-configured attributes file is copied too, and the copy named, so capture
-    # neither loses it nor follows a path the agent could rewrite.
-    external = _git(wt, ["config", "--type=path", "--get", "core.attributesFile"], timeout)
-    if external.returncode == 0 and external.stdout.strip():
-        source = Path(external.stdout.strip())
-        if not source.is_absolute():
-            source = Path(wt) / source
+    # The effective attributes file (system or repository config, whichever wins) is copied
+    # and the copy named, so capture neither loses it nor follows a path the agent could
+    # rewrite. Anything else -- unset, emptied by an override, missing -- becomes the null
+    # device, so a system file a repository switched off stays off in the private dir too.
+    # ``-z`` keeps a pathname's own whitespace: only the NUL terminator is removed.
+    attributes_file = os.devnull
+    external = _git(wt, ["config", "-z", "--type=path", "--get", "core.attributesFile"], timeout)
+    value = external.stdout.removesuffix("\0") if external.returncode == 0 else ""
+    if value:
+        source = Path(value) if Path(value).is_absolute() else Path(wt) / value
         if source.is_file():
             snapshot = Path(capture_dir) / "attributes"
             shutil.copyfile(source, snapshot)
-            settings.append(("core.attributesFile", str(snapshot)))
+            attributes_file = str(snapshot)
+    settings = [("core.bare", "false"), ("core.attributesFile", attributes_file)]
     for key in _STAGING_CONFIG_KEYS:
         value = _git(wt, ["config", "--get", key], timeout, aliases=aliases)
         if value.returncode == 0:

@@ -111,15 +111,16 @@ def job_store(settings: Settings) -> JobStore:
         max_count=settings.job_max_count,
         cleanup_root=Path(tempfile.gettempdir()),
         cleanup_prefix=WORKTREE_PREFIX,
-        extra_cleanup_areas=((capture_root(settings), CAPTURE_PREFIX),),
+        extra_cleanup_areas=((capture_root(settings.state_dir), CAPTURE_PREFIX),),
     )
 
 
-def capture_root(settings: Settings) -> Path:
+def capture_root(store_root: Path) -> Path:
     """Where a delegate's capture git dir goes: beside the job store, so outside the temp
     roots a codex sandbox may write (#623, #625). pi has no sandbox, so for pi this is no
-    boundary; nothing a same-user process can reach is."""
-    return settings.state_dir.with_name(f"{settings.state_dir.name}-capture")
+    boundary; nothing a same-user process can reach is. Derived from the store's root, not
+    the environment, so a worker and the store that reaps it always agree on it."""
+    return store_root.with_name(f"{store_root.name}-capture")
 
 
 def worker_cmd(job_dir: object) -> list[str]:

@@ -1735,3 +1735,37 @@ def test_capture_handles_a_baseline_with_a_gitlink_and_a_symlink(repo):
         assert "sub" not in diff and "link" not in diff
     finally:
         worktree.remove(str(repo), wt, timeout=30)
+
+
+def _capture_config(wt, key):
+    gitdir = Path(wt.capture_dir) / "git"
+    return _wt_git_out(gitdir, "config", "--file", str(gitdir / "config"), "--get", key).strip()
+
+
+def test_capture_attributes_file_is_the_null_device_unless_one_is_snapshotted(repo):
+    # An emptied or absent core.attributesFile must not let a system-level file back in.
+    _git(repo, "config", "core.attributesFile", "")
+    wt = worktree.create(str(repo), timeout=30)
+    try:
+        assert _capture_config(wt, "core.attributesFile") == os.devnull
+    finally:
+        worktree.remove(str(repo), wt, timeout=30)
+
+
+def test_capture_attributes_file_keeps_trailing_whitespace_in_its_path(repo, tmp_path):
+    (repo / "a.py").write_text("# $Id$\nx = 1\n")
+    _git(repo, "commit", "-qam", "ident")
+    external = tmp_path / "attrs "
+    external.write_text("a.py ident\n")
+    _git(repo, "config", "core.attributesFile", str(external))
+    wt = worktree.create(str(repo), timeout=30)
+    try:
+        assert _capture_config(wt, "core.attributesFile") == str(
+            Path(wt.capture_dir) / "attributes"
+        )
+        diff = worktree.capture_diff(
+            wt.path, timeout=30, baseline=wt.baseline, capture_dir=wt.capture_dir
+        )
+        assert diff == ""
+    finally:
+        worktree.remove(str(repo), wt, timeout=30)

@@ -201,7 +201,8 @@ def test_worker_records_activity_and_cleanup_manifest(tmp_path, monkeypatch):
     assert json.loads((jd / "cleanup.json").read_text()) == {
         "paths": ["/tmp/amicus-wt-abc", "/state-capture/amicus-cap-abc"]
     }
-    assert roots and roots[0] is not None and roots[0].endswith("-capture")
+    # Named from the job dir's store root, not re-read from the environment.
+    assert roots == [str(jd.parent.parent.with_name(f"{jd.parent.parent.name}-capture"))]
     assert json.loads((jd / "activity.json").read_text())["events_seen"] == 1
 
 
