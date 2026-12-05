@@ -41,7 +41,8 @@ def test_golden_through_the_adapter(pinned_claude_bin):
     assert result.structured is not None and result.structured["verdict"] == "concerns"
     assert result.session_id == "sess-golden-1"
     assert result.usage is not None
-    assert (result.usage.input_tokens, result.usage.output_tokens) == (100, 50)
+    # No cache keys under modelUsage, so no inclusive input count (ADR 0056).
+    assert (result.usage.input_tokens, result.usage.output_tokens) == (None, 50)
     # This older envelope's modelUsage has no cache keys, and usage is read from one block
     # only (#158): the main-loop block's cache counters are not mixed in.
     assert (result.usage.cached_input_tokens, result.usage.cache_creation_input_tokens) == (
@@ -70,7 +71,7 @@ async def test_golden_through_the_loop(pinned_claude_bin, monkeypatch, tmp_path)
     assert out["ok"] is True and out["summary"] == "Off-by-one in add()"
     meta = out["meta"]
     assert meta["session_id"] == "sess-golden-1" and meta["usage"]["cost_usd"] == 0.0123
-    assert (meta["usage"]["input_tokens"], meta["usage"]["output_tokens"]) == (100, 50)
+    assert (meta["usage"]["input_tokens"], meta["usage"]["output_tokens"]) == (None, 50)
     assert meta["usage"]["cached_input_tokens"] is None  # no cache keys under modelUsage
     assert meta["usage"]["cache_creation_input_tokens"] is None
     assert meta["command_exit_code"] == 0

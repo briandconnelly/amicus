@@ -304,3 +304,19 @@ def test_consume_is_never_persisted_and_a_stored_copy_never_reaches_a_plain_read
     )
     assert delivered, "control: a stored copy validates, so only the scrub removes it"
     assert "consume" not in env["meta"]
+
+
+def test_a_pre_adr_0056_usage_is_delivered_unchanged():
+    """A result stored before input_tokens included the cache (#614) still validates and is
+    delivered with its old counts; its server_version names the release that produced it."""
+    from amicus.schemas.envelope import Usage
+
+    legacy = Usage(input_tokens=114, output_tokens=5, total_tokens=990, cached_input_tokens=873)
+    stored = _stored_success(usage=legacy)
+    stored["meta"]["server_version"] = "0.18.0"
+    env, delivered = delivery.finished_job_envelope(
+        _rec(), stored, _JOB, "consult", Meta(), "full", None
+    )
+    assert delivered and env["meta"]["server_version"] == "0.18.0"
+    assert env["meta"]["usage"]["input_tokens"] == 114
+    assert env["meta"]["usage"]["cached_input_tokens"] == 873

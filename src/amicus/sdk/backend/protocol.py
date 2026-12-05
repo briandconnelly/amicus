@@ -136,20 +136,23 @@ class RunOutcome:
 
 @dataclass(frozen=True)
 class Usage:
-    """Token and cost accounting as the backend reported it; every field is None
-    when the backend did not report that figure.
+    """Token and cost accounting for the whole run; every field is None when the
+    backend did not report that figure or it cannot be totalled.
 
-    ``cached_input_tokens`` (0.9.0) is the prompt-token count served from the
-    provider's cache (Codex and Kimi ``cached_input_tokens``; Claude
-    ``cacheReadInputTokens`` summed over ``modelUsage``, or the top-level block's
-    ``cache_read_input_tokens`` when ``modelUsage`` has no object entry; Pi
-    ``cacheRead`` summed over its assistant messages);
-    ``cache_creation_input_tokens`` (0.9.0) is the count written into the cache
-    (Claude, ``cacheCreationInputTokens`` or ``cache_creation_input_tokens`` by the
-    same rule, and Pi, ``cacheWrite`` summed the same way; Codex and Kimi report
-    none). Both are defaulted and appended,
-    so every existing positional ``Usage(input, output, total, cost)`` call keeps
-    its meaning.
+    ``input_tokens`` is every prompt token, cache reads and writes included (ADR 0056):
+    Codex reports it so; Claude and Pi report the uncached remainder, and their plugins
+    add both cache counters to it, leaving None when any of the three is missing.
+    ``cached_input_tokens`` is the part served from the provider's cache (Codex
+    ``cached_input_tokens``; Claude ``cacheReadInputTokens`` summed over ``modelUsage``,
+    or the top-level block's ``cache_read_input_tokens`` when ``modelUsage`` has no
+    object entry; Pi ``cacheRead`` summed over its model calls, compactions included);
+    ``cache_creation_input_tokens`` is the part written into the cache (Claude,
+    ``cacheCreationInputTokens`` or ``cache_creation_input_tokens`` by the same rule,
+    and Pi, ``cacheWrite`` summed the same way; Codex reports none).
+    ``total_tokens`` is the backend's own total when it reports one, which can differ
+    from input plus output; otherwise a plugin may derive it, or leave it None.
+    The cache fields are defaulted and appended, so a positional
+    ``Usage(input, output, total, cost)`` call keeps its meaning.
     """
 
     input_tokens: int | None = None

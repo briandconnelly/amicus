@@ -113,6 +113,12 @@ def extract_usage(env: dict[str, Any]) -> Usage | None:
         if not blob and cost is None:
             return None
         counts = {field: _int(blob, key) for field, key in _USAGE_BLOCK_KEYS.items()}
+    parts = (
+        counts["input_tokens"],
+        counts["cached_input_tokens"],
+        counts["cache_creation_input_tokens"],
+    )
+    counts["input_tokens"] = None if None in parts else sum(p for p in parts if p is not None)
     return Usage(total_tokens=None, cost_usd=cost, **counts)
 
 
