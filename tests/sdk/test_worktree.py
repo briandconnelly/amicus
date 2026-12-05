@@ -324,6 +324,34 @@ def test_create_refuses_repo_with_replace_refs(repo, target):
     assert _worktree_count(repo) == before
 
 
+def _plant_replace_ref(repo):
+    (repo / "a.py").write_text("x = 1\nreplaced = 1\n")
+    _git(repo, "commit", "-qam", "replacement")
+    _git(repo, "replace", "HEAD~1", "HEAD")
+    _git(repo, "reset", "-q", "--hard", "HEAD~1")
+
+
+@pytest.mark.parametrize(
+    "guard",
+    [
+        pytest.param(lambda r: worktree.ensure_repo_with_head(r, timeout=30), id="preflight"),
+        pytest.param(lambda r: worktree.plan(r, timeout=30), id="dry-run-plan"),
+    ],
+)
+def test_preflight_and_plan_refuse_repo_with_replace_refs(repo, guard):
+    """The async delegate preflight and the dry run must refuse what create() refuses,
+    so an unsupported workspace fails before a job starts (Copilot review of #621)."""
+    _plant_replace_ref(repo)
+    with pytest.raises(worktree.WorktreeError, match="refs/replace"):
+        guard(str(repo))
+
+
+def test_is_git_repo_unaffected_by_replace_refs(repo):
+    """is_git_repo only picks a consult strategy; replace refs must not change it."""
+    _plant_replace_ref(repo)
+    assert worktree.is_git_repo(str(repo), timeout=30)
+
+
 def test_capture_diff_fails_closed_when_baseline_object_is_gone(repo):
     wt = worktree.create(str(repo), timeout=30)
     try:

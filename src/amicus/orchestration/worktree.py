@@ -347,9 +347,11 @@ def _refuse_replace_refs(repo: str, timeout: int) -> None:
 
 def ensure_repo_with_head(repo: str, *, timeout: int) -> None:
     """Public guard: raise NotAGitRepoError / NoCommitsError / WorktreeError if
-    ``repo`` is not a git repo with at least one commit. Used to fail an async
-    delegate fast, before a background job is started."""
+    ``repo`` is not a git repo with at least one commit, or has replace refs that
+    ``create()`` would refuse. Used to fail an async delegate fast, before a background
+    job is started."""
     _ensure_repo_with_head(repo, timeout)
+    _refuse_replace_refs(repo, timeout)
 
 
 def is_git_repo(path: str, *, timeout: int) -> bool:
@@ -548,6 +550,7 @@ def plan(repo: str, *, timeout: int) -> WorktreePlanData:
     WorktreeError so the caller returns a structured error rather than crashing."""
     try:
         _ensure_repo_with_head(repo, timeout)
+        _refuse_replace_refs(repo, timeout)
         head = _git_ok(repo, ["rev-parse", "HEAD"], timeout).strip()
         subj = _git(repo, ["log", "-1", "--format=%s"], timeout)
         head_subject = subj.stdout.strip() if subj.returncode == 0 and subj.stdout.strip() else None
