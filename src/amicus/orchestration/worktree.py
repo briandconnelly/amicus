@@ -131,10 +131,10 @@ def _base_hardening_flags() -> list[str]:
     """The repo-config-independent ``-c`` overrides: ``core.hooksPath`` -> an empty dir
     (disables every repo hook, including ``post-checkout`` on ``worktree add`` and
     ``post-commit`` on the baseline commit, which ``--no-verify`` does not suppress) and
-    ``core.fsmonitor=false`` (no fsmonitor program); plus ``--no-replace-objects``, so no
-    ``refs/replace/`` entry -- one already in the repo or one an agent plants in its
-    worktree -- makes checkout, seeding and capture read different objects under the same
-    id, which would skew the diff's base (#617)."""
+    ``core.fsmonitor=false`` (no fsmonitor program); plus ``--no-replace-objects``, so a
+    ``refs/replace/`` entry an agent plants in its worktree cannot substitute different
+    contents for the recorded baseline at capture (#617). A repository that already has
+    replace refs is refused up front (``_refuse_replace_refs``)."""
     return [
         "--no-replace-objects",
         "-c",
@@ -327,6 +327,24 @@ def _ensure_repo_with_head(repo: str, timeout: int) -> None:
         raise NoCommitsError("repository has no commits to base a worktree on")
 
 
+def _refuse_replace_refs(repo: str, timeout: int) -> None:
+    """Fail closed when the repository has ``refs/replace/`` entries.
+
+    Every git call here runs with ``--no-replace-objects`` (``_base_hardening_flags``), but
+    the live checkout was materialized with replacements honored, so its index can carry
+    an object id whose stored contents differ from the file on disk. Seeding could then
+    miss the difference or fail to replay it, and the delegate would build on, and be
+    diffed against, a baseline that is not the live tree (#617)."""
+    refs = _git_ok(
+        repo, ["for-each-ref", "--count=1", "--format=%(refname)", "refs/replace/"], timeout
+    )
+    if refs.strip():
+        raise WorktreeError(
+            "the repository has refs/replace entries, which a delegate worktree cannot "
+            "mirror faithfully; remove them (git replace -d) or delegate from a clone without them"
+        )
+
+
 def ensure_repo_with_head(repo: str, *, timeout: int) -> None:
     """Public guard: raise NotAGitRepoError / NoCommitsError / WorktreeError if
     ``repo`` is not a git repo with at least one commit. Used to fail an async
@@ -365,6 +383,7 @@ def create(
     any slow git work — so a caller can record it for cleanup even if the process is
     hard-killed mid-create."""
     _ensure_repo_with_head(repo, timeout)
+    _refuse_replace_refs(repo, timeout)
     parent = tempfile.mkdtemp(prefix=config.prefix)
     if on_parent is not None:
         try:

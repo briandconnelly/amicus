@@ -304,10 +304,10 @@ def test_capture_diff_ignores_replace_refs_planted_for_the_baseline(repo):
 
 
 @pytest.mark.parametrize("target", ["HEAD", "HEAD^{tree}", "HEAD:a.py"])
-def test_capture_diff_empty_for_no_op_when_replace_ref_active_at_creation(repo, target):
-    """A refs/replace entry already in the live repo -- on the commit, its tree or a blob --
-    must not make a delegate that changes nothing return a patch (Codex review of #617).
-    The worktree still mirrors the live checkout, which was materialized from it."""
+def test_create_refuses_repo_with_replace_refs(repo, target):
+    """A live checkout materialized through a replace ref -- on the commit, its tree or a
+    blob -- cannot be mirrored faithfully with replacements off, so create fails closed
+    before any worktree exists (Codex review of #617)."""
     (repo / "a.py").write_text("x = 1\nreplaced = 1\n")
     _git(repo, "commit", "-qam", "replacement")
     replacement = subprocess.run(
@@ -318,15 +318,10 @@ def test_capture_diff_empty_for_no_op_when_replace_ref_active_at_creation(repo, 
         ["git", "rev-parse", target], cwd=repo, capture_output=True, text=True, check=True
     ).stdout.strip()
     _git(repo, "replace", original, replacement)
-    (repo / "a.py").unlink()
-    _git(repo, "checkout", "-q", "HEAD", "--", "a.py")  # materialized via replacement
-    assert "replaced = 1" in (repo / "a.py").read_text()
-    wt = worktree.create(str(repo), timeout=30)
-    try:
-        assert "replaced = 1" in (Path(wt.path) / "a.py").read_text()
-        assert worktree.capture_diff(wt.path, timeout=30, baseline=wt.baseline).strip() == ""
-    finally:
-        worktree.remove(str(repo), wt, timeout=30)
+    before = _worktree_count(repo)
+    with pytest.raises(worktree.WorktreeError, match="refs/replace"):
+        worktree.create(str(repo), timeout=30)
+    assert _worktree_count(repo) == before
 
 
 def test_capture_diff_fails_closed_when_baseline_object_is_gone(repo):
