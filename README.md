@@ -20,8 +20,9 @@ Long jobs can run in the background while you keep working.
 
 ## Install
 
-You need macOS or Linux, Python 3.11 or newer, [`uv`](https://docs.astral.sh/uv/), and the CLI
-for each model you want to use (`codex`, `claude`, `pi`), installed and logged in. amicus drives
+You need macOS or Linux, Python 3.11 or newer, [`uv`](https://docs.astral.sh/uv/), git 2.41 or
+newer for `amicus_delegate`, and the CLI for each model you want to use (`codex`, `claude`,
+`pi`), installed and logged in. amicus drives
 those CLIs; it never talks to the providers itself and stores no credentials.
 
 ### Claude Code

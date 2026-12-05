@@ -1649,9 +1649,9 @@ def test_create_without_capture_builds_no_capture_dir(repo):
 
 @pytest.mark.parametrize(
     ("stdout", "returncode"),
-    [("git version 2.39.5 (Apple Git-154)\n", 0), ("", 1), ("git version x\n", 0)],
+    [("git version 2.40.4 (Apple Git-154)\n", 0), ("", 1), ("git version x\n", 0)],
 )
-def test_create_refuses_git_older_than_2_40(repo, monkeypatch, stdout, returncode):
+def test_create_refuses_git_older_than_2_41(repo, monkeypatch, stdout, returncode):
     real = subprocess.run
 
     def fake(cmd, *a, **k):
@@ -1661,7 +1661,7 @@ def test_create_refuses_git_older_than_2_40(repo, monkeypatch, stdout, returncod
 
     monkeypatch.setattr(worktree.subprocess, "run", fake)
     before = _worktree_count(repo)
-    with pytest.raises(worktree.WorktreeError, match=r"needs git 2\.40"):
+    with pytest.raises(worktree.WorktreeError, match=r"needs git 2\.41"):
         worktree.create(str(repo), timeout=30)
     assert _worktree_count(repo) == before
 
@@ -1677,3 +1677,61 @@ def test_create_cleans_up_when_building_the_capture_dir_fails(repo, tmp_path, mo
         worktree.create(str(repo), timeout=30, on_parent=seen.append, private_root=str(root))
     assert len(seen) == 2
     assert not any(Path(p).exists() for p in seen)
+
+
+def test_capture_keeps_a_repository_configured_attributes_file(repo, tmp_path):
+    # #624: a repo-local core.attributesFile is snapshotted, so a file seeded under it is
+    # not reported as changed, and the agent cannot swap the file capture reads.
+    (repo / "a.py").write_text("# $Id$\nx = 1\n")
+    _git(repo, "commit", "-qam", "ident")
+    external = tmp_path / "attrs"
+    external.write_text("a.py ident\n")
+    _git(repo, "config", "core.attributesFile", str(external))
+    wt = worktree.create(str(repo), timeout=30)
+    try:
+        assert "$Id: " in (Path(wt.path) / "a.py").read_text()
+        external.write_text("")  # what the agent might do; capture uses its snapshot
+        diff = worktree.capture_diff(
+            wt.path, timeout=30, baseline=wt.baseline, capture_dir=wt.capture_dir
+        )
+        assert diff == ""
+    finally:
+        worktree.remove(str(repo), wt, timeout=30)
+
+
+@pytest.mark.parametrize("entry", ["ensure_repo_with_head", "plan"])
+def test_preflight_and_plan_refuse_old_git_like_create(repo, monkeypatch, entry):
+    real = subprocess.run
+
+    def fake(cmd, *a, **k):
+        if list(cmd) == ["git", "--version"]:
+            return subprocess.CompletedProcess(cmd, 0, "git version 2.40.4\n", "")
+        return real(cmd, *a, **k)
+
+    monkeypatch.setattr(worktree.subprocess, "run", fake)
+    with pytest.raises(worktree.WorktreeError, match=r"needs git 2\.41"):
+        getattr(worktree, entry)(str(repo), timeout=30)
+
+
+def test_capture_handles_a_baseline_with_a_gitlink_and_a_symlink(repo):
+    commit = _wt_git_out(repo, "rev-parse", "HEAD").strip()
+    _git(repo, "update-index", "--add", "--cacheinfo", f"160000,{commit},sub")
+    (repo / "link").symlink_to("a.py")
+    _git(repo, "add", "link")
+    _git(repo, "commit", "-qm", "gitlink and symlink")
+    wt = worktree.create(str(repo), timeout=30)
+    try:
+        assert (
+            worktree.capture_diff(
+                wt.path, timeout=30, baseline=wt.baseline, capture_dir=wt.capture_dir
+            )
+            == ""
+        )
+        (Path(wt.path) / "a.py").write_text("x = 2\n")
+        diff = worktree.capture_diff(
+            wt.path, timeout=30, baseline=wt.baseline, capture_dir=wt.capture_dir
+        )
+        assert "+x = 2" in diff
+        assert "sub" not in diff and "link" not in diff
+    finally:
+        worktree.remove(str(repo), wt, timeout=30)

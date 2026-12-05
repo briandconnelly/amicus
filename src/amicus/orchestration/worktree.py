@@ -43,8 +43,9 @@ WORKTREE_PREFIX = "amicus-wt-"
 CAPTURE_PREFIX = "amicus-cap-"
 
 # ``GIT_ATTR_SOURCE``, which pins capture's in-tree attributes to the baseline (#624), is
-# honored from git 2.40; an older git ignores it silently, so ``create`` refuses one.
-_MIN_GIT = (2, 40)
+# read by git's attribute lookup from 2.41.0 (``attr.c``); an older git ignores it silently,
+# so ``create`` refuses one.
+_MIN_GIT = (2, 41)
 
 # Config the seeded worktree resolves that changes how ``git add`` turns working-tree
 # bytes into blobs. ``create`` copies each one that is set into the private git dir, so
@@ -405,9 +406,10 @@ def _refuse_replace_refs(repo: str, timeout: int) -> None:
 def ensure_repo_with_head(repo: str, *, timeout: int) -> None:
     """Public guard: raise NotAGitRepoError / NoCommitsError / WorktreeError if
     ``repo`` is not a git repo with at least one commit, or has replace refs that
-    ``create()`` would refuse. Used to fail an async delegate fast, before a background
-    job is started."""
+    ``create()`` would refuse, or git is too old for ``create()`` to capture with. Used to
+    fail an async delegate fast, before a background job is started."""
     _ensure_repo_with_head(repo, timeout)
+    _require_git_attr_source(timeout)
     _refuse_replace_refs(repo, timeout)
 
 
@@ -590,7 +592,10 @@ def _build_capture_gitdir(wt: str, capture_dir: str, baseline: str, timeout: int
     )
     if init.returncode != 0:
         raise WorktreeError("creating the capture repository failed")
-    objects = _git_ok(wt, ["rev-list", "--objects", baseline], timeout, aliases=aliases)
+    # Object ids only: a tracked path's bytes need not decode, and the pack needs no names.
+    objects = _git_ok(
+        wt, ["rev-list", "--objects", "--no-object-names", baseline], timeout, aliases=aliases
+    )
     pack = _git(
         wt,
         ["pack-objects", "--quiet", str(Path(gitdir) / "objects" / "pack" / "pack")],
@@ -599,7 +604,7 @@ def _build_capture_gitdir(wt: str, capture_dir: str, baseline: str, timeout: int
         stdin=objects,
     )
     if pack.returncode != 0:
-        raise WorktreeError("copying the baseline into the capture repository failed")
+        _capture_error("copying the baseline into the capture repository", pack, aliases)
     attributes = _git_ok(
         wt,
         ["rev-parse", "--path-format=absolute", "--git-path", "info/attributes"],
@@ -611,6 +616,17 @@ def _build_capture_gitdir(wt: str, capture_dir: str, baseline: str, timeout: int
         info.mkdir(exist_ok=True)
         shutil.copyfile(attributes, info / "attributes")
     settings = [("core.bare", "false")]
+    # A repository-configured attributes file is copied too, and the copy named, so capture
+    # neither loses it nor follows a path the agent could rewrite.
+    external = _git(wt, ["config", "--type=path", "--get", "core.attributesFile"], timeout)
+    if external.returncode == 0 and external.stdout.strip():
+        source = Path(external.stdout.strip())
+        if not source.is_absolute():
+            source = Path(wt) / source
+        if source.is_file():
+            snapshot = Path(capture_dir) / "attributes"
+            shutil.copyfile(source, snapshot)
+            settings.append(("core.attributesFile", str(snapshot)))
     for key in _STAGING_CONFIG_KEYS:
         value = _git(wt, ["config", "--get", key], timeout, aliases=aliases)
         if value.returncode == 0:
@@ -731,6 +747,7 @@ def plan(repo: str, *, timeout: int) -> WorktreePlanData:
     WorktreeError so the caller returns a structured error rather than crashing."""
     try:
         _ensure_repo_with_head(repo, timeout)
+        _require_git_attr_source(timeout)
         _refuse_replace_refs(repo, timeout)
         head = _git_ok(repo, ["rev-parse", "HEAD"], timeout).strip()
         subj = _git(repo, ["log", "-1", "--format=%s"], timeout)
@@ -862,9 +879,9 @@ _ARTIFACT_EXCLUDES = (
 
 # ``-c`` overrides for the capture calls only (#622). The delegate can write the worktree's
 # config, so sparse-checkout and a per-worktree config layer must not shape what is staged,
-# and a configured excludes file must not hide new files. ``$GIT_DIR/info/exclude`` and the
-# tree's ``.gitignore`` files have no off-switch; ``_hidden_by_ignore_rules`` reports what
-# rules absent from the baseline hide instead.
+# and a configured excludes file must not hide new files. Capture's private git dir has no
+# ``info/exclude`` (#623), but the tree's ``.gitignore`` files have no off-switch;
+# ``_hidden_by_ignore_rules`` reports what rules absent from the baseline hide instead.
 _CAPTURE_FLAGS = (
     "-c",
     "core.sparseCheckout=false",
@@ -940,7 +957,8 @@ def capture(
         raise WorktreeError("capturing the worktree diff failed: no capture repository")
     pathspec = [".", *_ARTIFACT_EXCLUDES, *config.extra_excludes]
     tree = f"{baseline}^{{tree}}"
-    with tempfile.TemporaryDirectory(prefix="amicus-capture-") as tmp:
+    # The index lives in the capture dir, which a job's cleanup manifest already names.
+    with tempfile.TemporaryDirectory(prefix="index-", dir=capture_dir) as tmp:
         env = {
             "GIT_DIR": _capture_gitdir(capture_dir),
             "GIT_WORK_TREE": wt,
@@ -978,9 +996,10 @@ def _hidden_by_ignore_rules(
     ``.gitignore`` AND every ``.gitignore`` that could bear on it -- one in each directory from
     the root down to the path's parent -- is byte-identical to the baseline, or absent from
     both. Checking only the winning rule would miss a removed or edited negation in a nested
-    ``.gitignore`` that the unchanged parent rule now wins over. ``$GIT_DIR/info/exclude``
-    is never trusted. Rules the baseline already had (a project's ``build/``) hide what they
-    always hid and are not reported. An ignored directory is listed once, not file by file."""
+    ``.gitignore`` that the unchanged parent rule now wins over. Capture's private git dir has
+    no ``info/exclude``, so a rule from anywhere but a ``.gitignore`` is not trusted. Rules
+    the baseline already had (a project's ``build/``) hide what they always hid and are not
+    reported. An ignored directory is listed once, not file by file."""
     listing = run(
         [
             "ls-files",

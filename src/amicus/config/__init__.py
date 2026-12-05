@@ -103,7 +103,11 @@ GLOBAL_ENV = EnvNamespace(
         EnvVar(
             "AMICUS_STATE_DIR",
             "Absolute directory for job records; unset, it is `$XDG_CACHE_HOME/amicus/jobs`, "
-            "or `~/.cache/amicus/jobs` when `XDG_CACHE_HOME` is not an absolute path.",
+            "or `~/.cache/amicus/jobs` when `XDG_CACHE_HOME` is not an absolute path. A "
+            "delegate's private capture repository goes in a sibling named for it with "
+            "`-capture` appended, such as `~/.cache/amicus/jobs-capture`. Keep both outside "
+            "`/tmp` and `$TMPDIR`: codex's sandbox can write those, and a capture repository "
+            "there is no longer out of the delegate's reach.",
         ),
         EnvVar(
             "AMICUS_LOG_LEVEL",

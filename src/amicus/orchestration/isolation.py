@@ -39,14 +39,14 @@ NO_REPO_WARNING = (
 
 
 # Stamped on meta.security_warnings when a delegate's capture left new paths out of its diff
-# because an ignore rule the baseline did not carry hides them: one from
-# ``$GIT_DIR/info/exclude`` or a ``.gitignore`` the delegate added or changed (#622). Only the
-# count is given; the paths are the delegate's choosing.
+# because an ignore rule the baseline did not carry hides them: one in a ``.gitignore`` the
+# delegate added or changed (#622; capture reads no ``info/exclude``, #623). Only the count is
+# given; the paths are the delegate's choosing.
 def hidden_paths_warning(count: int) -> str:
     noun = "path" if count == 1 else "paths"
     return (
         f"the diff omits {count} new {noun} in the worktree that ignore rules absent from the "
-        "starting tree hide (a new or changed .gitignore, or the worktree's info/exclude): "
+        "starting tree hide (a new or changed .gitignore): "
         "the diff may not be the delegate's complete change"
     )
 
