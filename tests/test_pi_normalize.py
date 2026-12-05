@@ -245,3 +245,61 @@ def test_a_loss_before_a_final_message_holding_a_raw_separator_leaves_it_trusted
     events = "[output truncated]\n"
     events += _raw_line({"type": "message_end", "message": _assistant(_text(f"a{sep}b"))})
     assert normalize.lost_after_final_message(events) is False
+
+
+def test_input_tokens_include_cache_reads_and_writes():
+    """#614: input_tokens is every prompt token, so the cache counters are subsets of it."""
+    stream = _end(_assistant(_text("a"), _usage(10, 5, cr=30, cw=4))) + _end(
+        _assistant(_text("b"), _usage(7, 2, cr=20, cw=1))
+    )
+    usage, _ = normalize.parse_event_metadata(stream)
+    assert usage is not None
+    assert usage.input_tokens == 10 + 30 + 4 + 7 + 20 + 1
+    assert usage.cached_input_tokens == 50 and usage.cache_creation_input_tokens == 5
+    assert usage.total_tokens == usage.input_tokens + usage.output_tokens
+
+
+def test_derived_total_counts_cache_and_zero_total_is_absent():
+    """pi-ai treats a zero totalTokens as unknown (utils/estimate.js), so amicus derives it."""
+    missing = _assistant(_text("x"), _usage(7, 3, cr=40, cw=2))
+    del missing["usage"]["totalTokens"]
+    zero = _assistant(_text("y"), _usage(7, 3, cr=40, cw=2, total=0))
+    for message in (missing, zero):
+        usage, _ = normalize.parse_event_metadata(_end(message))
+        assert usage is not None and usage.total_tokens == 52
+
+
+def test_explicit_total_wins_over_the_component_sum():
+    usage, _ = normalize.parse_event_metadata(
+        _end(_assistant(_text("x"), _usage(7, 3, cr=40, total=999)))
+    )
+    assert usage is not None and usage.total_tokens == 999
+
+
+def test_a_call_missing_an_input_bucket_makes_input_and_total_unknown():
+    sparse = _assistant(_text("a"), _usage(7, 3, cr=40))
+    del sparse["usage"]["cacheWrite"]
+    del sparse["usage"]["totalTokens"]
+    full = _assistant(_text("b"), _usage(1, 1))
+    usage, _ = normalize.parse_event_metadata(_end(full) + _end(sparse))
+    assert usage is not None
+    assert usage.input_tokens is None and usage.total_tokens is None
+    assert usage.output_tokens == 4 and usage.cached_input_tokens == 40
+
+
+@pytest.mark.parametrize("bad", [None, "nope", 3])
+def test_a_call_without_readable_usage_makes_every_run_figure_unknown(bad):
+    """#618 review: an assistant call whose usage is absent or not an object is unaccounted,
+    so the run's sums would be partial."""
+    counted = _assistant(_text("a"), _usage(10, 5, cr=30, cw=4))
+    blind = _assistant(_text("b"))
+    if bad is None:
+        blind.pop("usage", None)
+    else:
+        blind["usage"] = bad
+    for stream in (_end(counted) + _end(blind), _end(blind) + _end(counted)):
+        usage, _ = normalize.parse_event_metadata(stream)
+        assert usage == normalize.Usage(), stream
+    # Control: the counted call alone is fully reported.
+    alone, _ = normalize.parse_event_metadata(_end(counted))
+    assert alone is not None and alone.input_tokens == 44 and alone.total_tokens == 49

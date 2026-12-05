@@ -88,7 +88,7 @@
             "cache_creation_input_tokens": null,
             "cached_input_tokens": 3,
             "cost_usd": null,
-            "input_tokens": 1,
+            "input_tokens": 4,
             "output_tokens": 2,
             "total_tokens": 6
           },
@@ -141,7 +141,7 @@
             "cache_creation_input_tokens": null,
             "cached_input_tokens": 3,
             "cost_usd": null,
-            "input_tokens": 1,
+            "input_tokens": 4,
             "output_tokens": 2,
             "total_tokens": 6
           },
@@ -242,7 +242,7 @@
             "cache_creation_input_tokens": null,
             "cached_input_tokens": 3,
             "cost_usd": null,
-            "input_tokens": 1,
+            "input_tokens": 4,
             "output_tokens": 2,
             "total_tokens": 6
           },
@@ -321,7 +321,7 @@
             "cache_creation_input_tokens": null,
             "cached_input_tokens": 3,
             "cost_usd": null,
-            "input_tokens": 1,
+            "input_tokens": 4,
             "output_tokens": 2,
             "total_tokens": 6
           },
@@ -409,7 +409,7 @@
             "cache_creation_input_tokens": null,
             "cached_input_tokens": 3,
             "cost_usd": null,
-            "input_tokens": 1,
+            "input_tokens": 4,
             "output_tokens": 2,
             "total_tokens": 6
           },
@@ -485,7 +485,7 @@
             "cache_creation_input_tokens": null,
             "cached_input_tokens": 3,
             "cost_usd": null,
-            "input_tokens": 1,
+            "input_tokens": 4,
             "output_tokens": 2,
             "total_tokens": 6
           },
@@ -538,7 +538,7 @@
             "cache_creation_input_tokens": null,
             "cached_input_tokens": 3,
             "cost_usd": null,
-            "input_tokens": 1,
+            "input_tokens": 4,
             "output_tokens": 2,
             "total_tokens": 6
           },
@@ -639,7 +639,7 @@
             "cache_creation_input_tokens": null,
             "cached_input_tokens": 3,
             "cost_usd": null,
-            "input_tokens": 1,
+            "input_tokens": 4,
             "output_tokens": 2,
             "total_tokens": 6
           },
@@ -718,7 +718,7 @@
             "cache_creation_input_tokens": null,
             "cached_input_tokens": 3,
             "cost_usd": null,
-            "input_tokens": 1,
+            "input_tokens": 4,
             "output_tokens": 2,
             "total_tokens": 6
           },
@@ -806,7 +806,7 @@
             "cache_creation_input_tokens": null,
             "cached_input_tokens": 3,
             "cost_usd": null,
-            "input_tokens": 1,
+            "input_tokens": 4,
             "output_tokens": 2,
             "total_tokens": 6
           },
@@ -869,7 +869,7 @@
           "cache_creation_input_tokens": null,
           "cached_input_tokens": 3,
           "cost_usd": null,
-          "input_tokens": 1,
+          "input_tokens": 4,
           "output_tokens": 2,
           "total_tokens": 6
         },

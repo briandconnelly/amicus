@@ -124,10 +124,33 @@ async def test_envelope_projection_matches_the_sibling(
     if theirs["usage"] is None:
         assert ours["meta"].get("usage") is None
     else:
-        for key, value in theirs["usage"].items():
+        for key, value in _inclusive_input(theirs["usage"]).items():
             # Error envelopes drop null meta keys (serialize_error's exclude_none), so read
             # with .get: an absent key and a null value mean the same thing on the wire.
             assert ours["meta"]["usage"].get(key) == value, key
+
+
+def _inclusive_input(usage: dict[str, object]) -> dict[str, object]:
+    """ADR 0056 deviation, on every case that carries usage: amicus's input_tokens includes
+    both cache counters, and is None unless all three are stated; the sibling reported the
+    uncached count. The recording stays as captured."""
+    parts = [
+        usage.get(k) for k in ("input_tokens", "cached_input_tokens", "cache_creation_input_tokens")
+    ]
+    ints = [p for p in parts if isinstance(p, int)]
+    return {**usage, "input_tokens": sum(ints) if len(ints) == 3 else None}
+
+
+def test_inclusive_input_transform():
+    assert (
+        _inclusive_input(
+            {"input_tokens": 100, "cached_input_tokens": 10, "cache_creation_input_tokens": 5}
+        )["input_tokens"]
+        == 115
+    )
+    assert (
+        _inclusive_input({"input_tokens": 20, "cached_input_tokens": None})["input_tokens"] is None
+    )
 
 
 def test_every_deviation_names_a_captured_case():

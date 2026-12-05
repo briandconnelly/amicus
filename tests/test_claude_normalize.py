@@ -51,7 +51,7 @@ def test_usage_maps_cache_counters_and_cost_and_tolerates_a_bad_block():
     )
     usage = normalize.extract_usage(env)
     assert usage is not None
-    assert (usage.input_tokens, usage.output_tokens) == (100, 50)
+    assert (usage.input_tokens, usage.output_tokens) == (115, 50)
     assert (usage.cached_input_tokens, usage.cache_creation_input_tokens) == (10, 5)
     assert usage.cost_usd == 0.0123 and usage.total_tokens is None
     assert normalize.extract_usage(json.loads(_env())) is None
@@ -119,7 +119,7 @@ def test_usage_prefers_model_usage_and_sums_it_across_models():
     )
     usage = normalize.extract_usage(env)
     assert usage is not None
-    assert (usage.input_tokens, usage.output_tokens) == (4700, 53)
+    assert (usage.input_tokens, usage.output_tokens) == (4700 + 310 + 21, 53)
     assert (usage.cached_input_tokens, usage.cache_creation_input_tokens) == (310, 21)
     assert usage.cost_usd == 0.03 and usage.total_tokens is None
 
@@ -164,11 +164,16 @@ def test_usage_never_reports_a_partial_model_sum_or_mixes_in_the_main_loop_block
 def test_usage_falls_back_to_the_main_loop_block_only_without_a_usable_model_entry():
     """No dict-shaped model entry at all: the top-level block is read as before, and an
     explicit zero there is a zero, not a missing value."""
-    block = {"input_tokens": 0, "output_tokens": 0, "cache_read_input_tokens": 4}
+    block = {
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "cache_read_input_tokens": 4,
+        "cache_creation_input_tokens": 0,
+    }
     for unusable in ("nope", [], {}, {"claude-a": "x"}, {"claude-a": 3}, None):
         usage = normalize.extract_usage(json.loads(_env(usage=block, modelUsage=unusable)))
         assert usage is not None, unusable
-        assert (usage.input_tokens, usage.output_tokens) == (0, 0), unusable
+        assert (usage.input_tokens, usage.output_tokens) == (4, 0), unusable
         assert usage.cached_input_tokens == 4, unusable
     # A dict-shaped entry is usable even when its values are not ints: they read as None
     # rather than handing the field back to the block (bool is not an int here either).
@@ -188,3 +193,25 @@ def test_usage_falls_back_to_the_main_loop_block_only_without_a_usable_model_ent
     )
     assert normalize.extract_usage(json.loads(_env(modelUsage={"claude-a": {}}))) is not None
     assert normalize.extract_usage(json.loads(_env(modelUsage={}))) is None
+
+
+def test_input_tokens_include_cache_reads_and_writes_from_one_source():
+    """#614: input_tokens is every prompt token; it needs all three buckets from one source."""
+    block = normalize.extract_usage(
+        json.loads(
+            _env(
+                usage={
+                    "input_tokens": 100,
+                    "output_tokens": 50,
+                    "cache_read_input_tokens": 10,
+                    "cache_creation_input_tokens": 5,
+                }
+            )
+        )
+    )
+    assert block is not None and block.input_tokens == 115 and block.total_tokens is None
+    partial = normalize.extract_usage(
+        json.loads(_env(usage={"input_tokens": 100, "output_tokens": 50}))
+    )
+    assert partial is not None
+    assert partial.input_tokens is None and partial.output_tokens == 50

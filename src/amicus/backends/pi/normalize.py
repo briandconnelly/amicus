@@ -145,7 +145,8 @@ def parse_event_metadata(events: str) -> tuple[Usage | None, str | None]:
 
 def _usage_blobs(events: str):
     """Each model call's usage: every assistant message's, and every finished compaction's,
-    whose summary calls produce no message of their own (#454 review)."""
+    whose summary calls produce no message of their own (#454 review). A call whose usage
+    is absent or not an object yields None, so the caller can tell its totals are partial."""
     for event in _events(events):
         message = _assistant_message(event)
         if message is not None:
@@ -154,28 +155,43 @@ def _usage_blobs(events: str):
             blob = event["result"].get("usage")
         else:
             continue
-        if isinstance(blob, dict):
-            yield blob
+        yield blob if isinstance(blob, dict) else None
 
 
 def _usage(events: str) -> Usage | None:
+    """Usage summed over every model call. input_tokens is every prompt token (ADR 0056):
+    pi's `input` excludes the cache, so each call adds `input + cacheRead + cacheWrite`, and
+    the sum is None unless every call states all three. A call's `totalTokens` is
+    authoritative when positive; pi-ai itself treats zero as unknown (`utils/estimate.js`),
+    so a missing or zero total is derived from the four components, and the run's total is
+    None when any call can be neither read nor derived. A call with no readable usage makes
+    every whole-run figure None; a run where no call reports usage gives None (#618 review)."""
     counted = 0
-    sums = {"input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0, "total": 0}
+    sums = {"input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0}
     seen = dict.fromkeys(sums, False)
+    prompt: int | None = 0
+    total: int | None = 0
     cost = 0.0
     cost_ok = True
+    unreadable = False
     for blob in _usage_blobs(events):
+        if blob is None:
+            unreadable = True
+            continue
         counted += 1
-        for key in ("input", "output", "cacheRead", "cacheWrite"):
-            value = _int(blob.get(key))
+        values = {key: _int(blob.get(key)) for key in sums}
+        for key, value in values.items():
             if value is not None:
                 sums[key] += value
                 seen[key] = True
-        total = _int(blob.get("totalTokens"))
-        if total is None:
-            total = (_int(blob.get("input")) or 0) + (_int(blob.get("output")) or 0)
-        sums["total"] += total
-        seen["total"] = True
+        buckets = (values["input"], values["cacheRead"], values["cacheWrite"])
+        call_prompt = None if None in buckets else sum(v for v in buckets if v is not None)
+        prompt = None if prompt is None or call_prompt is None else prompt + call_prompt
+        call_total = _int(blob.get("totalTokens"))
+        if call_total is None or call_total <= 0:
+            out = values["output"]
+            call_total = None if call_prompt is None or out is None else call_prompt + out
+        total = None if total is None or call_total is None else total + call_total
         call_cost = budget.provider_cost(blob)
         if call_cost is None:
             cost_ok = False
@@ -183,14 +199,16 @@ def _usage(events: str) -> Usage | None:
             cost += call_cost
     if counted == 0:
         return None
+    if unreadable:
+        return Usage()
 
     def _sum(key: str) -> int | None:
         return sums[key] if seen[key] else None
 
     return Usage(
-        input_tokens=_sum("input"),
+        input_tokens=prompt,
         output_tokens=_sum("output"),
-        total_tokens=sums["total"],
+        total_tokens=total,
         cost_usd=cost if cost_ok else None,
         cached_input_tokens=_sum("cacheRead"),
         cache_creation_input_tokens=_sum("cacheWrite"),

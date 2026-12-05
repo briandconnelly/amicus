@@ -78,7 +78,7 @@ def _populated(**extra: Any) -> Meta:
         "instructions_append": InstructionsFingerprint(sha256="a" * 64, bytes=5),
         "command_exit_code": 0,  # a POPULATED FALSY optional: slimming keys on `is None`
         "session_id": "sess-1",
-        "usage": Usage(input_tokens=1, output_tokens=2, total_tokens=6, cached_input_tokens=3),
+        "usage": Usage(input_tokens=4, output_tokens=2, total_tokens=6, cached_input_tokens=3),
         "backend_details": {"isolation": "inherit"},
     }
     fields.update(extra)

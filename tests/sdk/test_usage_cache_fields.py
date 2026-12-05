@@ -1,7 +1,6 @@
-"""``Usage.cached_input_tokens`` / ``cache_creation_input_tokens``: defaulted fields so the
-three adapters can carry the cache accounting their bridges already report (Codex and Kimi
-``cached_input_tokens``; Claude ``cache_read_input_tokens`` / ``cache_creation_input_tokens``)
-without a protocol break. Today every adapter's ``finalize`` drops these figures."""
+"""``Usage.cached_input_tokens`` / ``cache_creation_input_tokens``: defaulted fields, so a
+backend can carry the cache accounting it reports without a protocol break. Both are parts of
+``input_tokens`` (ADR 0056)."""
 
 from __future__ import annotations
 

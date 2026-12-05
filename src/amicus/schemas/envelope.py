@@ -38,13 +38,32 @@ def server_version_field() -> Any:
 
 
 class Usage(BaseModel):
+    """Token and cost accounting for the whole run, as far as the backend reported it; a null
+    field is a figure the backend did not report or that amicus could not total (ADR 0056)."""
+
     model_config = ConfigDict(extra="forbid")
-    input_tokens: int | None = None
+    input_tokens: int | None = Field(
+        default=None,
+        description=(
+            "Every prompt token the run sent, cache reads and cache writes included, on every "
+            "backend; cached_input_tokens and cache_creation_input_tokens are parts of it."
+        ),
+    )
     output_tokens: int | None = None
-    total_tokens: int | None = None
+    total_tokens: int | None = Field(
+        default=None,
+        description=(
+            "The backend's own total when it reports one, which can differ from "
+            "input_tokens + output_tokens; otherwise their sum, or null."
+        ),
+    )
     cost_usd: float | None = None
-    cached_input_tokens: int | None = None
-    cache_creation_input_tokens: int | None = None
+    cached_input_tokens: int | None = Field(
+        default=None, description="The part of input_tokens read from the provider's cache."
+    )
+    cache_creation_input_tokens: int | None = Field(
+        default=None, description="The part of input_tokens written into the provider's cache."
+    )
 
 
 class ContextSummary(BaseModel):
