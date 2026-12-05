@@ -215,7 +215,7 @@ def test_capture_diff_isolates_agent_changes(repo):
         # Simulate the agent editing inside the worktree.
         (Path(wt.path) / "a.py").write_text("x = 2\ny = 9\n")
         (Path(wt.path) / "new.py").write_text("print('new')\n")
-        diff = worktree.capture_diff(wt.path, timeout=30)
+        diff = worktree.capture_diff(wt.path, timeout=30, baseline=wt.baseline)
         # Only the agent's changes (not the pre-existing baseline) are additions.
         assert "+y = 9" in diff
         assert "new.py" in diff
@@ -232,7 +232,7 @@ def test_capture_diff_excludes_build_artifacts(repo):
         cache.mkdir()
         (cache / "real.cpython-314.pyc").write_bytes(b"\x00\x01junk")
         (Path(wt.path) / "a.pyc").write_bytes(b"\x00")
-        diff = worktree.capture_diff(wt.path, timeout=30)
+        diff = worktree.capture_diff(wt.path, timeout=30, baseline=wt.baseline)
         assert "real.py" in diff
         assert "__pycache__" not in diff
         assert ".pyc" not in diff
@@ -240,10 +240,62 @@ def test_capture_diff_excludes_build_artifacts(repo):
         worktree.remove(str(repo), wt, timeout=30)
 
 
+def test_create_records_baseline_commit(repo):
+    (repo / "a.py").write_text("x = 2\n")  # seeded into a baseline commit
+    wt = worktree.create(str(repo), timeout=30)
+    try:
+        head = subprocess.run(
+            ["git", "rev-parse", "HEAD"], cwd=wt.path, capture_output=True, text=True, check=True
+        ).stdout.strip()
+        assert wt.baseline == head
+    finally:
+        worktree.remove(str(repo), wt, timeout=30)
+
+
+@pytest.mark.parametrize(
+    "move_head",
+    [
+        pytest.param(["commit", "-qam", "agent"], id="commit"),
+        pytest.param(["commit", "-q", "--amend", "-am", "agent"], id="amend"),
+        pytest.param(["reset", "-q", "--soft", "HEAD~1"], id="reset-to-parent"),
+    ],
+)
+def test_capture_diff_is_relative_to_recorded_baseline_when_head_moves(repo, move_head):
+    """#617: a delegate that commits, amends or resets inside its worktree must not drop
+    its work from the diff or shift the base: the diff is against the recorded baseline."""
+    (repo / "a.py").write_text("x = 2\n")  # live change -> baseline commit on top of init
+    wt = worktree.create(str(repo), timeout=30)
+    try:
+        (Path(wt.path) / "a.py").write_text("x = 2\ny = 9\n")
+        _git(wt.path, "-c", "user.email=a@a.co", "-c", "user.name=a", *move_head)
+        diff = worktree.capture_diff(wt.path, timeout=30, baseline=wt.baseline)
+        assert "+y = 9" in diff
+        assert "+x = 2" not in diff  # the baseline is not re-reported as the agent's
+    finally:
+        worktree.remove(str(repo), wt, timeout=30)
+
+
+def test_capture_diff_ignores_replace_refs_planted_for_the_baseline(repo):
+    """An agent that plants refs/replace/<baseline> must not swap the diff's base."""
+    wt = worktree.create(str(repo), timeout=30)
+    try:
+        p = Path(wt.path)
+        (p / "a.py").write_text("x = 1\nhidden = 1\n")
+        _git(wt.path, "-c", "user.email=a@a.co", "-c", "user.name=a", "commit", "-qam", "fake")
+        fake = subprocess.run(
+            ["git", "rev-parse", "HEAD"], cwd=wt.path, capture_output=True, text=True, check=True
+        ).stdout.strip()
+        _git(wt.path, "replace", wt.baseline, fake)
+        diff = worktree.capture_diff(wt.path, timeout=30, baseline=wt.baseline)
+        assert "+hidden = 1" in diff
+    finally:
+        worktree.remove(str(repo), wt, timeout=30)
+
+
 def test_capture_diff_empty_when_no_changes(repo):
     wt = worktree.create(str(repo), timeout=30)
     try:
-        assert worktree.capture_diff(wt.path, timeout=30).strip() == ""
+        assert worktree.capture_diff(wt.path, timeout=30, baseline=wt.baseline).strip() == ""
     finally:
         worktree.remove(str(repo), wt, timeout=30)
 
@@ -667,7 +719,7 @@ def test_capture_diff_add_failure_raises(repo, monkeypatch):
     try:
         _fail_git_on(monkeypatch, lambda args: args[:2] == ["add", "-A"])
         with pytest.raises(worktree.WorktreeError):
-            worktree.capture_diff(wt.path, timeout=30)
+            worktree.capture_diff(wt.path, timeout=30, baseline=wt.baseline)
     finally:
         worktree.remove(str(repo), wt, timeout=30)
 
@@ -679,7 +731,7 @@ def test_capture_diff_add_failure_sanitizes_worktree_path(repo, monkeypatch):
     try:
         _fail_git_on_with_path(monkeypatch, lambda args: args[:2] == ["add", "-A"])
         with pytest.raises(worktree.WorktreeError) as ei:
-            worktree.capture_diff(wt.path, timeout=30)
+            worktree.capture_diff(wt.path, timeout=30, baseline=wt.baseline)
         assert wt.path not in str(ei.value)
         assert os.path.realpath(wt.path) not in str(ei.value)
     finally:
@@ -689,9 +741,9 @@ def test_capture_diff_add_failure_sanitizes_worktree_path(repo, monkeypatch):
 def test_capture_diff_diff_failure_sanitizes_worktree_path(repo, monkeypatch):
     wt = worktree.create(str(repo), timeout=30)
     try:
-        _fail_git_on_with_path(monkeypatch, lambda args: args[:1] == ["diff"])
+        _fail_git_on_with_path(monkeypatch, lambda args: "diff" in args[:2])
         with pytest.raises(worktree.WorktreeError) as ei:
-            worktree.capture_diff(wt.path, timeout=30)
+            worktree.capture_diff(wt.path, timeout=30, baseline=wt.baseline)
         assert wt.path not in str(ei.value)
     finally:
         worktree.remove(str(repo), wt, timeout=30)
@@ -713,7 +765,7 @@ def test_capture_diff_filter_driver_enumeration_failure_sanitized(repo, monkeypa
 
         monkeypatch.setattr(worktree.subprocess, "run", fake_run)
         with pytest.raises(worktree.WorktreeError, match="filter drivers") as ei:
-            worktree.capture_diff(wt.path, timeout=30)
+            worktree.capture_diff(wt.path, timeout=30, baseline=wt.baseline)
         assert wt.path not in str(ei.value)
     finally:
         worktree.remove(str(repo), wt, timeout=30)
@@ -795,7 +847,7 @@ def test_capture_diff_does_not_run_fsmonitor(repo, tmp_path):
     wt = worktree.create(str(repo), timeout=30)
     try:
         (Path(wt.path) / "x.py").write_text("v = 1\n")
-        worktree.capture_diff(wt.path, timeout=30)
+        worktree.capture_diff(wt.path, timeout=30, baseline=wt.baseline)
         assert not sentinel.exists()
     finally:
         worktree.remove(str(repo), wt, timeout=30)
@@ -893,7 +945,7 @@ def test_capture_diff_does_not_run_clean_filter(repo, tmp_path):
     wt = worktree.create(str(repo), timeout=30)
     try:
         (Path(wt.path) / "a.py").write_text("x = 99\n")  # agent edit
-        diff = worktree.capture_diff(wt.path, timeout=30)
+        diff = worktree.capture_diff(wt.path, timeout=30, baseline=wt.baseline)
         assert not sentinel.exists()
         assert "x = 99" in diff
     finally:
@@ -1036,7 +1088,7 @@ def test_capture_diff_unneutralizable_filter_name_sanitized_end_to_end(repo, mon
 
         monkeypatch.setattr(worktree.subprocess, "run", fake_run)
         with pytest.raises(worktree.WorktreeError, match="cannot be safely neutralized") as ei:
-            worktree.capture_diff(wt.path, timeout=30)
+            worktree.capture_diff(wt.path, timeout=30, baseline=wt.baseline)
         assert wt.path not in str(ei.value)
         assert "pontonier-worktree-" not in str(ei.value)
     finally:

@@ -80,6 +80,7 @@ class NoCommitsError(RuntimeError):
 class Worktree:
     path: str  # where the agent runs (the worktree working dir)
     parent: str  # temp dir holding it (removed on teardown)
+    baseline: str = ""  # commit id of the seeded baseline; capture_diff diffs against it
     baseline_warning: str | None = None  # set when uncommitted changes could not be seeded
 
 
@@ -391,6 +392,12 @@ def create(
 
     try:
         warning = _seed_uncommitted(repo, wt, timeout, config)
+        # Record the baseline now, before the agent runs: the agent may commit, amend,
+        # reset or check out inside the worktree, so its HEAD at capture time says
+        # nothing about what the work was built on (#617).
+        baseline = _git_ok(
+            wt, ["rev-parse", "--verify", "HEAD^{commit}"], timeout, aliases=path_aliases(wt)
+        ).strip()
     except BaseException:
         # Any failure after creating the worktree (a raised WorktreeError, or an
         # unexpected error like a git subprocess timeout) must tear it down — so a
@@ -398,7 +405,7 @@ def create(
         # never leaks — then re-raise.
         remove(repo, Worktree(path=wt, parent=parent), timeout=timeout)
         raise
-    return Worktree(path=wt, parent=parent, baseline_warning=warning)
+    return Worktree(path=wt, parent=parent, baseline=baseline, baseline_warning=warning)
 
 
 def _count_uncommitted(repo: str, timeout: int) -> int:
@@ -639,8 +646,15 @@ _ARTIFACT_EXCLUDES = (
 )
 
 
-def capture_diff(wt: str, *, timeout: int, config: WorktreeConfig = DEFAULT_CONFIG) -> str:
-    """Stage the agent's changes and return the patch vs the baseline.
+def capture_diff(
+    wt: str, *, timeout: int, baseline: str, config: WorktreeConfig = DEFAULT_CONFIG
+) -> str:
+    """Stage the agent's changes and return the patch vs the recorded ``baseline`` commit.
+
+    The diff names ``baseline`` explicitly rather than the worktree's ``HEAD``, so work
+    the agent committed is still captured and a moved ``HEAD`` cannot shift the base
+    (#617). ``--no-replace-objects`` keeps a ``refs/replace/`` entry the agent planted
+    from substituting a different tree for the baseline.
 
     Staging first means new and deleted files appear in the diff, so the returned
     patch is a complete, git-appliable representation of the agent's work. Common
@@ -655,9 +669,20 @@ def capture_diff(wt: str, *, timeout: int, config: WorktreeConfig = DEFAULT_CONF
     if add.returncode != 0:
         raw = f"staging the worktree diff failed: {add.stderr.strip()}"
         raise WorktreeError((sanitize_prose(raw, aliases) or "")[:200])
+    if not baseline:
+        raise WorktreeError("capturing the worktree diff failed: no baseline commit recorded")
     proc = _git(
         wt,
-        ["diff", "--cached", "--no-ext-diff", "--no-textconv", "--", *pathspec],
+        [
+            "--no-replace-objects",
+            "diff",
+            "--cached",
+            "--no-ext-diff",
+            "--no-textconv",
+            f"{baseline}^{{commit}}",
+            "--",
+            *pathspec,
+        ],
         timeout,
         aliases=aliases,
     )

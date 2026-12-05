@@ -157,7 +157,10 @@ class WorktreeSite:
         assert self._wt is not None
         try:
             return worktree.capture_diff(
-                self._wt.path, timeout=self._timeout, config=WORKTREE_CONFIG
+                self._wt.path,
+                timeout=self._timeout,
+                baseline=self._wt.baseline,
+                config=WORKTREE_CONFIG,
             )
         except worktree.WorktreeError as exc:
             raise SiteError(
