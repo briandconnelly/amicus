@@ -339,19 +339,31 @@ def _git(
 ) -> subprocess.CompletedProcess:
     """``aliases`` is forwarded to ``_hardening_flags`` -- pass ``path_aliases(wt)`` when
     ``repo`` is the throwaway worktree (#420); see there. ``extra_env`` is layered over
-    ``_base_env()`` (capture uses it for a host-owned ``GIT_INDEX_FILE``, #622)."""
+    ``_base_env()`` (capture uses it for a host-owned ``GIT_INDEX_FILE``, #622).
+
+    Runs on bytes and decodes stdout as strict UTF-8 itself, never through text mode:
+    universal-newline translation would turn every ``\r\n`` git prints into ``\n``, and a
+    diff of a CRLF file then no longer applies (#629). Strict, because the diff ends in a
+    JSON result and an exported UTF-8 file, which a surrogate-escaped byte cannot reach;
+    a non-UTF-8 diff fails here as ``UnicodeDecodeError`` rather than later. stderr is only
+    ever a diagnostic, so it is decoded with replacement."""
     env = _base_env()
     if extra_env:
         env.update(extra_env)
-    return subprocess.run(
+    proc = subprocess.run(
         ["git", *_hardening_flags(repo, timeout, aliases=aliases, extra_env=extra_env), *args],
         cwd=repo,
-        input=stdin,
+        input=None if stdin is None else stdin.encode("utf-8"),
         capture_output=True,
-        text=True,
         timeout=timeout,
         check=False,
         env=env,
+    )
+    return subprocess.CompletedProcess(
+        proc.args,
+        proc.returncode,
+        proc.stdout.decode("utf-8"),
+        proc.stderr.decode("utf-8", errors="replace"),
     )
 
 
@@ -811,21 +823,8 @@ def _seed_uncommitted(
         return "could not read live uncommitted changes; worktree based on HEAD only"
     if not diff.stdout.strip():
         return None  # clean tree; HEAD is already the live state
-    apply = subprocess.run(
-        [
-            "git",
-            *_hardening_flags(wt, timeout, aliases=aliases),
-            "apply",
-            "--whitespace=nowarn",
-            "-",
-        ],
-        cwd=wt,
-        input=diff.stdout,
-        capture_output=True,
-        text=True,
-        timeout=timeout,
-        check=False,
-        env=_base_env(),
+    apply = _git(
+        wt, ["apply", "--whitespace=nowarn", "-"], timeout, aliases=aliases, stdin=diff.stdout
     )
     if apply.returncode != 0:
         return "uncommitted changes could not be replayed; worktree based on HEAD only"
@@ -1088,7 +1087,9 @@ def _unchanged_gitignores(
     for entry in tree.stdout.split("\0"):
         meta, _, path = entry.partition("\t")
         fields = meta.split()
-        if path and fields[:2] == ["100644", "blob"]:
+        # Either regular-file mode: git reads a ``.gitignore`` as data whatever its
+        # executable bit (#630). Symlinks (120000) and gitlinks (160000) stay untrusted.
+        if path and fields[:1] in (["100644"], ["100755"]) and fields[1:2] == ["blob"]:
             want[path] = fields[2]
     unchanged: set[str] = set()
     present: list[str] = []

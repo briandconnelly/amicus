@@ -2894,6 +2894,27 @@ def test_redact_does_not_invent_a_trailing_newline():
     assert not out.endswith("\n")
 
 
+def test_redact_keeps_the_carriage_returns_of_a_crlf_file():
+    # #629: context and changed lines of a CRLF file must keep their \r, or the patch no
+    # longer matches the file it was made from.
+    diff = "diff --git a/x b/x\n--- a/x\n+++ b/x\n@@ -1,2 +1,2 @@\n-x\r\n+y\r\n z\r\n"
+    assert redaction.redact(diff) == (diff, [])
+
+
+def test_redact_puts_the_carriage_return_back_on_a_masked_line():
+    secret = "sk-" + "a" * 40
+    diff = f"diff --git a/x.txt b/x.txt\n--- a/x.txt\n+++ b/x.txt\n@@ -0,0 +1 @@\n+k={secret}\r\n"
+    out, paths = redaction.redact(diff)
+    assert secret not in out
+    assert out.endswith("\r\n")
+    assert paths == ["x.txt"]
+
+
+def test_redact_does_not_split_a_line_on_a_form_feed():
+    diff = "diff --git a/x b/x\n--- a/x\n+++ b/x\n@@ -0,0 +1 @@\n+a\x0cb\n"
+    assert redaction.redact(diff) == (diff, [])
+
+
 def test_redact_of_empty_input_stays_empty():
     assert redaction.redact("") == ("", [])
 

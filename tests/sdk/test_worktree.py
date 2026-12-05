@@ -138,7 +138,7 @@ def test_create_sanitizes_worktree_path_in_worktree_add_failure(repo, monkeypatc
 
     def fake_run(cmd, **kwargs):
         if "worktree" in cmd and "add" in cmd:
-            return subprocess.CompletedProcess(cmd, 1, "", "")
+            return subprocess.CompletedProcess(cmd, 1, b"", b"")
         return real_run(cmd, **kwargs)
 
     monkeypatch.setattr(worktree.subprocess, "run", fake_run)
@@ -1769,3 +1769,87 @@ def test_capture_attributes_file_keeps_trailing_whitespace_in_its_path(repo, tmp
         assert diff == ""
     finally:
         worktree.remove(str(repo), wt, timeout=30)
+
+
+# --- carriage returns survive capture and seeding (#629) ----------------------------
+
+
+def _crlf_repo(repo):
+    (repo / "c.txt").write_bytes(b"x\r\nz\r\n")
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-qm", "crlf")
+
+
+def test_capture_keeps_carriage_returns_so_the_patch_applies(repo, tmp_path):
+    _crlf_repo(repo)
+    wt = worktree.create(str(repo), timeout=30)
+    try:
+        (Path(wt.path) / "c.txt").write_bytes(b"y\r\nz\r\n")
+        diff = worktree.capture_diff(
+            wt.path, timeout=30, baseline=wt.baseline, capture_dir=wt.capture_dir
+        )
+    finally:
+        worktree.remove(str(repo), wt, timeout=30)
+    assert "-x\r\n+y\r\n" in diff
+    patch = tmp_path / "p.diff"
+    patch.write_bytes(diff.encode())
+    _git(repo, "apply", str(patch))
+    assert (repo / "c.txt").read_bytes() == b"y\r\nz\r\n"
+
+
+def test_seed_replays_uncommitted_crlf_edits(repo):
+    _crlf_repo(repo)
+    (repo / "c.txt").write_bytes(b"y\r\nz\r\n")
+    wt = worktree.create(str(repo), timeout=30)
+    try:
+        assert wt.baseline_warning is None
+        assert (Path(wt.path) / "c.txt").read_bytes() == b"y\r\nz\r\n"
+    finally:
+        worktree.remove(str(repo), wt, timeout=30)
+
+
+def test_executable_baseline_gitignore_counts_as_unchanged(repo):
+    # #630: a 100755 .gitignore is a regular ignore file; untouched, what it ignores is not
+    # reported as hidden.
+    (repo / ".gitignore").write_text("build/\n")
+    (repo / ".gitignore").chmod(0o755)
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-qm", "exec ignore")
+    assert _wt_git_out(repo, "ls-files", "-s", ".gitignore").startswith("100755")
+    wt = worktree.create(str(repo), timeout=30)
+    try:
+        (Path(wt.path) / "build").mkdir()
+        (Path(wt.path) / "build" / "out.txt").write_text("ignored\n")
+        captured = worktree.capture(
+            wt.path, timeout=30, baseline=wt.baseline, capture_dir=wt.capture_dir
+        )
+        assert captured.hidden == ()
+    finally:
+        worktree.remove(str(repo), wt, timeout=30)
+
+
+def test_a_crlf_delegate_diff_survives_presentation_and_export(repo, tmp_path):
+    # #629 end to end: capture -> finalize.present_diff (redaction, bounding) -> the export
+    # writer, then `git apply` against the original repository.
+    import json
+
+    from amicus.jobs import export
+    from amicus.orchestration import finalize
+    from amicus.schemas.envelope import Meta
+
+    _crlf_repo(repo)
+    wt = worktree.create(str(repo), timeout=30)
+    try:
+        (Path(wt.path) / "c.txt").write_bytes(b"y\r\nz\r\n")
+        captured = worktree.capture_diff(
+            wt.path, timeout=30, baseline=wt.baseline, capture_dir=wt.capture_dir
+        )
+    finally:
+        worktree.remove(str(repo), wt, timeout=30)
+    shown, _ = finalize.present_diff(captured, Meta(), 1_000_000)
+    stored = json.loads(json.dumps({"diff": shown}))["diff"]
+    out = tmp_path / "out" / "p.diff"
+    out.parent.mkdir()
+    export.write_diff_file(str(out), stored, job_store_root=str(tmp_path / "store"))
+    _git(repo, "apply", str(out))
+    assert (repo / "c.txt").read_bytes() == b"y\r\nz\r\n"

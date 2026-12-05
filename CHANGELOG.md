@@ -54,6 +54,14 @@ per-change, as its own lead says.
 
 ### Fixed
 
+- A delegate's diff now keeps the carriage returns of a CRLF file, so it applies to that file;
+  amicus read git's output with universal-newline translation and rebuilt redacted lines with
+  `\n`, and the diff it returned for a CRLF file would not apply. Uncommitted edits to a CRLF
+  file are now replayed into the delegate's worktree too, rather than dropped with a warning
+  that the worktree is based on HEAD only (#629). Redaction also no longer splits a diff line
+  at a form feed or other Unicode line separator.
+- An executable `.gitignore` that the delegate left untouched no longer makes the paths it
+  ignores count as hidden on `meta.security_warnings` (#630).
 - A delegate's diff is now staged in a fresh index that amicus owns rather than the worktree's
   own, so `assume-unchanged`/`skip-worktree` bits, sparse-checkout and a configured excludes
   file can no longer keep a change out of it; new paths hidden by ignore rules the starting
