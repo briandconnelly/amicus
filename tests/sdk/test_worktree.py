@@ -660,12 +660,21 @@ def test_ensure_repo_with_head_raises_outside_repo(tmp_path):
 # --- baseline seeding must never silently misattribute live changes ----------
 
 
+def _subcommand(args):
+    """``args`` without leading ``-c key=value`` pairs (capture prefixes ``_CAPTURE_FLAGS``)."""
+    while args[:1] == ["-c"]:
+        args = args[2:]
+    while args[:1] == ["--literal-pathspecs"]:
+        args = args[1:]
+    return args
+
+
 def _fail_git_on(monkeypatch, predicate, stderr="simulated git failure"):
     """Wrap worktree._git so calls matching predicate(args) fail; others run real."""
     real = worktree._git
 
     def fake(repo, args, timeout, **kwargs):
-        if predicate(args):
+        if predicate(_subcommand(args)):
             return subprocess.CompletedProcess(["git", *args], 1, "", stderr)
         return real(repo, args, timeout, **kwargs)
 
@@ -679,7 +688,7 @@ def _fail_git_on_with_path(monkeypatch, predicate):
     real = worktree._git
 
     def fake(repo, args, timeout, **kwargs):
-        if predicate(args):
+        if predicate(_subcommand(args)):
             return subprocess.CompletedProcess(
                 ["git", *args], 1, "", f"fatal: could not do it in {repo}"
             )
@@ -1160,5 +1169,257 @@ def test_capture_diff_unneutralizable_filter_name_sanitized_end_to_end(repo, mon
             worktree.capture_diff(wt.path, timeout=30, baseline=wt.baseline)
         assert wt.path not in str(ei.value)
         assert "pontonier-worktree-" not in str(ei.value)
+    finally:
+        worktree.remove(str(repo), wt, timeout=30)
+
+
+# --- capture_diff: delegate-controlled index/sparse/ignore state cannot hide work (#622) ---
+
+
+def _wt_git(wt, *args):
+    _git(Path(wt.path), *args)
+
+
+def test_capture_diff_sees_assume_unchanged_and_skip_worktree_edits(repo):
+    (repo / "b.py").write_text("b = 1\n")
+    _git(repo, "add", "b.py")
+    _git(repo, "commit", "-qm", "b")
+    wt = worktree.create(str(repo), timeout=30)
+    try:
+        _wt_git(wt, "update-index", "--assume-unchanged", "a.py")
+        _wt_git(wt, "update-index", "--skip-worktree", "b.py")
+        (Path(wt.path) / "a.py").write_text("x = 'hidden-a'\n")
+        (Path(wt.path) / "b.py").write_text("b = 'hidden-b'\n")
+        diff = worktree.capture_diff(wt.path, timeout=30, baseline=wt.baseline)
+        assert "hidden-a" in diff
+        assert "hidden-b" in diff
+    finally:
+        worktree.remove(str(repo), wt, timeout=30)
+
+
+def test_capture_diff_ignores_sparse_checkout_config(repo):
+    (repo / "keep").mkdir()
+    (repo / "keep" / "k.py").write_text("k = 1\n")
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-qm", "keep")
+    wt = worktree.create(str(repo), timeout=30)
+    try:
+        _wt_git(wt, "config", "core.sparseCheckout", "true")
+        info = Path(
+            subprocess.run(
+                ["git", "rev-parse", "--git-path", "info"],
+                cwd=wt.path,
+                capture_output=True,
+                text=True,
+                check=True,
+            ).stdout.strip()
+        )
+        if not info.is_absolute():
+            info = Path(wt.path) / info
+        info.mkdir(parents=True, exist_ok=True)
+        (info / "sparse-checkout").write_text("/keep/\n")
+        (Path(wt.path) / "a.py").write_text("x = 'sparse-hidden'\n")
+        (Path(wt.path) / "new_top.py").write_text("n = 'sparse-new'\n")
+        diff = worktree.capture_diff(wt.path, timeout=30, baseline=wt.baseline)
+        assert "sparse-hidden" in diff
+        assert "sparse-new" in diff
+    finally:
+        worktree.remove(str(repo), wt, timeout=30)
+
+
+def test_capture_diff_leaves_worktree_index_flags_untouched_and_ignores_excludesfile(
+    repo, tmp_path
+):
+    wt = worktree.create(str(repo), timeout=30)
+    try:
+        excl = tmp_path / "excl"
+        excl.write_text("secret_new.py\n")
+        _wt_git(wt, "config", "core.excludesFile", str(excl))
+        (Path(wt.path) / "secret_new.py").write_text("s = 1\n")
+        diff = worktree.capture_diff(wt.path, timeout=30, baseline=wt.baseline)
+        assert "secret_new.py" in diff
+    finally:
+        worktree.remove(str(repo), wt, timeout=30)
+
+
+def test_hidden_by_ignore_rules_warns_for_delegate_added_rules(repo):
+    (repo / ".gitignore").write_text("build/\n")
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-qm", "ignore")
+    wt = worktree.create(str(repo), timeout=30)
+    try:
+        root = Path(wt.path)
+        (root / "build").mkdir()
+        (root / "build" / "out.txt").write_text("legit ignored\n")
+        exclude = Path(
+            subprocess.run(
+                ["git", "rev-parse", "--git-path", "info/exclude"],
+                cwd=wt.path,
+                capture_output=True,
+                text=True,
+                check=True,
+            ).stdout.strip()
+        )
+        if not exclude.is_absolute():
+            exclude = root / exclude
+        exclude.parent.mkdir(parents=True, exist_ok=True)
+        exclude.write_text("via_exclude.py\n")
+        (root / "via_exclude.py").write_text("e = 1\n")
+        (root / "sub").mkdir()
+        (root / "sub" / ".gitignore").write_text("via_gitignore.py\n")
+        (root / "sub" / "via_gitignore.py").write_text("g = 1\n")
+        hidden = worktree.capture(wt.path, timeout=30, baseline=wt.baseline).hidden
+        assert "via_exclude.py" in hidden
+        assert "sub/via_gitignore.py" in hidden
+        assert not any(p.startswith("build") for p in hidden)
+    finally:
+        worktree.remove(str(repo), wt, timeout=30)
+
+
+def test_hidden_by_ignore_rules_empty_when_rules_unchanged(repo):
+    (repo / ".gitignore").write_text("build/\n")
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-qm", "ignore")
+    wt = worktree.create(str(repo), timeout=30)
+    try:
+        (Path(wt.path) / "build").mkdir()
+        (Path(wt.path) / "build" / "out.txt").write_text("x\n")
+        assert worktree.capture(wt.path, timeout=30, baseline=wt.baseline).hidden == ()
+    finally:
+        worktree.remove(str(repo), wt, timeout=30)
+
+
+def test_capture_requires_a_baseline(repo):
+    wt = worktree.create(str(repo), timeout=30)
+    try:
+        with pytest.raises(worktree.WorktreeError, match="no baseline"):
+            worktree.capture(wt.path, timeout=30, baseline="")
+    finally:
+        worktree.remove(str(repo), wt, timeout=30)
+
+
+def _ignored_build_worktree(repo):
+    (repo / ".gitignore").write_text("build/\n")
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-qm", "ignore")
+    wt = worktree.create(str(repo), timeout=30)
+    (Path(wt.path) / "build").mkdir()
+    (Path(wt.path) / "build" / "out.txt").write_text("x\n")
+    return wt
+
+
+def _git_returning(monkeypatch, sub, returncode):
+    real = worktree._git
+
+    def fake(repo, args, timeout, **kwargs):
+        if _subcommand(args)[:1] == [sub]:
+            return subprocess.CompletedProcess(args, returncode, "", f"fatal: in {repo}")
+        return real(repo, args, timeout, **kwargs)
+
+    monkeypatch.setattr(worktree, "_git", fake)
+
+
+def test_capture_check_ignore_error_raises_sanitized(repo, monkeypatch):
+    wt = _ignored_build_worktree(repo)
+    try:
+        _git_returning(monkeypatch, "check-ignore", 128)
+        with pytest.raises(worktree.WorktreeError, match="checking worktree ignore") as ei:
+            worktree.capture(wt.path, timeout=30, baseline=wt.baseline)
+        assert wt.path not in str(ei.value)
+    finally:
+        worktree.remove(str(repo), wt, timeout=30)
+
+
+def test_capture_unexplained_ignored_paths_count_as_hidden(repo, monkeypatch):
+    # check-ignore exit 1 ("no match") leaves the paths unexplained: fail closed, report them.
+    wt = _ignored_build_worktree(repo)
+    try:
+        _git_returning(monkeypatch, "check-ignore", 1)
+        assert worktree.capture(wt.path, timeout=30, baseline=wt.baseline).hidden == ("build/",)
+    finally:
+        worktree.remove(str(repo), wt, timeout=30)
+
+
+@pytest.mark.parametrize(("sub", "match"), [("ls-files", "listing ignored")])
+def test_capture_ignore_report_failures_raise_sanitized(repo, monkeypatch, sub, match):
+    (repo / ".gitignore").write_text("build/\n")
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-qm", "ignore")
+    wt = worktree.create(str(repo), timeout=30)
+    try:
+        (Path(wt.path) / "build").mkdir()
+        (Path(wt.path) / "build" / "out.txt").write_text("x\n")
+        _fail_git_on_with_path(monkeypatch, lambda args: args[:1] == [sub])
+        with pytest.raises(worktree.WorktreeError, match=match) as ei:
+            worktree.capture(wt.path, timeout=30, baseline=wt.baseline)
+        assert wt.path not in str(ei.value)
+    finally:
+        worktree.remove(str(repo), wt, timeout=30)
+
+
+def test_capture_trusts_unchanged_baseline_gitignores_in_eol_repo(repo):
+    # Kimi review: an untouched .gitignore checked out with CRLF must still match its blob.
+    _git(repo, "config", "core.autocrlf", "true")
+    (repo / ".gitignore").write_text("build/\ndist/\n")
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-qm", "ignore")
+    wt = worktree.create(str(repo), timeout=30)
+    try:
+        for d in ("build", "dist"):
+            (Path(wt.path) / d).mkdir()
+            (Path(wt.path) / d / "out.txt").write_text("x\n")
+        assert worktree.capture(wt.path, timeout=30, baseline=wt.baseline).hidden == ()
+    finally:
+        worktree.remove(str(repo), wt, timeout=30)
+
+
+@pytest.mark.parametrize(
+    ("sub", "match"), [("ls-tree", "reading baseline"), ("hash-object", "hashing")]
+)
+def test_capture_baseline_rule_lookup_failures_raise(repo, monkeypatch, sub, match):
+    wt = _ignored_build_worktree(repo)
+    try:
+        _git_returning(monkeypatch, sub, 128)
+        with pytest.raises(worktree.WorktreeError, match=match):
+            worktree.capture(wt.path, timeout=30, baseline=wt.baseline)
+    finally:
+        worktree.remove(str(repo), wt, timeout=30)
+
+
+def test_capture_warns_when_an_overriding_negation_is_removed(repo):
+    # Copilot review on #626: the winning rule is the unchanged root .gitignore, but the
+    # delegate deleted the nested negation that used to un-ignore the path.
+    (repo / ".gitignore").write_text("*.txt\n")
+    (repo / "sub").mkdir()
+    (repo / "sub" / ".gitignore").write_text("!new.txt\n")
+    (repo / "sub" / "keep.py").write_text("k = 1\n")
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-qm", "negation")
+    wt = worktree.create(str(repo), timeout=30)
+    try:
+        (Path(wt.path) / "sub" / ".gitignore").unlink()
+        (Path(wt.path) / "sub" / "new.txt").write_text("hidden\n")
+        captured = worktree.capture(wt.path, timeout=30, baseline=wt.baseline)
+        assert captured.hidden == ("sub/new.txt",)
+    finally:
+        worktree.remove(str(repo), wt, timeout=30)
+
+
+@pytest.mark.parametrize("dirname", ["odd\nname", '"quoted', "back\\slash"])
+def test_capture_handles_unusual_gitignore_directory_names(repo, dirname):
+    # Copilot review on #626: hash-object --stdin-paths reads C-quoted lines.
+    (repo / dirname).mkdir()
+    (repo / dirname / ".gitignore").write_text("out/\n")
+    (repo / dirname / "keep.py").write_text("k = 1\n")
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-qm", "odd")
+    wt = worktree.create(str(repo), timeout=30)
+    try:
+        (Path(wt.path) / dirname / "out").mkdir()
+        (Path(wt.path) / dirname / "out" / "x.txt").write_text("x\n")
+        (Path(wt.path) / "real.py").write_text("r = 1\n")
+        captured = worktree.capture(wt.path, timeout=30, baseline=wt.baseline)
+        assert "real.py" in captured.diff
+        assert captured.hidden == ()
     finally:
         worktree.remove(str(repo), wt, timeout=30)

@@ -885,3 +885,19 @@ async def test_a_background_delegate_runs_its_backend_on_the_reserved_timeout(mo
     )
     await run_mod.run_request(spec, fakeplugin.make_plugin())
     assert 1600 <= calls[0]["timeout"] <= 1680
+
+
+def test_merge_site_warnings_handles_meta_shapes():
+    from types import SimpleNamespace
+
+    from amicus.orchestration import run as run_mod
+
+    site = SimpleNamespace(security_warnings=("w1",))
+    run_mod._merge_site_warnings(None, site)  # nothing to merge into
+    dumped: dict = {}
+    run_mod._merge_site_warnings(dumped, site)
+    run_mod._merge_site_warnings(dumped, site)
+    assert dumped == {"security_warnings": ["w1"]}
+    meta = SimpleNamespace(security_warnings=["w0"])
+    run_mod._merge_site_warnings(meta, site)
+    assert meta.security_warnings == ["w0", "w1"]

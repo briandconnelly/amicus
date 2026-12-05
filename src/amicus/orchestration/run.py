@@ -393,6 +393,27 @@ def backend_timeout(spec: RunSpec, now: float | None = None) -> int:
     return max(1, min(spec.timeout_seconds, budget))
 
 
+def _merge_site_warnings(meta: Any, site: Any) -> None:
+    """Copy warnings the site raised during capture (#622) onto ``meta``, once each. ``meta``
+    is a ``Meta`` or an envelope's dumped ``meta`` dict."""
+    if meta is None:
+        return
+    warnings = (
+        meta.setdefault("security_warnings", [])
+        if isinstance(meta, dict)
+        else meta.security_warnings
+    )
+    for warning in site.security_warnings:
+        if warning not in warnings:
+            warnings.append(warning)
+
+
+def _capture_delegate_diff(site: Any, meta: Meta) -> str | None:
+    diff = site.capture_diff()
+    _merge_site_warnings(meta, site)
+    return diff
+
+
 def _with_partial(
     envelope: dict[str, Any], spec: RunSpec, site: Any, *, stopped: bool
 ) -> dict[str, Any]:
@@ -405,6 +426,7 @@ def _with_partial(
         diff = site.capture_diff()
     except (SiteError, OSError, subprocess.SubprocessError, UnicodeError):
         return envelope
+    _merge_site_warnings(envelope.get("meta"), site)
     return finalize.with_partial_work(envelope, diff or "", spec.max_diff_bytes)
 
 
@@ -521,7 +543,7 @@ async def run_request(
                     site,
                     stopped=run.timed_out or run.stop_reason is not None,
                 )
-            diff = site.capture_diff() if spec.kind == "delegate" else None
+            diff = _capture_delegate_diff(site, meta) if spec.kind == "delegate" else None
             aliases = site.aliases
             summary_override = None
             if refusal is not None or loss is not None:
