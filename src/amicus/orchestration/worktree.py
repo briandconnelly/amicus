@@ -774,21 +774,25 @@ def capture(
         proc = run(["diff", "--cached", "--no-ext-diff", "--no-textconv", tree, "--", *pathspec])
         if proc.returncode != 0:
             _capture_error("capturing the worktree diff", proc, aliases)
-        hidden = _hidden_by_ignore_rules(run, baseline, pathspec, aliases)
+        hidden = _hidden_by_ignore_rules(run, wt, baseline, pathspec, aliases)
     return Capture(diff=proc.stdout, hidden=hidden)
 
 
 def _hidden_by_ignore_rules(
     run: Callable[..., subprocess.CompletedProcess],
+    wt: str,
     baseline: str,
     pathspec: list[str],
     aliases: Iterable[str],
 ) -> tuple[str, ...]:
-    """New paths an ignore rule keeps out of the staged index, where that rule is not one the
-    baseline carried: it comes from ``$GIT_DIR/info/exclude`` or from a ``.gitignore`` that
-    is new or changed since the baseline (#622). Rules the baseline already had (a project's
-    ``build/``) hide what they always hid and are not reported. An ignored directory is
-    listed once, not file by file."""
+    """New paths an ignore rule keeps out of the staged index under a policy the baseline did
+    not have (#622). A path counts as hidden unless the rule that ignores it comes from a
+    ``.gitignore`` AND every ``.gitignore`` that could bear on it -- one in each directory from
+    the root down to the path's parent -- is byte-identical to the baseline, or absent from
+    both. Checking only the winning rule would miss a removed or edited negation in a nested
+    ``.gitignore`` that the unchanged parent rule now wins over. ``$GIT_DIR/info/exclude``
+    is never trusted. Rules the baseline already had (a project's ``build/``) hide what they
+    always hid and are not reported. An ignored directory is listed once, not file by file."""
     listing = run(
         [
             "ls-files",
@@ -808,7 +812,7 @@ def _hidden_by_ignore_rules(
         return ()
     check = run(["check-ignore", "-v", "-z", "--stdin"], stdin="\0".join(paths) + "\0")
     # Exit 1 means nothing matched, which cannot happen for paths ls-files just called ignored
-    # unless they vanished; treat it like any other failure to explain them: report them all.
+    # unless they vanished; such a path stays unexplained and is reported (fail closed).
     if check.returncode not in (0, 1):
         _capture_error("checking worktree ignore rules", check, aliases)
     fields = check.stdout.split("\0")
@@ -816,46 +820,87 @@ def _hidden_by_ignore_rules(
     for k in range(0, len(fields) - 3, 4):
         source, _line, _pattern, path = fields[k : k + 4]
         explained[path] = source
-    trusted = _baseline_gitignores(run, baseline, set(explained.values()), aliases)
-    return tuple(p for p in paths if explained.get(p) not in trusted)
+    chains = {p: _gitignore_chain(p) for p in paths}
+    unchanged = _unchanged_gitignores(
+        run, wt, baseline, {g for chain in chains.values() for g in chain}, aliases
+    )
+    return tuple(
+        p
+        for p in paths
+        if explained.get(p) not in chains[p] or not all(g in unchanged for g in chains[p])
+    )
 
 
-def _baseline_gitignores(
+def _gitignore_chain(path: str) -> tuple[str, ...]:
+    """The ``.gitignore`` paths that can decide whether ``path`` is ignored: one in the root
+    and in each directory above ``path`` (``path``'s own ``.gitignore``, for a directory, only
+    governs what lies inside it)."""
+    parts = path.rstrip("/").split("/")[:-1]
+    return tuple("/".join([*parts[:n], ".gitignore"]) for n in range(len(parts) + 1))
+
+
+def _c_quote(path: str) -> str:
+    """``path`` as one ``--stdin-paths`` line: git C-unquotes a line that starts with a double
+    quote, so a path with a newline, quote, backslash or control character is quoted."""
+    if not any(c in path for c in '"\\\n') and path.isprintable():
+        return path
+    out = []
+    for byte in path.encode():
+        ch = chr(byte)
+        if ch in '"\\':
+            out.append("\\" + ch)
+        elif byte < 0x20 or byte == 0x7F or byte >= 0x80:
+            out.append(f"\\{byte:03o}")
+        else:
+            out.append(ch)
+    return '"' + "".join(out) + '"'
+
+
+def _unchanged_gitignores(
     run: Callable[..., subprocess.CompletedProcess],
+    wt: str,
     baseline: str,
-    sources: set[str],
+    candidates: set[str],
     aliases: Iterable[str],
 ) -> set[str]:
-    """The ``check-ignore -v`` rule sources that are in-tree ``.gitignore`` files whose
-    content matches the baseline's blob at that path. Anything else -- ``info/exclude``, a
-    new or edited ``.gitignore`` -- is not. Two git calls however many sources there are, so
-    a delegate cannot stretch capture by minting ``.gitignore`` files. Hashing applies the
-    same conversions staging does (filter drivers are neutralized by ``_hardening_flags``),
-    so an untouched file in an EOL-normalizing repo still matches its blob."""
-    candidates = sorted(
-        src
-        for src in sources
-        if Path(src).name == ".gitignore"
-        and not Path(src).is_absolute()
-        and ".." not in Path(src).parts
-    )
-    if not candidates:
-        return set()
-    tree = run(["ls-tree", "-z", "--full-tree", baseline, "--", *candidates])
+    """The ``.gitignore`` paths among ``candidates`` whose worktree state matches the
+    baseline: absent from both, or a regular file whose content hashes to the baseline's
+    blob at that path. A symlink, or a file on only one side, is changed. Two git calls
+    however many candidates there are, so a delegate cannot stretch capture by minting
+    ``.gitignore`` files. Hashing applies the same conversions staging does (filter drivers
+    are neutralized by ``_hardening_flags``), so an untouched file in an EOL-normalizing
+    repo still matches its blob."""
+    ordered = sorted(candidates)
+    tree = run(["--literal-pathspecs", "ls-tree", "-z", "--full-tree", baseline, "--", *ordered])
     if tree.returncode != 0:
         _capture_error("reading baseline ignore rules", tree, aliases)
     want: dict[str, str] = {}
     for entry in tree.stdout.split("\0"):
         meta, _, path = entry.partition("\t")
-        if path and meta.split()[1:2] == ["blob"]:
-            want[path] = meta.split()[2]
-    present = [src for src in candidates if src in want]
-    if not present:
-        return set()
-    have = run(["hash-object", "--stdin-paths"], stdin="\n".join(present) + "\n")
-    if have.returncode != 0:
-        _capture_error("hashing worktree ignore rules", have, aliases)
-    return {src for src, oid in zip(present, have.stdout.split(), strict=False) if want[src] == oid}
+        fields = meta.split()
+        if path and fields[:2] == ["100644", "blob"]:
+            want[path] = fields[2]
+    unchanged: set[str] = set()
+    present: list[str] = []
+    for src in ordered:
+        on_disk = Path(wt, src)
+        if on_disk.is_symlink() or (on_disk.exists() and not on_disk.is_file()):
+            continue
+        if not on_disk.exists():
+            if src not in want:
+                unchanged.add(src)
+        elif src in want:
+            present.append(src)
+    if present:
+        have = run(
+            ["hash-object", "--stdin-paths"],
+            stdin="".join(_c_quote(p) + "\n" for p in present),
+        )
+        if have.returncode != 0:
+            _capture_error("hashing worktree ignore rules", have, aliases)
+        oids = have.stdout.split()
+        unchanged.update(p for p, oid in zip(present, oids, strict=False) if want[p] == oid)
+    return unchanged
 
 
 def capture_diff(

@@ -664,6 +664,8 @@ def _subcommand(args):
     """``args`` without leading ``-c key=value`` pairs (capture prefixes ``_CAPTURE_FLAGS``)."""
     while args[:1] == ["-c"]:
         args = args[2:]
+    while args[:1] == ["--literal-pathspecs"]:
+        args = args[1:]
     return args
 
 
@@ -1380,5 +1382,44 @@ def test_capture_baseline_rule_lookup_failures_raise(repo, monkeypatch, sub, mat
         _git_returning(monkeypatch, sub, 128)
         with pytest.raises(worktree.WorktreeError, match=match):
             worktree.capture(wt.path, timeout=30, baseline=wt.baseline)
+    finally:
+        worktree.remove(str(repo), wt, timeout=30)
+
+
+def test_capture_warns_when_an_overriding_negation_is_removed(repo):
+    # Copilot review on #626: the winning rule is the unchanged root .gitignore, but the
+    # delegate deleted the nested negation that used to un-ignore the path.
+    (repo / ".gitignore").write_text("*.txt\n")
+    (repo / "sub").mkdir()
+    (repo / "sub" / ".gitignore").write_text("!new.txt\n")
+    (repo / "sub" / "keep.py").write_text("k = 1\n")
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-qm", "negation")
+    wt = worktree.create(str(repo), timeout=30)
+    try:
+        (Path(wt.path) / "sub" / ".gitignore").unlink()
+        (Path(wt.path) / "sub" / "new.txt").write_text("hidden\n")
+        captured = worktree.capture(wt.path, timeout=30, baseline=wt.baseline)
+        assert captured.hidden == ("sub/new.txt",)
+    finally:
+        worktree.remove(str(repo), wt, timeout=30)
+
+
+@pytest.mark.parametrize("dirname", ["odd\nname", '"quoted', "back\\slash"])
+def test_capture_handles_unusual_gitignore_directory_names(repo, dirname):
+    # Copilot review on #626: hash-object --stdin-paths reads C-quoted lines.
+    (repo / dirname).mkdir()
+    (repo / dirname / ".gitignore").write_text("out/\n")
+    (repo / dirname / "keep.py").write_text("k = 1\n")
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-qm", "odd")
+    wt = worktree.create(str(repo), timeout=30)
+    try:
+        (Path(wt.path) / dirname / "out").mkdir()
+        (Path(wt.path) / dirname / "out" / "x.txt").write_text("x\n")
+        (Path(wt.path) / "real.py").write_text("r = 1\n")
+        captured = worktree.capture(wt.path, timeout=30, baseline=wt.baseline)
+        assert "real.py" in captured.diff
+        assert captured.hidden == ()
     finally:
         worktree.remove(str(repo), wt, timeout=30)
