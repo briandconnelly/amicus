@@ -80,6 +80,7 @@ class NoCommitsError(RuntimeError):
 class Worktree:
     path: str  # where the agent runs (the worktree working dir)
     parent: str  # temp dir holding it (removed on teardown)
+    baseline: str = ""  # tree id the worktree was seeded with; capture_diff diffs against it
     baseline_warning: str | None = None  # set when uncommitted changes could not be seeded
 
 
@@ -130,8 +131,17 @@ def _base_hardening_flags() -> list[str]:
     """The repo-config-independent ``-c`` overrides: ``core.hooksPath`` -> an empty dir
     (disables every repo hook, including ``post-checkout`` on ``worktree add`` and
     ``post-commit`` on the baseline commit, which ``--no-verify`` does not suppress) and
-    ``core.fsmonitor=false`` (no fsmonitor program)."""
-    return ["-c", f"core.hooksPath={_empty_hooks_dir()}", "-c", "core.fsmonitor=false"]
+    ``core.fsmonitor=false`` (no fsmonitor program); plus ``--no-replace-objects``, so a
+    ``refs/replace/`` entry an agent plants in its worktree cannot substitute different
+    contents for the recorded baseline at capture (#617). A repository that already has
+    replace refs is refused up front (``_refuse_replace_refs``)."""
+    return [
+        "--no-replace-objects",
+        "-c",
+        f"core.hooksPath={_empty_hooks_dir()}",
+        "-c",
+        "core.fsmonitor=false",
+    ]
 
 
 def _configured_filter_drivers(
@@ -317,11 +327,31 @@ def _ensure_repo_with_head(repo: str, timeout: int) -> None:
         raise NoCommitsError("repository has no commits to base a worktree on")
 
 
+def _refuse_replace_refs(repo: str, timeout: int) -> None:
+    """Fail closed when the repository has ``refs/replace/`` entries.
+
+    Every git call here runs with ``--no-replace-objects`` (``_base_hardening_flags``), but
+    the live checkout was materialized with replacements honored, so its index can carry
+    an object id whose stored contents differ from the file on disk. Seeding could then
+    miss the difference or fail to replay it, and the delegate would build on, and be
+    diffed against, a baseline that is not the live tree (#617)."""
+    refs = _git_ok(
+        repo, ["for-each-ref", "--count=1", "--format=%(refname)", "refs/replace/"], timeout
+    )
+    if refs.strip():
+        raise WorktreeError(
+            "the repository has refs/replace entries, which a delegate worktree cannot "
+            "mirror faithfully; remove them (git replace -d) or delegate from a clone without them"
+        )
+
+
 def ensure_repo_with_head(repo: str, *, timeout: int) -> None:
     """Public guard: raise NotAGitRepoError / NoCommitsError / WorktreeError if
-    ``repo`` is not a git repo with at least one commit. Used to fail an async
-    delegate fast, before a background job is started."""
+    ``repo`` is not a git repo with at least one commit, or has replace refs that
+    ``create()`` would refuse. Used to fail an async delegate fast, before a background
+    job is started."""
     _ensure_repo_with_head(repo, timeout)
+    _refuse_replace_refs(repo, timeout)
 
 
 def is_git_repo(path: str, *, timeout: int) -> bool:
@@ -355,6 +385,7 @@ def create(
     any slow git work — so a caller can record it for cleanup even if the process is
     hard-killed mid-create."""
     _ensure_repo_with_head(repo, timeout)
+    _refuse_replace_refs(repo, timeout)
     parent = tempfile.mkdtemp(prefix=config.prefix)
     if on_parent is not None:
         try:
@@ -391,6 +422,14 @@ def create(
 
     try:
         warning = _seed_uncommitted(repo, wt, timeout, config)
+        # Record the baseline now, before the agent runs: the agent may commit, amend,
+        # reset or check out inside the worktree, so its HEAD at capture time says
+        # nothing about what the work was built on (#617). Replace refs are off for
+        # every call here (``_base_hardening_flags``), so this tree id means the same
+        # contents at seeding and at capture.
+        baseline = _git_ok(
+            wt, ["rev-parse", "--verify", "HEAD^{tree}"], timeout, aliases=path_aliases(wt)
+        ).strip()
     except BaseException:
         # Any failure after creating the worktree (a raised WorktreeError, or an
         # unexpected error like a git subprocess timeout) must tear it down — so a
@@ -398,7 +437,7 @@ def create(
         # never leaks — then re-raise.
         remove(repo, Worktree(path=wt, parent=parent), timeout=timeout)
         raise
-    return Worktree(path=wt, parent=parent, baseline_warning=warning)
+    return Worktree(path=wt, parent=parent, baseline=baseline, baseline_warning=warning)
 
 
 def _count_uncommitted(repo: str, timeout: int) -> int:
@@ -511,6 +550,7 @@ def plan(repo: str, *, timeout: int) -> WorktreePlanData:
     WorktreeError so the caller returns a structured error rather than crashing."""
     try:
         _ensure_repo_with_head(repo, timeout)
+        _refuse_replace_refs(repo, timeout)
         head = _git_ok(repo, ["rev-parse", "HEAD"], timeout).strip()
         subj = _git(repo, ["log", "-1", "--format=%s"], timeout)
         head_subject = subj.stdout.strip() if subj.returncode == 0 and subj.stdout.strip() else None
@@ -639,8 +679,17 @@ _ARTIFACT_EXCLUDES = (
 )
 
 
-def capture_diff(wt: str, *, timeout: int, config: WorktreeConfig = DEFAULT_CONFIG) -> str:
-    """Stage the agent's changes and return the patch vs the baseline.
+def capture_diff(
+    wt: str, *, timeout: int, baseline: str, config: WorktreeConfig = DEFAULT_CONFIG
+) -> str:
+    """Stage the agent's changes and return the patch vs the recorded ``baseline`` tree.
+
+    The diff names ``baseline`` (``Worktree.baseline``, the tree the worktree was seeded
+    with) explicitly rather than the worktree's ``HEAD``, so work the agent committed is
+    still captured and a moved ``HEAD`` cannot shift the base (#617). Replace refs are
+    disabled for every git call here, so a ``refs/replace/`` entry cannot substitute
+    different contents for it. If the baseline object is gone (the agent pruned it), the
+    diff fails and this raises ``WorktreeError`` rather than guessing a base.
 
     Staging first means new and deleted files appear in the diff, so the returned
     patch is a complete, git-appliable representation of the agent's work. Common
@@ -655,9 +704,19 @@ def capture_diff(wt: str, *, timeout: int, config: WorktreeConfig = DEFAULT_CONF
     if add.returncode != 0:
         raw = f"staging the worktree diff failed: {add.stderr.strip()}"
         raise WorktreeError((sanitize_prose(raw, aliases) or "")[:200])
+    if not baseline:
+        raise WorktreeError("capturing the worktree diff failed: no baseline recorded")
     proc = _git(
         wt,
-        ["diff", "--cached", "--no-ext-diff", "--no-textconv", "--", *pathspec],
+        [
+            "diff",
+            "--cached",
+            "--no-ext-diff",
+            "--no-textconv",
+            f"{baseline}^{{tree}}",
+            "--",
+            *pathspec,
+        ],
         timeout,
         aliases=aliases,
     )
