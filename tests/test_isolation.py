@@ -61,6 +61,24 @@ def test_worktree_site_creates_captures_and_tears_down(repo):
     assert (repo / "a.py").read_text() == "x = 1\n"
 
 
+def test_worktree_site_warns_when_new_ignore_rules_hide_paths(repo):
+    # #622: a .gitignore the delegate adds keeps new files out of the diff; say so.
+    with isolation.WorktreeSite(str(repo), git_timeout=30) as site:
+        assert site.security_warnings == ()
+        Path(site.cwd, ".gitignore").write_text("hidden.py\n")
+        Path(site.cwd, "hidden.py").write_text("h = 1\n")
+        diff = site.capture_diff()
+        assert diff and ".gitignore" in diff and "hidden.py\n" in diff
+        assert site.security_warnings == (isolation.hidden_paths_warning(1),)
+        site.capture_diff()  # a second capture does not repeat the warning
+        assert len(site.security_warnings) == 1
+
+
+def test_hidden_paths_warning_counts():
+    assert "1 new path " in isolation.hidden_paths_warning(1)
+    assert "2 new paths " in isolation.hidden_paths_warning(2)
+
+
 def test_worktree_site_maps_git_failures_to_site_errors(tmp_path):
     with (
         pytest.raises(isolation.SiteError) as exc,

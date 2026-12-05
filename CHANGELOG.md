@@ -54,6 +54,10 @@ per-change, as its own lead says.
 
 ### Fixed
 
+- A delegate's diff is now staged in a fresh index that amicus owns rather than the worktree's
+  own, so `assume-unchanged`/`skip-worktree` bits, sparse-checkout and a configured excludes
+  file can no longer keep a change out of it; new paths hidden by ignore rules the starting
+  tree did not carry are reported on `meta.security_warnings` (#622).
 - A pi call to a model its provider does not serve now fails as `invalid_model`, not
   `nonzero_exit`, when the provider says so: an OpenAI-style `model_not_found` or "The model
   ... does not exist", or a LiteLLM proxy's 404 `NotFoundError` for a model group. The error

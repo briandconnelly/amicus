@@ -37,6 +37,19 @@ NO_REPO_WARNING = (
 )
 
 
+# Stamped on meta.security_warnings when a delegate's capture left new paths out of its diff
+# because an ignore rule the baseline did not carry hides them: one from
+# ``$GIT_DIR/info/exclude`` or a ``.gitignore`` the delegate added or changed (#622). Only the
+# count is given; the paths are the delegate's choosing.
+def hidden_paths_warning(count: int) -> str:
+    noun = "path" if count == 1 else "paths"
+    return (
+        f"the diff omits {count} new {noun} in the worktree that ignore rules absent from the "
+        "starting tree hide (a new or changed .gitignore, or the worktree's info/exclude): "
+        "the diff may not be the delegate's complete change"
+    )
+
+
 class SiteError(Exception):
     """A site could not be set up or its diff captured; rendered as an error envelope."""
 
@@ -156,7 +169,7 @@ class WorktreeSite:
     def capture_diff(self) -> str | None:
         assert self._wt is not None
         try:
-            return worktree.capture_diff(
+            captured = worktree.capture(
                 self._wt.path,
                 timeout=self._timeout,
                 baseline=self._wt.baseline,
@@ -166,6 +179,11 @@ class WorktreeSite:
             raise SiteError(
                 "worktree_error", redaction.sanitize_echo_prose(str(exc))[:300]
             ) from exc
+        if captured.hidden:
+            warning = hidden_paths_warning(len(captured.hidden))
+            if warning not in self.security_warnings:
+                self.security_warnings = (*self.security_warnings, warning)
+        return captured.diff
 
 
 def select_site(
