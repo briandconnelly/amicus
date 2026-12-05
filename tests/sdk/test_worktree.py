@@ -240,14 +240,21 @@ def test_capture_diff_excludes_build_artifacts(repo):
         worktree.remove(str(repo), wt, timeout=30)
 
 
-def test_create_records_baseline_commit(repo):
+def test_create_records_baseline_tree(repo):
     (repo / "a.py").write_text("x = 2\n")  # seeded into a baseline commit
     wt = worktree.create(str(repo), timeout=30)
     try:
         head = subprocess.run(
             ["git", "rev-parse", "HEAD"], cwd=wt.path, capture_output=True, text=True, check=True
         ).stdout.strip()
-        assert wt.baseline == head
+        tree = subprocess.run(
+            ["git", "rev-parse", f"{head}^{{tree}}"],
+            cwd=wt.path,
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout.strip()
+        assert wt.baseline == tree
     finally:
         worktree.remove(str(repo), wt, timeout=30)
 
@@ -283,11 +290,44 @@ def test_capture_diff_ignores_replace_refs_planted_for_the_baseline(repo):
         (p / "a.py").write_text("x = 1\nhidden = 1\n")
         _git(wt.path, "-c", "user.email=a@a.co", "-c", "user.name=a", "commit", "-qam", "fake")
         fake = subprocess.run(
-            ["git", "rev-parse", "HEAD"], cwd=wt.path, capture_output=True, text=True, check=True
+            ["git", "rev-parse", "HEAD^{tree}"],
+            cwd=wt.path,
+            capture_output=True,
+            text=True,
+            check=True,
         ).stdout.strip()
         _git(wt.path, "replace", wt.baseline, fake)
         diff = worktree.capture_diff(wt.path, timeout=30, baseline=wt.baseline)
         assert "+hidden = 1" in diff
+    finally:
+        worktree.remove(str(repo), wt, timeout=30)
+
+
+def test_capture_diff_empty_for_no_op_when_replace_ref_active_at_creation(repo):
+    """A refs/replace entry already active in the live repo shapes the checkout, so a
+    delegate that changes nothing must still get an empty diff (Codex review of #617)."""
+    (repo / "a.py").write_text("x = 1\nreplaced = 1\n")
+    _git(repo, "commit", "-qam", "replacement")
+    replacement = subprocess.run(
+        ["git", "rev-parse", "HEAD"], cwd=repo, capture_output=True, text=True, check=True
+    ).stdout.strip()
+    _git(repo, "reset", "-q", "--hard", "HEAD~1")
+    _git(repo, "replace", "HEAD", replacement)
+    _git(repo, "reset", "-q", "--hard")  # live checkout materialized from the replacement
+    assert "replaced = 1" in (repo / "a.py").read_text()
+    wt = worktree.create(str(repo), timeout=30)
+    try:
+        assert "replaced = 1" in (Path(wt.path) / "a.py").read_text()  # checkout honored it
+        assert worktree.capture_diff(wt.path, timeout=30, baseline=wt.baseline).strip() == ""
+    finally:
+        worktree.remove(str(repo), wt, timeout=30)
+
+
+def test_capture_diff_fails_closed_when_baseline_object_is_gone(repo):
+    wt = worktree.create(str(repo), timeout=30)
+    try:
+        with pytest.raises(worktree.WorktreeError):
+            worktree.capture_diff(wt.path, timeout=30, baseline="0" * 40)
     finally:
         worktree.remove(str(repo), wt, timeout=30)
 
