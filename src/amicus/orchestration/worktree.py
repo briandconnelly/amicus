@@ -131,8 +131,17 @@ def _base_hardening_flags() -> list[str]:
     """The repo-config-independent ``-c`` overrides: ``core.hooksPath`` -> an empty dir
     (disables every repo hook, including ``post-checkout`` on ``worktree add`` and
     ``post-commit`` on the baseline commit, which ``--no-verify`` does not suppress) and
-    ``core.fsmonitor=false`` (no fsmonitor program)."""
-    return ["-c", f"core.hooksPath={_empty_hooks_dir()}", "-c", "core.fsmonitor=false"]
+    ``core.fsmonitor=false`` (no fsmonitor program); plus ``--no-replace-objects``, so no
+    ``refs/replace/`` entry -- one already in the repo or one an agent plants in its
+    worktree -- makes checkout, seeding and capture read different objects under the same
+    id, which would skew the diff's base (#617)."""
+    return [
+        "--no-replace-objects",
+        "-c",
+        f"core.hooksPath={_empty_hooks_dir()}",
+        "-c",
+        "core.fsmonitor=false",
+    ]
 
 
 def _configured_filter_drivers(
@@ -394,9 +403,9 @@ def create(
         warning = _seed_uncommitted(repo, wt, timeout, config)
         # Record the baseline now, before the agent runs: the agent may commit, amend,
         # reset or check out inside the worktree, so its HEAD at capture time says
-        # nothing about what the work was built on (#617). Record the *tree*, resolved
-        # with replace refs honored as the checkout and seeding honored them, so that
-        # capture can name it literally with replacements disabled.
+        # nothing about what the work was built on (#617). Replace refs are off for
+        # every call here (``_base_hardening_flags``), so this tree id means the same
+        # contents at seeding and at capture.
         baseline = _git_ok(
             wt, ["rev-parse", "--verify", "HEAD^{tree}"], timeout, aliases=path_aliases(wt)
         ).strip()
@@ -655,10 +664,9 @@ def capture_diff(
 
     The diff names ``baseline`` (``Worktree.baseline``, the tree the worktree was seeded
     with) explicitly rather than the worktree's ``HEAD``, so work the agent committed is
-    still captured and a moved ``HEAD`` cannot shift the base (#617). The tree was
-    resolved with replace refs honored, matching the checkout; ``--no-replace-objects``
-    here keeps a ``refs/replace/`` entry the agent planted later from substituting a
-    different tree for it. If the baseline object is gone (the agent pruned it), the
+    still captured and a moved ``HEAD`` cannot shift the base (#617). Replace refs are
+    disabled for every git call here, so a ``refs/replace/`` entry cannot substitute
+    different contents for it. If the baseline object is gone (the agent pruned it), the
     diff fails and this raises ``WorktreeError`` rather than guessing a base.
 
     Staging first means new and deleted files appear in the diff, so the returned
@@ -679,7 +687,6 @@ def capture_diff(
     proc = _git(
         wt,
         [
-            "--no-replace-objects",
             "diff",
             "--cached",
             "--no-ext-diff",
