@@ -369,3 +369,98 @@ def test_an_output_reservation_402_renders_as_a_non_temporary_envelope():
     assert err["repair"]["next_step"] == "correct_config"
     assert "maxTokens" in err["repair"]["alternative"]
     assert err["details"]["field"] == "model"
+
+
+# --- a provider's model-not-found (#613) ---------------------------------------------------
+
+_LITELLM_404 = (
+    '404: {"message":"litellm.NotFoundError: NotFoundError: Hosted_vllmException - \\n\\n'
+    "LiteLLM: model group 'org/some-model' failed with the error above. No fallback was "
+    'attempted.","type":"invalid_request_error","param":null,"code":"404"}'
+)
+_OPENAI_404 = (
+    '404 {"error":{"message":"The model `gpt-gone` does not exist or you do not have access '
+    'to it.","type":"invalid_request_error","param":null,"code":"model_not_found"}}'
+)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        _LITELLM_404,
+        _OPENAI_404,
+        "Error: 404 litellm.NotFoundError: x. model group 'a/b' failed",
+        _LITELLM_404.replace("org/some-model", "org/model-401-429"),
+    ],
+)
+def test_a_provider_model_not_found_is_invalid_model(text):
+    f = _classify(_run(exit_code=0), stop_reason="error", error_message=text)
+    assert f.code == "invalid_model"
+    assert f.details == {"field": "model", "reason": cli.PROVIDER_MODEL_NOT_FOUND_REASON}
+    assert f.repair is not None and f.repair.tool == "amicus_models"
+    assert f.detail.startswith("pi stopped with reason 'error': ")
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        # LiteLLM's router suffix rides on any routed failure, not only a missing model.
+        '500: {"message":"litellm.InternalServerError: boom\\n\\nLiteLLM: model group '
+        '\'org/m\' failed with the error above.","code":"500"}',
+        # A 404 that names no model.
+        "404 Not Found: no such route",
+        '404: {"message":"litellm.NotFoundError: route /v2/x not found","code":"404"}',
+        # The suffix without the leading 404.
+        "litellm.NotFoundError: x. model group 'a/b' failed",
+    ],
+)
+def test_other_404s_and_router_failures_stay_generic(text):
+    assert _classify(_run(stderr=text, exit_code=1)).code == "nonzero_exit"
+
+
+def test_a_route_404_with_the_router_suffix_stays_generic():
+    text = (
+        '404: {"message":"litellm.NotFoundError: route /v2/x not found. LiteLLM: model group '
+        '\'org/m\' failed with the error above.","code":"404"}'
+    )
+    assert _classify(_run(stderr=text, exit_code=1)).code == "nonzero_exit"
+
+
+def test_a_404_and_a_router_suffix_from_different_inputs_do_not_combine():
+    stderr = '404: {"message":"litellm.NotFoundError: route /v2/x not found","code":"404"}'
+    stream = (
+        '500: {"message":"litellm.InternalServerError: boom\\n\\nLiteLLM: model group '
+        '\'org/m\' failed with the error above.","code":"500"}'
+    )
+    f = _classify(_run(stderr=stderr, exit_code=0), stop_reason="error", error_message=stream)
+    assert f.code == "nonzero_exit"
+
+
+def test_the_bodiless_404_keeps_its_provider_config_repair():
+    f = _classify(_run(stderr=_BODILESS_404, exit_code=1))
+    assert f.code == "nonzero_exit" and f.repair is not None
+    assert f.repair.next_step == "correct_config"
+
+
+@pytest.mark.parametrize("text", [_LITELLM_404, _OPENAI_404])
+def test_a_provider_model_not_found_on_stdout_is_never_read(text):
+    f = _classify(_run(stdout=_echo_stream(f"SENTINEL {text}"), stderr="boom", exit_code=1))
+    assert f.code == "nonzero_exit" and "SENTINEL" not in f.detail
+
+
+def test_genuine_auth_and_rate_limit_still_win_without_a_model_body():
+    assert _classify(_run(stderr="401 Unauthorized", exit_code=1)).code == "pi_auth_required"
+    assert _classify(_run(stderr="429 Too Many Requests", exit_code=1)).code == "pi_rate_limited"
+
+
+def test_a_provider_model_not_found_renders_as_a_non_temporary_envelope():
+    from tests.support import fakeplugin
+
+    from amicus import errors
+    from amicus.schemas.envelope import Meta
+
+    failure = _classify(_run(exit_code=0), stop_reason="error", error_message=_LITELLM_404)
+    err = errors.render_failure(fakeplugin.make_plugin("pi"), failure, Meta())["error"]
+    assert err["code"] == "invalid_model" and err["temporary"] is False
+    assert err["repair"]["tool"] == "amicus_models"
+    assert err["details"]["reason"] == cli.PROVIDER_MODEL_NOT_FOUND_REASON

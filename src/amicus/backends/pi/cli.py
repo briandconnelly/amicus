@@ -163,7 +163,8 @@ def classify_failure(
     stop_reason: str | None = None,
 ) -> ClassifiedFailure:
     """Map a non-success run into the shared taxonomy, in the SDK's order: binary missing,
-    timeout, OpenRouter's output-reservation 402 (#542), drift, auth, rate limit, invalid model,
+    timeout, OpenRouter's output-reservation 402 (#542), drift, a provider's model-not-found
+    (#613), auth, rate limit, invalid model,
     the provider-config failures (a bodiless 404 and a missing region, #520), nonzero_exit.
     pi can fail with exit 0 and an error in its event stream, so `error_message` (already
     extracted) is read alongside stderr. stdout is never read: under `--mode json` it is the
@@ -194,6 +195,19 @@ def classify_failure(
             detail=(
                 "pi rejected a flag or value amicus sent — its CLI contract likely changed "
                 "for your installed version."
+            ),
+        )
+    # Before auth and rate limit: these patterns are anchored, and a model id in the body can
+    # hold "401" or "429" (#613).
+    if contract.is_provider_model_not_found(*texts):
+        return ClassifiedFailure(
+            code="invalid_model",
+            detail=_generic_detail(run, error_message, sanitize, stop_reason),
+            details={"field": "model", "reason": PROVIDER_MODEL_NOT_FOUND_REASON},
+            repair=RepairHint(
+                next_step="use_allowed_value",
+                tool="amicus_models",
+                alternative=PROVIDER_MODEL_NOT_FOUND_REPAIR,
             ),
         )
     if contract.is_auth_failure(*texts):
@@ -288,6 +302,12 @@ def _output_reservation_failure(detail: str, figures: tuple[int, int] | None) ->
     )
 
 
+PROVIDER_MODEL_NOT_FOUND_REASON = "the provider rejected the model id"
+PROVIDER_MODEL_NOT_FOUND_REPAIR = (
+    "The provider does not serve this model id, even if pi's catalog lists it, so retrying "
+    "the same call cannot succeed. Pick a different model from amicus_models, or check with "
+    "the provider that it still serves this one."
+)
 BODILESS_404_REPAIR = (
     "The provider answered 404 with no body. That usually means the request went to a "
     "model id or an endpoint the provider does not serve, so retrying the same paid call "

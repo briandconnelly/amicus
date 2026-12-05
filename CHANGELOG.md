@@ -42,6 +42,15 @@ per-change, as its own lead says.
   `exec --help` with the committed capture and, on a match that declares no
   flag naming another channel and adds none, drafts the codex carrier verdict for the maintainer to confirm.
 
+### Fixed
+
+- A pi call to a model its provider does not serve now fails as `invalid_model`, not
+  `nonzero_exit`, when the provider says so: an OpenAI-style `model_not_found` or "The model
+  ... does not exist", or a LiteLLM proxy's 404 `NotFoundError` for a model group. The error
+  carries `details.reason` "the provider rejected the model id" and a repair pointing at
+  `amicus_models`, since pi's catalog can still list a model the provider has dropped. Other
+  404s, a bodiless 404 and LiteLLM's non-404 failures keep their classification (#613).
+
 ## [0.18.0] - 2026-11-30
 
 This release makes the `collaborating-with-amicus` skill ask before a model-only request falls
