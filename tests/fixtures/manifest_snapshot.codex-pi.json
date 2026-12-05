@@ -1797,7 +1797,7 @@
                 "type": "integer"
               },
               "fingerprint": {
-                "default": "amicus/0.1/schema-83",
+                "default": "amicus/0.1/schema-84",
                 "title": "Fingerprint",
                 "type": "string"
               },
@@ -2167,6 +2167,7 @@
           },
           "Usage": {
             "additionalProperties": false,
+            "description": "Token and cost accounting for the whole run, as far as the backend reported it; a null\nfield is a figure the backend did not report or that amicus could not total (ADR 0056).",
             "properties": {
               "cache_creation_input_tokens": {
                 "anyOf": [
@@ -2178,6 +2179,7 @@
                   }
                 ],
                 "default": null,
+                "description": "The part of input_tokens written into the provider's cache.",
                 "title": "Cache Creation Input Tokens"
               },
               "cached_input_tokens": {
@@ -2190,6 +2192,7 @@
                   }
                 ],
                 "default": null,
+                "description": "The part of input_tokens read from the provider's cache.",
                 "title": "Cached Input Tokens"
               },
               "cost_usd": {
@@ -2214,6 +2217,7 @@
                   }
                 ],
                 "default": null,
+                "description": "Every prompt token the run sent, cache reads and cache writes included, on every backend; cached_input_tokens and cache_creation_input_tokens are parts of it.",
                 "title": "Input Tokens"
               },
               "output_tokens": {
@@ -2238,6 +2242,7 @@
                   }
                 ],
                 "default": null,
+                "description": "The backend's own total when it reports one, which can differ from input_tokens + output_tokens; otherwise their sum, or null.",
                 "title": "Total Tokens"
               }
             },
@@ -4190,7 +4195,7 @@
       "description": "The full ErrorResult schema; tool outputSchemas carry only an opaque error branch.",
       "mimeType": "application/schema+json",
       "name": "amicus-error-envelope",
-      "size": 18407,
+      "size": 19076,
       "title": "amicus error envelope schema",
       "uri": "amicus://error-envelope"
     },
@@ -4216,7 +4221,7 @@
       "description": "The full Meta schema every success envelope's opaque `meta` points at.",
       "mimeType": "application/schema+json",
       "name": "amicus-result-meta",
-      "size": 10531,
+      "size": 11200,
       "title": "amicus result metadata schema",
       "uri": "amicus://result-meta"
     }
@@ -4446,6 +4451,7 @@
           },
           "Usage": {
             "additionalProperties": false,
+            "description": "Token and cost accounting for the whole run, as far as the backend reported it; a null\nfield is a figure the backend did not report or that amicus could not total (ADR 0056).",
             "properties": {
               "cache_creation_input_tokens": {
                 "anyOf": [
@@ -4457,6 +4463,7 @@
                   }
                 ],
                 "default": null,
+                "description": "The part of input_tokens written into the provider's cache.",
                 "title": "Cache Creation Input Tokens"
               },
               "cached_input_tokens": {
@@ -4469,6 +4476,7 @@
                   }
                 ],
                 "default": null,
+                "description": "The part of input_tokens read from the provider's cache.",
                 "title": "Cached Input Tokens"
               },
               "cost_usd": {
@@ -4493,6 +4501,7 @@
                   }
                 ],
                 "default": null,
+                "description": "Every prompt token the run sent, cache reads and cache writes included, on every backend; cached_input_tokens and cache_creation_input_tokens are parts of it.",
                 "title": "Input Tokens"
               },
               "output_tokens": {
@@ -4517,6 +4526,7 @@
                   }
                 ],
                 "default": null,
+                "description": "The backend's own total when it reports one, which can differ from input_tokens + output_tokens; otherwise their sum, or null.",
                 "title": "Total Tokens"
               }
             },
@@ -4640,7 +4650,7 @@
             "type": "integer"
           },
           "fingerprint": {
-            "default": "amicus/0.1/schema-83",
+            "default": "amicus/0.1/schema-84",
             "title": "Fingerprint",
             "type": "string"
           },
