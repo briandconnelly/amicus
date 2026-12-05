@@ -512,6 +512,9 @@ class JobStore:
     # malformed manifest can never delete outside the throwaway-worktree temp area.
     cleanup_root: Path | None = None
     cleanup_prefix: str = ""
+    # Further (root, prefix) areas held to the same guard, such as the host-private root
+    # a delegate's capture git dir lives under (#623, #625).
+    extra_cleanup_areas: tuple[tuple[Path, str], ...] = ()
     terminate_grace_seconds: float = 5.0
 
     # ------------------------------------------------------------------ paths
@@ -909,15 +912,20 @@ class JobStore:
     def _within_cleanup_root(self, path: str) -> bool:
         if self.cleanup_root is None:
             return False
+        areas = ((self.cleanup_root, self.cleanup_prefix), *self.extra_cleanup_areas)
+        return any(self._within_area(path, root, prefix) for root, prefix in areas)
+
+    @staticmethod
+    def _within_area(path: str, area: Path, prefix: str) -> bool:
         # The manifest is opaque caller-declared state; a path that cannot be
         # resolved (symlink loop, permission error) is treated as outside the root
         # and refused rather than crashing cleanup.
         try:
-            root = Path(self.cleanup_root).resolve()
+            root = Path(area).resolve()
             target = Path(path).resolve()
         except OSError:
             return False
-        if not target.name.startswith(self.cleanup_prefix):
+        if not target.name.startswith(prefix):
             return False
         return target != root and target.is_relative_to(root)
 

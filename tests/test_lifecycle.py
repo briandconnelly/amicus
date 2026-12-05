@@ -85,6 +85,9 @@ def _sleeping_worker_cmd(seconds=60.0):
 def test_job_store_is_wired_to_settings_and_the_worktree_prefix(tmp_path):
     store = lifecycle.job_store(_settings(tmp_path))
     assert store.root == tmp_path / "state" and store.cleanup_prefix == "amicus-wt-"
+    capture = lifecycle.capture_root(_settings(tmp_path).state_dir)
+    assert capture == tmp_path / "state-capture"
+    assert store.extra_cleanup_areas == ((capture, "amicus-cap-"),)
     assert store.ttl_seconds == 86_400 and store.max_seconds == 1_800 and store.max_count == 50
     assert lifecycle.worker_cmd("/jd") == [sys.executable, "-m", "amicus._worker", "/jd"]
 
@@ -1667,3 +1670,12 @@ async def test_unreadable_result_is_a_temporary_error_naming_the_job(tmp_path, m
     restore()
     again = await lifecycle.await_job_result(*args)
     assert again["ok"] is True and again["summary"] == "Looks fine"
+
+
+def test_a_job_dir_names_the_capture_root_its_store_reaps(tmp_path):
+    # The worker derives the capture root from its job dir (<root>/<ws>/<id>); that must
+    # be the area the store's cleanup guard allows.
+    settings = _settings(tmp_path)
+    store = lifecycle.job_store(settings)
+    jd = store._job_dir(str(tmp_path / "ws"), "0" * 32)
+    assert lifecycle.capture_root(jd.parent.parent) == store.extra_cleanup_areas[0][0]

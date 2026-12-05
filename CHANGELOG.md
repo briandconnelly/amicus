@@ -58,6 +58,18 @@ per-change, as its own lead says.
   own, so `assume-unchanged`/`skip-worktree` bits, sparse-checkout and a configured excludes
   file can no longer keep a change out of it; new paths hidden by ignore rules the starting
   tree did not carry are reported on `meta.security_warnings` (#622).
+- A delegate's diff is now captured against a private git directory that amicus builds before
+  the backend starts, beside the job store (`<AMICUS_STATE_DIR>-capture`), holding a copy of
+  the starting tree's objects, the repository's `info/attributes` and its line-ending and
+  filesystem config. A backend that rewrites the worktree's `.git` file or `commondir`, edits a
+  shared object or adds `.gitattributes` or `info/attributes` rules can no longer change which
+  repository is read, what the starting tree contains, or how the bytes it wrote are staged
+  (#623, #624, #625). The worktree's `info/exclude` is no longer consulted, so a file it would
+  have hidden is now in the diff. A delegate, its preflight and its dry run now need git 2.41 or
+  later, the first release whose attribute lookup honors `GIT_ATTR_SOURCE`, and fail before
+  spend on an older one. This raises the bar against a sandboxed codex, which cannot write that
+  directory unless `AMICUS_STATE_DIR` is itself under `/tmp` or `$TMPDIR`; pi runs with no OS
+  sandbox, so for pi nothing the same user can reach is a boundary.
 - A pi call to a model its provider does not serve now fails as `invalid_model`, not
   `nonzero_exit`, when the provider says so: an OpenAI-style `model_not_found` or "The model
   ... does not exist", or a LiteLLM proxy's 404 `NotFoundError` for a model group. The error

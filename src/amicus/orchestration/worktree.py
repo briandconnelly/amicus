@@ -37,6 +37,30 @@ if TYPE_CHECKING:
 # can constrain its cleanup to this temp area (see the job store's cleanup_prefix).
 WORKTREE_PREFIX = "amicus-wt-"
 
+# mkdtemp prefix for the host-private git dir capture runs against (#623, #625). A job
+# runner places it under a root of its own (``create``'s ``private_root``) and constrains
+# cleanup to this prefix there, as it does for ``WORKTREE_PREFIX``.
+CAPTURE_PREFIX = "amicus-cap-"
+
+# ``GIT_ATTR_SOURCE``, which pins capture's in-tree attributes to the baseline (#624), is
+# read by git's attribute lookup from 2.41.0 (``attr.c``); an older git ignores it silently,
+# so ``create`` refuses one.
+_MIN_GIT = (2, 41)
+
+# Config the seeded worktree resolves that changes how ``git add`` turns working-tree
+# bytes into blobs. ``create`` copies each one that is set into the private git dir, so
+# capture stages with the policy seeding used rather than with no repository config.
+_STAGING_CONFIG_KEYS = (
+    "core.autocrlf",
+    "core.eol",
+    "core.safecrlf",
+    "core.filemode",
+    "core.symlinks",
+    "core.ignorecase",
+    "core.precomposeunicode",
+    "core.checkroundtripencoding",
+)
+
 
 @dataclass(frozen=True)
 class WorktreeConfig:
@@ -83,6 +107,9 @@ class Worktree:
     parent: str  # temp dir holding it (removed on teardown)
     baseline: str = ""  # tree id the worktree was seeded with; capture_diff diffs against it
     baseline_warning: str | None = None  # set when uncommitted changes could not be seeded
+    # host-private dir holding the git dir capture runs against (#623, #625); removed on
+    # teardown. Empty only for a Worktree that never finished ``create``.
+    capture_dir: str = ""
 
 
 @dataclass
@@ -146,7 +173,11 @@ def _base_hardening_flags() -> list[str]:
 
 
 def _configured_filter_drivers(
-    repo: str, timeout: int, *, aliases: Iterable[str] = ()
+    repo: str,
+    timeout: int,
+    *,
+    aliases: Iterable[str] = (),
+    extra_env: dict[str, str] | None = None,
 ) -> list[str]:
     """Every gitattributes filter driver name configured for ``repo`` -- from system and
     repo-local config, but NOT the user's global ``~/.gitconfig``. This runs under
@@ -163,7 +194,11 @@ def _configured_filter_drivers(
     ``aliases`` (default ``()``, byte-identical to before) sanitizes the enumeration-failure
     message through ``sanitize_prose`` when ``repo`` is a throwaway worktree -- this is NOT
     pre-worktree-only: `_seed_uncommitted` and `capture_diff` both call ``_hardening_flags``
-    (hence here) against ``wt`` (#420)."""
+    (hence here) against ``wt`` (#420).
+
+    ``extra_env`` must be the same environment layer the protected op runs with: capture
+    pins ``GIT_DIR`` to its private git dir (#623), and the drivers to neutralize are then
+    the ones *that* repository configures, not the ones the worktree's ``.git`` names."""
     proc = subprocess.run(
         ["git", *_base_hardening_flags(), "config", "--name-only", "--get-regexp", r"^filter\."],
         cwd=repo,
@@ -171,7 +206,7 @@ def _configured_filter_drivers(
         text=True,
         timeout=timeout,
         check=False,
-        env=_base_env(),
+        env={**_base_env(), **(extra_env or {})},
     )
     # returncode 1 is git's "no matching keys" (no filters configured), not an error.
     if proc.returncode not in (0, 1):
@@ -224,7 +259,11 @@ def _configured_filter_drivers(
 
 
 def _filter_neutralization_flags(
-    repo: str, timeout: int, *, aliases: Iterable[str] = ()
+    repo: str,
+    timeout: int,
+    *,
+    aliases: Iterable[str] = (),
+    extra_env: dict[str, str] | None = None,
 ) -> list[str]:
     """``-c`` overrides that disable every configured gitattributes filter driver so no
     ``clean``/``smudge``/``process`` command executes. For each driver we blank the three
@@ -235,7 +274,7 @@ def _filter_neutralization_flags(
 
     ``aliases`` is forwarded to ``_configured_filter_drivers`` -- see there (#420)."""
     flags: list[str] = []
-    for name in _configured_filter_drivers(repo, timeout, aliases=aliases):
+    for name in _configured_filter_drivers(repo, timeout, aliases=aliases, extra_env=extra_env):
         flags += [
             "-c",
             f"filter.{name}.process=",
@@ -249,7 +288,13 @@ def _filter_neutralization_flags(
     return flags
 
 
-def _hardening_flags(repo: str, timeout: int, *, aliases: Iterable[str] = ()) -> list[str]:
+def _hardening_flags(
+    repo: str,
+    timeout: int,
+    *,
+    aliases: Iterable[str] = (),
+    extra_env: dict[str, str] | None = None,
+) -> list[str]:
     """``git -c`` overrides prepended to every git call here, to neutralize
     repo-configured code execution in the *server process* (these git ops run here, not
     in the agent's sandbox): repo hooks and fsmonitor (``_base_hardening_flags``) plus every
@@ -268,10 +313,11 @@ def _hardening_flags(repo: str, timeout: int, *, aliases: Iterable[str] = ()) ->
     ``aliases`` is forwarded to ``_filter_neutralization_flags`` -- pass ``path_aliases(wt)``
     whenever ``repo`` IS the throwaway worktree, so a filter-enumeration failure it triggers
     is sanitized rather than naming a path that is dead by the time the caller reads it
-    (#420). Leave it default when ``repo`` is the source repo (structurally worktree-path-free)."""
+    (#420). Leave it default when ``repo`` is the source repo (structurally worktree-path-free).
+    ``extra_env`` is forwarded too; see ``_configured_filter_drivers``."""
     return [
         *_base_hardening_flags(),
-        *_filter_neutralization_flags(repo, timeout, aliases=aliases),
+        *_filter_neutralization_flags(repo, timeout, aliases=aliases, extra_env=extra_env),
     ]
 
 
@@ -298,7 +344,7 @@ def _git(
     if extra_env:
         env.update(extra_env)
     return subprocess.run(
-        ["git", *_hardening_flags(repo, timeout, aliases=aliases), *args],
+        ["git", *_hardening_flags(repo, timeout, aliases=aliases, extra_env=extra_env), *args],
         cwd=repo,
         input=stdin,
         capture_output=True,
@@ -360,9 +406,10 @@ def _refuse_replace_refs(repo: str, timeout: int) -> None:
 def ensure_repo_with_head(repo: str, *, timeout: int) -> None:
     """Public guard: raise NotAGitRepoError / NoCommitsError / WorktreeError if
     ``repo`` is not a git repo with at least one commit, or has replace refs that
-    ``create()`` would refuse. Used to fail an async delegate fast, before a background
-    job is started."""
+    ``create()`` would refuse, or git is too old for ``create()`` to capture with. Used to
+    fail an async delegate fast, before a background job is started."""
     _ensure_repo_with_head(repo, timeout)
+    _require_git_attr_source(timeout)
     _refuse_replace_refs(repo, timeout)
 
 
@@ -386,6 +433,8 @@ def create(
     timeout: int,
     on_parent: Callable[[str], None] | None = None,
     config: WorktreeConfig = DEFAULT_CONFIG,
+    private_root: str | None = None,
+    capture: bool = True,
 ) -> Worktree:
     """Create a worktree mirroring the live tree's tracked state.
 
@@ -395,8 +444,16 @@ def create(
 
     ``on_parent`` is invoked with the temp parent dir the moment it exists — before
     any slow git work — so a caller can record it for cleanup even if the process is
-    hard-killed mid-create."""
+    hard-killed mid-create. It is invoked again with the capture dir (``capture``), which
+    ``create`` places under ``private_root`` (default: the system temp dir).
+
+    ``private_root`` must be a directory the agent cannot write. The default is not: a
+    codex sandbox may write the temp roots, and pi has no sandbox at all. ``capture=False``
+    (a run that never captures, such as a consult isolated in a worktree) builds no capture
+    dir, and ``capture`` then refuses the worktree."""
     _ensure_repo_with_head(repo, timeout)
+    if capture:
+        _require_git_attr_source(timeout)
     _refuse_replace_refs(repo, timeout)
     parent = tempfile.mkdtemp(prefix=config.prefix)
     if on_parent is not None:
@@ -432,6 +489,7 @@ def create(
         remove(repo, Worktree(path=wt, parent=parent), timeout=timeout)
         raise
 
+    capture_dir = ""
     try:
         warning = _seed_uncommitted(repo, wt, timeout, config)
         # Record the baseline now, before the agent runs: the agent may commit, amend,
@@ -442,14 +500,144 @@ def create(
         baseline = _git_ok(
             wt, ["rev-parse", "--verify", "HEAD^{tree}"], timeout, aliases=path_aliases(wt)
         ).strip()
+        if capture:
+            capture_dir = tempfile.mkdtemp(prefix=CAPTURE_PREFIX, dir=_private_root(private_root))
+            if on_parent is not None:
+                on_parent(capture_dir)
+            _build_capture_gitdir(wt, capture_dir, baseline, timeout)
     except BaseException:
         # Any failure after creating the worktree (a raised WorktreeError, or an
         # unexpected error like a git subprocess timeout) must tear it down — so a
         # partial baseline can never be mistaken for a clean one and the temp dir
         # never leaks — then re-raise.
-        remove(repo, Worktree(path=wt, parent=parent), timeout=timeout)
+        remove(repo, Worktree(path=wt, parent=parent, capture_dir=capture_dir), timeout=timeout)
         raise
-    return Worktree(path=wt, parent=parent, baseline=baseline, baseline_warning=warning)
+    return Worktree(
+        path=wt,
+        parent=parent,
+        baseline=baseline,
+        baseline_warning=warning,
+        capture_dir=capture_dir,
+    )
+
+
+def _git_version(timeout: int) -> tuple[int, int] | None:
+    proc = subprocess.run(
+        ["git", "--version"],
+        capture_output=True,
+        text=True,
+        timeout=timeout,
+        check=False,
+        env=_base_env(),
+    )
+    match = re.search(r"(\d+)\.(\d+)", proc.stdout) if proc.returncode == 0 else None
+    return (int(match.group(1)), int(match.group(2))) if match else None
+
+
+def _require_git_attr_source(timeout: int) -> None:
+    """Refuse before any spend when git is too old to honor ``GIT_ATTR_SOURCE`` (#624)."""
+    version = _git_version(timeout)
+    if version is None or version < _MIN_GIT:
+        found = "an unreadable version" if version is None else "{}.{}".format(*version)
+        raise WorktreeError(
+            f"delegate needs git {_MIN_GIT[0]}.{_MIN_GIT[1]} or later to capture the "
+            f"agent's work safely; found {found}"
+        )
+
+
+def _private_root(private_root: str | None) -> str:
+    if private_root is None:
+        return tempfile.gettempdir()
+    Path(private_root).mkdir(mode=0o700, parents=True, exist_ok=True)
+    return private_root
+
+
+def _capture_gitdir(capture_dir: str) -> str:
+    return str(Path(capture_dir) / "git")
+
+
+def _build_capture_gitdir(wt: str, capture_dir: str, baseline: str, timeout: int) -> None:
+    """Build the git dir ``capture`` runs against, before the agent runs (#623, #625).
+
+    It is a bare repository holding a pack of every object the baseline tree reaches,
+    copied from the shared store while that store is still the host's, so the agent can
+    neither point capture elsewhere by rewriting the worktree's ``.git`` file or
+    ``commondir`` nor change what the baseline means by rewriting a shared object. It has
+    no alternates, so an object the pack lacks is missing rather than read from the shared
+    store. It gets the source repository's object format, an empty template (no
+    ``info/exclude``), the seeded worktree's ``info/attributes`` and the staging config
+    ``_STAGING_CONFIG_KEYS`` names, so capture converts bytes as seeding did (#624)."""
+    aliases = path_aliases(wt)
+    gitdir = _capture_gitdir(capture_dir)
+    object_format = _git_ok(
+        wt, ["rev-parse", "--show-object-format"], timeout, aliases=aliases
+    ).strip()
+    init = subprocess.run(
+        [
+            "git",
+            *_base_hardening_flags(),
+            "init",
+            "--bare",
+            "--quiet",
+            "--template=",
+            f"--object-format={object_format}",
+            gitdir,
+        ],
+        cwd=capture_dir,
+        capture_output=True,
+        text=True,
+        timeout=timeout,
+        check=False,
+        env=_base_env(),
+    )
+    if init.returncode != 0:
+        raise WorktreeError("creating the capture repository failed")
+    # Object ids only: a tracked path's bytes need not decode, and the pack needs no names.
+    objects = _git_ok(
+        wt, ["rev-list", "--objects", "--no-object-names", baseline], timeout, aliases=aliases
+    )
+    pack = _git(
+        wt,
+        ["pack-objects", "--quiet", str(Path(gitdir) / "objects" / "pack" / "pack")],
+        timeout,
+        aliases=aliases,
+        stdin=objects,
+    )
+    if pack.returncode != 0:
+        _capture_error("copying the baseline into the capture repository", pack, aliases)
+    attributes = _git_ok(
+        wt,
+        ["rev-parse", "--path-format=absolute", "--git-path", "info/attributes"],
+        timeout,
+        aliases=aliases,
+    ).strip()
+    if Path(attributes).is_file():
+        info = Path(gitdir) / "info"
+        info.mkdir(exist_ok=True)
+        shutil.copyfile(attributes, info / "attributes")
+    # The effective attributes file (system or repository config, whichever wins) is copied
+    # and the copy named, so capture neither loses it nor follows a path the agent could
+    # rewrite. Anything else -- unset, emptied by an override, missing -- becomes the null
+    # device, so a system file a repository switched off stays off in the private dir too.
+    # ``-z`` keeps a pathname's own whitespace: only the NUL terminator is removed.
+    attributes_file = os.devnull
+    external = _git(wt, ["config", "-z", "--type=path", "--get", "core.attributesFile"], timeout)
+    value = external.stdout.removesuffix("\0") if external.returncode == 0 else ""
+    if value:
+        source = Path(value) if Path(value).is_absolute() else Path(wt) / value
+        if source.is_file():
+            snapshot = Path(capture_dir) / "attributes"
+            shutil.copyfile(source, snapshot)
+            attributes_file = str(snapshot)
+    settings = [("core.bare", "false"), ("core.attributesFile", attributes_file)]
+    for key in _STAGING_CONFIG_KEYS:
+        value = _git(wt, ["config", "--get", key], timeout, aliases=aliases)
+        if value.returncode == 0:
+            settings.append((key, value.stdout.strip()))
+    for key, value in settings:
+        _git_ok(
+            capture_dir, ["config", "--file", str(Path(gitdir) / "config"), key, value], timeout
+        )
 
 
 def _count_uncommitted(repo: str, timeout: int) -> int:
@@ -562,6 +750,7 @@ def plan(repo: str, *, timeout: int) -> WorktreePlanData:
     WorktreeError so the caller returns a structured error rather than crashing."""
     try:
         _ensure_repo_with_head(repo, timeout)
+        _require_git_attr_source(timeout)
         _refuse_replace_refs(repo, timeout)
         head = _git_ok(repo, ["rev-parse", "HEAD"], timeout).strip()
         subj = _git(repo, ["log", "-1", "--format=%s"], timeout)
@@ -693,9 +882,9 @@ _ARTIFACT_EXCLUDES = (
 
 # ``-c`` overrides for the capture calls only (#622). The delegate can write the worktree's
 # config, so sparse-checkout and a per-worktree config layer must not shape what is staged,
-# and a configured excludes file must not hide new files. ``$GIT_DIR/info/exclude`` and the
-# tree's ``.gitignore`` files have no off-switch; ``_hidden_by_ignore_rules`` reports what
-# rules absent from the baseline hide instead.
+# and a configured excludes file must not hide new files. Capture's private git dir has no
+# ``info/exclude`` (#623), but the tree's ``.gitignore`` files have no off-switch;
+# ``_hidden_by_ignore_rules`` reports what rules absent from the baseline hide instead.
 _CAPTURE_FLAGS = (
     "-c",
     "core.sparseCheckout=false",
@@ -727,7 +916,12 @@ def _capture_error(
 
 
 def capture(
-    wt: str, *, timeout: int, baseline: str, config: WorktreeConfig = DEFAULT_CONFIG
+    wt: str,
+    *,
+    timeout: int,
+    baseline: str,
+    capture_dir: str,
+    config: WorktreeConfig = DEFAULT_CONFIG,
 ) -> Capture:
     """Stage the agent's changes into a host-owned index and diff it against ``baseline``.
 
@@ -745,6 +939,13 @@ def capture(
     configured excludes file for the same calls. The fresh index has no stat cache, so
     staging rehashes every tracked file; that is the price of not trusting the agent's.
 
+    Every call runs against ``capture_dir``'s private git dir (``_build_capture_gitdir``)
+    with ``GIT_DIR`` and ``GIT_WORK_TREE`` pinned, never the repository the worktree's
+    ``.git`` file names (#623), so the baseline's objects come from the private pack
+    (#625), and ``GIT_ATTR_SOURCE`` reads in-tree ``.gitattributes`` from the baseline
+    tree, so attributes the agent adds or edits cannot change how bytes are staged
+    (#624). The worktree's own ``info/exclude`` is therefore not consulted either.
+
     Staging first means new and deleted files appear in the diff, so the returned
     patch is a complete, git-appliable representation of the agent's work. Common
     build artifacts (``__pycache__``, ``.pyc``, caches) are excluded so the patch
@@ -755,10 +956,18 @@ def capture(
     aliases = path_aliases(wt)
     if not baseline:
         raise WorktreeError("capturing the worktree diff failed: no baseline recorded")
+    if not capture_dir:
+        raise WorktreeError("capturing the worktree diff failed: no capture repository")
     pathspec = [".", *_ARTIFACT_EXCLUDES, *config.extra_excludes]
     tree = f"{baseline}^{{tree}}"
-    with tempfile.TemporaryDirectory(prefix="amicus-capture-") as tmp:
-        env = {"GIT_INDEX_FILE": str(Path(tmp) / "index")}
+    # The index lives in the capture dir, which a job's cleanup manifest already names.
+    with tempfile.TemporaryDirectory(prefix="index-", dir=capture_dir) as tmp:
+        env = {
+            "GIT_DIR": _capture_gitdir(capture_dir),
+            "GIT_WORK_TREE": wt,
+            "GIT_INDEX_FILE": str(Path(tmp) / "index"),
+            "GIT_ATTR_SOURCE": baseline,
+        }
 
         def run(args: list[str], stdin: str | None = None) -> subprocess.CompletedProcess:
             return _git(
@@ -790,9 +999,10 @@ def _hidden_by_ignore_rules(
     ``.gitignore`` AND every ``.gitignore`` that could bear on it -- one in each directory from
     the root down to the path's parent -- is byte-identical to the baseline, or absent from
     both. Checking only the winning rule would miss a removed or edited negation in a nested
-    ``.gitignore`` that the unchanged parent rule now wins over. ``$GIT_DIR/info/exclude``
-    is never trusted. Rules the baseline already had (a project's ``build/``) hide what they
-    always hid and are not reported. An ignored directory is listed once, not file by file."""
+    ``.gitignore`` that the unchanged parent rule now wins over. Capture's private git dir has
+    no ``info/exclude``, so a rule from anywhere but a ``.gitignore`` is not trusted. Rules
+    the baseline already had (a project's ``build/``) hide what they always hid and are not
+    reported. An ignored directory is listed once, not file by file."""
     listing = run(
         [
             "ls-files",
@@ -904,10 +1114,17 @@ def _unchanged_gitignores(
 
 
 def capture_diff(
-    wt: str, *, timeout: int, baseline: str, config: WorktreeConfig = DEFAULT_CONFIG
+    wt: str,
+    *,
+    timeout: int,
+    baseline: str,
+    capture_dir: str,
+    config: WorktreeConfig = DEFAULT_CONFIG,
 ) -> str:
     """The patch half of :func:`capture`, for callers that need no ignore report."""
-    return capture(wt, timeout=timeout, baseline=baseline, config=config).diff
+    return capture(
+        wt, timeout=timeout, baseline=baseline, capture_dir=capture_dir, config=config
+    ).diff
 
 
 def remove(repo: str, worktree: Worktree, *, timeout: int) -> None:
@@ -919,5 +1136,7 @@ def remove(repo: str, worktree: Worktree, *, timeout: int) -> None:
     with contextlib.suppress(WorktreeError, subprocess.SubprocessError, OSError):
         _git(repo, ["worktree", "remove", "--force", worktree.path], timeout)
     shutil.rmtree(worktree.parent, ignore_errors=True)
+    if worktree.capture_dir:
+        shutil.rmtree(worktree.capture_dir, ignore_errors=True)
     with contextlib.suppress(WorktreeError, subprocess.SubprocessError, OSError):
         _git(repo, ["worktree", "prune"], timeout)

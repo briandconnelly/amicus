@@ -22,6 +22,7 @@ if TYPE_CHECKING:  # pragma: no cover
 # left to override here; these two names stay as the seam every other module reads the
 # policy through (the job store's cleanup guard, the dry-run plan, the sites below).
 WORKTREE_PREFIX = worktree.WORKTREE_PREFIX
+CAPTURE_PREFIX = worktree.CAPTURE_PREFIX
 WORKTREE_CONFIG = worktree.DEFAULT_CONFIG
 
 # Stamped on meta.security_warnings when a consult runs outside a git repository under a
@@ -38,14 +39,14 @@ NO_REPO_WARNING = (
 
 
 # Stamped on meta.security_warnings when a delegate's capture left new paths out of its diff
-# because an ignore rule the baseline did not carry hides them: one from
-# ``$GIT_DIR/info/exclude`` or a ``.gitignore`` the delegate added or changed (#622). Only the
-# count is given; the paths are the delegate's choosing.
+# because an ignore rule the baseline did not carry hides them: one in a ``.gitignore`` the
+# delegate added or changed (#622; capture reads no ``info/exclude``, #623). Only the count is
+# given; the paths are the delegate's choosing.
 def hidden_paths_warning(count: int) -> str:
     noun = "path" if count == 1 else "paths"
     return (
         f"the diff omits {count} new {noun} in the worktree that ignore rules absent from the "
-        "starting tree hide (a new or changed .gitignore, or the worktree's info/exclude): "
+        "starting tree hide (a new or changed .gitignore): "
         "the diff may not be the delegate's complete change"
     )
 
@@ -115,11 +116,19 @@ class EmptyDirSite:
 
 class WorktreeSite:
     def __init__(
-        self, repo: str, *, git_timeout: int, on_parent: Callable[[str], None] | None = None
+        self,
+        repo: str,
+        *,
+        git_timeout: int,
+        on_parent: Callable[[str], None] | None = None,
+        private_root: str | None = None,
+        capture: bool = True,
     ) -> None:
         self._repo = repo
         self._timeout = git_timeout
         self._on_parent = on_parent
+        self._private_root = private_root
+        self._capture = capture
         self._wt: worktree.Worktree | None = None
         self.cwd = repo
         self.aliases: tuple[str, ...] = ()
@@ -128,7 +137,12 @@ class WorktreeSite:
     def __enter__(self) -> WorktreeSite:
         try:
             self._wt = worktree.create(
-                self._repo, timeout=self._timeout, on_parent=self._on_parent, config=WORKTREE_CONFIG
+                self._repo,
+                timeout=self._timeout,
+                on_parent=self._on_parent,
+                config=WORKTREE_CONFIG,
+                private_root=self._private_root,
+                capture=self._capture,
             )
         except (FileNotFoundError, NotADirectoryError) as exc:
             self._raise_if_vanished(exc)
@@ -173,6 +187,7 @@ class WorktreeSite:
                 self._wt.path,
                 timeout=self._timeout,
                 baseline=self._wt.baseline,
+                capture_dir=self._wt.capture_dir,
                 config=WORKTREE_CONFIG,
             )
         except worktree.WorktreeError as exc:
@@ -187,8 +202,13 @@ class WorktreeSite:
 
 
 def select_site(
-    spec: RunSpec, plugin: BackendPlugin, on_parent: Callable[[str], None] | None = None
+    spec: RunSpec,
+    plugin: BackendPlugin,
+    on_parent: Callable[[str], None] | None = None,
+    private_root: str | None = None,
 ) -> DirectSite | WorktreeSite | EmptyDirSite:
+    """``private_root`` is where a delegate's capture git dir goes; it must be a directory
+    the backend cannot write (see ``worktree.create``)."""
     all_tiers = plugin.contract.isolation_policy is IsolationPolicy.WORKTREE_ALL_TIERS
     if spec.kind != "delegate" and not all_tiers:
         return DirectSite(spec.cwd)
@@ -201,4 +221,10 @@ def select_site(
         and not worktree.is_git_repo(spec.cwd, timeout=spec.git_timeout)
     ):
         return EmptyDirSite()
-    return WorktreeSite(spec.cwd, git_timeout=spec.git_timeout, on_parent=on_parent)
+    return WorktreeSite(
+        spec.cwd,
+        git_timeout=spec.git_timeout,
+        on_parent=on_parent,
+        private_root=private_root,
+        capture=spec.kind == "delegate",
+    )

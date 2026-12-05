@@ -1624,3 +1624,22 @@ def test_a_non_oserror_spawn_failure_removes_the_job_dir(tmp_path, monkeypatch):
     with pytest.raises(ValueError, match="bad argument"):
         store.start(_factory(_SLEEP), cwd, kind="k")
     assert store._job_dirs(store._ws_dir(cwd)) == []
+
+
+def test_cleanup_reaches_extra_areas_and_holds_them_to_their_prefix(tmp_path):
+    wt_root, cap_root = tmp_path / "wt", tmp_path / "cap"
+    wt_root.mkdir()
+    cap_root.mkdir()
+    store = _store(
+        tmp_path,
+        cleanup_root=wt_root,
+        cleanup_prefix="wt-",
+        extra_cleanup_areas=((cap_root, "cap-"),),
+    )
+    good, wrong_prefix = cap_root / "cap-1", cap_root / "wt-1"
+    good.mkdir()
+    wrong_prefix.mkdir()
+    warnings = store._cleanup_external_paths([str(good), str(wrong_prefix)])
+    assert not good.exists()
+    assert wrong_prefix.exists()
+    assert warnings == [f"refused to remove path outside the cleanup root: {wrong_prefix}"]
