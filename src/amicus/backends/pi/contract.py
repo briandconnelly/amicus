@@ -139,12 +139,15 @@ _INVALID_MODEL_PATTERNS = (re.compile(r'\bModel ".*?" not found', re.I),)
 # A provider refusing a model id pi sent (#613), e.g. one its catalog still lists but the
 # provider no longer serves. Explicit model-missing wording only: LiteLLM appends its
 # "model group '...' failed" suffix to any routed failure, a 500 included, so that suffix
-# counts only on a 404 whose body leads with litellm.NotFoundError.
+# counts only on a 404 whose body leads with litellm.NotFoundError and names no route,
+# endpoint, url or path. Each input is matched on its own, so a 404 on stderr and a suffix in
+# the stream error cannot combine.
 _PROVIDER_MODEL_NOT_FOUND_PATTERNS = (
     re.compile(r"[\"']code[\"']\s*:\s*[\"']model_not_found[\"']", re.I),
     re.compile(r"\bThe model [`'\"][^`'\"\n]+[`'\"] does not exist\b", re.I),
     re.compile(
-        r"^\s*(?:Error:\s*)?404\b[^\n]*?litellm\.NotFoundError\b.*?"
+        r"^\s*(?:Error:\s*)?404\b[^\n]*?litellm\.NotFoundError\b"
+        r"(?:(?!\b(?:route|endpoint|url|path)\b).)*?"
         r"\bmodel group '[^'\n]+' failed\b",
         re.I | re.M | re.S,
     ),
@@ -206,7 +209,7 @@ def is_invalid_model(*texts: str | None) -> bool:
 
 
 def is_provider_model_not_found(*texts: str | None) -> bool:
-    return _any(_PROVIDER_MODEL_NOT_FOUND_PATTERNS, texts)
+    return any(_any(_PROVIDER_MODEL_NOT_FOUND_PATTERNS, (t,)) for t in texts)
 
 
 def is_bodiless_404(*texts: str | None) -> bool:

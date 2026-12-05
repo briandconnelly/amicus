@@ -418,6 +418,24 @@ def test_other_404s_and_router_failures_stay_generic(text):
     assert _classify(_run(stderr=text, exit_code=1)).code == "nonzero_exit"
 
 
+def test_a_route_404_with_the_router_suffix_stays_generic():
+    text = (
+        '404: {"message":"litellm.NotFoundError: route /v2/x not found. LiteLLM: model group '
+        '\'org/m\' failed with the error above.","code":"404"}'
+    )
+    assert _classify(_run(stderr=text, exit_code=1)).code == "nonzero_exit"
+
+
+def test_a_404_and_a_router_suffix_from_different_inputs_do_not_combine():
+    stderr = '404: {"message":"litellm.NotFoundError: route /v2/x not found","code":"404"}'
+    stream = (
+        '500: {"message":"litellm.InternalServerError: boom\\n\\nLiteLLM: model group '
+        '\'org/m\' failed with the error above.","code":"500"}'
+    )
+    f = _classify(_run(stderr=stderr, exit_code=0), stop_reason="error", error_message=stream)
+    assert f.code == "nonzero_exit"
+
+
 def test_the_bodiless_404_keeps_its_provider_config_repair():
     f = _classify(_run(stderr=_BODILESS_404, exit_code=1))
     assert f.code == "nonzero_exit" and f.repair is not None
