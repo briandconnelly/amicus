@@ -94,3 +94,20 @@ def test_review_caller_text_combinations(focus, extra_context, expected):
 
 def test_review_caller_text_strips_focus_and_context():
     assert p.review_caller_text("  locking  ", "  ctx  ") == "Focus this review on: locking\n\nctx"
+
+
+def test_a_diff_with_a_carriage_return_mark_carries_a_note_and_keeps_it():
+    from amicus.orchestration.gitdiff import CR_MARK
+
+    diff = f"diff --git a/x b/x\n--- a/x\n+++ b/x\n@@ -1 +1 @@\n-x\n+x{CR_MARK}"
+    review = p.build_review_prompt("F", diff, "working tree")
+    attached = p.adversarial_prompt("host", "T", None, diff, "working tree", None)
+    for prompt in (review, attached):
+        assert f"carriage return in this diff as {CR_MARK}" in prompt
+        assert prompt.endswith(f"+x{CR_MARK}")
+
+
+def test_a_diff_without_one_is_unchanged():
+    diff = "diff --git a/x b/x\n--- a/x\n+++ b/x\n@@ -1 +1 @@\n-x\n+y\n"
+    assert p.diff_block(diff) == [diff.strip()]
+    assert p.diff_block("  ") == ["(empty diff)"]

@@ -2180,3 +2180,56 @@ def test_a_vanished_workspace_is_not_reported_as_a_missing_git(tmp_path, monkeyp
         gitdiff._run_git_lines(
             ["ls-files"], cwd=str(tmp_path), env={}, timeout=5, sep="\n", consume=list
         )
+
+
+# --- a review diff shows carriage returns (#631) -------------------------------------
+
+
+def _gather(repo, **kw):
+    return gitdiff.gather_diff(str(repo), "working_tree", timeout=30, max_bytes=100_000, **kw)
+
+
+@pytest.mark.parametrize(
+    ("before", "after", "minus", "plus"),
+    [
+        (b"x\r\n", b"x\n", f"-x{gitdiff.CR_MARK}\n", "+x"),
+        (b"x\n", b"x\r\n", "-x\n", f"+x{gitdiff.CR_MARK}"),
+    ],
+)
+def test_a_line_ending_only_change_is_visible(repo, before, after, minus, plus):
+    (repo / "e.txt").write_bytes(before)
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-qm", "e")
+    (repo / "e.txt").write_bytes(after)
+    result = _gather(repo)
+    assert minus in result.text
+    assert plus in result.text
+    assert "\r" not in result.text
+    assert result.diff_bytes == len(result.text.encode("utf-8"))
+
+
+def test_an_untracked_crlf_file_shows_its_carriage_returns(repo):
+    (repo / "new.txt").write_bytes(b"a\r\nb\r\n")
+    result = _gather(repo, untracked="include")
+    assert f"+a{gitdiff.CR_MARK}\n+b{gitdiff.CR_MARK}" in result.text
+
+
+def test_a_form_feed_inside_a_line_does_not_split_it(repo):
+    (repo / "calc.py").write_text("def add(a, b):\n    return a + b\x0c# end\n")
+    result = _gather(repo)
+    assert "+    return a + b\x0c# end" in result.text
+    assert result.summary.lines_added == 1
+
+
+def test_the_byte_cap_counts_the_rendered_carriage_returns(repo):
+    (repo / "e.txt").write_bytes(b"x\r\n" * 50)
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-qm", "e")
+    (repo / "e.txt").write_bytes(b"y\r\n" * 50)
+    full = _gather(repo)
+    cap = len(full.text.encode("utf-8"))
+    exact = gitdiff.gather_diff(str(repo), "working_tree", timeout=30, max_bytes=cap)
+    assert not exact.truncated and exact.text == full.text
+    short = gitdiff.gather_diff(str(repo), "working_tree", timeout=30, max_bytes=cap - 1)
+    assert short.truncated
+    assert len(short.text.encode("utf-8")) <= cap - 1
