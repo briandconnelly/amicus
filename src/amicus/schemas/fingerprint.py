@@ -21,7 +21,7 @@ import re
 # Bump on any externally observable change to a category below; the committed manifest
 # snapshot (tests/test_manifest.py) fails on drift and its message says to bump this.
 # After the bump, scripts/regenerate_fingerprint_pins.py rewrites every pin it moves.
-FINGERPRINT = "amicus/0.1/schema-85"
+FINGERPRINT = "amicus/0.1/schema-86"
 
 # Persisted result-format version stamped into job records (M2); moves only when a
 # stored result.json shape an older reader's closed schema could reject changes.
@@ -47,7 +47,9 @@ FINGERPRINT = "amicus/0.1/schema-85"
 # from every dump, so no stored result carries it.)
 # 10 (#508): an error result gained `partial`, a timed-out delegate's incomplete diff. A 9
 # reader's closed ErrorResult REJECTS a 10 record that carries it.
-RESULT_FORMAT: int = 10
+# 11 (#616): a delegate result and a stopped delegate's `partial` gained a required
+# `baseline`. A 10 reader's closed DelegateResult and PartialWork REJECT an 11 record.
+RESULT_FORMAT: int = 11
 
 JSON_SCHEMA_DIALECT = "https://json-schema.org/draft/2020-12/schema"
 PROTOCOL_REVISION = "2026-07-28"

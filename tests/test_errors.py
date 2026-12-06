@@ -597,7 +597,12 @@ def test_a_self_repair_is_never_completed_or_dropped_as_a_lookup():
 def test_a_keyed_stored_error_keeps_a_timed_out_delegates_partial_work():
     # #508: keyed normalization rewrites only `error`, so the incomplete diff survives it.
     plain = _rate_limited()
-    plain["partial"] = {"incomplete": True, "diff": "+x\n", "diffstat": "1 file changed"}
+    plain["partial"] = {
+        "incomplete": True,
+        "baseline": {"source_commit": "1" * 40, "tree": "2" * 40, "seed": "clean"},
+        "diff": "+x\n",
+        "diffstat": "1 file changed",
+    }
     keyed = errors.keyed_stored_error(plain, "amicus_delegate_async")
     assert keyed["error"]["temporary"] is False
     assert keyed["partial"] == plain["partial"]

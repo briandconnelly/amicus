@@ -897,9 +897,10 @@ def test_the_validation_recipe_carries_the_hardening_amicus_applies():
     assert any(flag.startswith("core.hooksPath=") for flag in base)
     recipe = _DIFF_REF.split("```sh", 1)[1].split("```", 1)[0]
     # A `-c` override lasts one command, so each git invocation carries it, the two
-    # `git apply`s included: without it they start a configured fsmonitor program.
+    # `git apply`s, `add` and `write-tree` included: without it they start a configured
+    # fsmonitor program.
     invocations = re.findall(r"\bgit [^|\n]*", recipe)
-    assert len(invocations) == 4, "control: the parse finds the recipe's four git commands"
+    assert len(invocations) == 6, "control: the parse finds the recipe's six git commands"
     for invocation in invocations:
         assert "-c core.hooksPath=/dev/null -c core.fsmonitor=false" in invocation, invocation
     assert "--no-ext-diff --no-textconv" in recipe

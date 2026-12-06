@@ -1913,3 +1913,81 @@ def test_git_ok_sanitizes_a_decode_failure_with_its_aliases(repo, monkeypatch):
     with pytest.raises(worktree.GitOutputDecodeError) as ei:
         worktree._git_ok(str(repo), ["status"], 30, aliases=pathalias.path_aliases(wt_path))
     assert wt_path not in str(ei.value)
+
+
+# --- the recorded baseline identity (#616) --------------------------------------------
+
+
+def _head(repo):
+    return subprocess.run(
+        ["git", "rev-parse", "HEAD"], cwd=repo, capture_output=True, text=True, check=True
+    ).stdout.strip()
+
+
+def test_a_clean_tree_records_its_head_and_a_clean_seed(repo):
+    wt = worktree.create(str(repo), timeout=30)
+    try:
+        assert wt.seed == "clean"
+        assert wt.source_commit == _head(repo)
+        assert wt.baseline_warning is None
+    finally:
+        worktree.remove(str(repo), wt, timeout=30)
+
+
+def test_a_seeded_tree_records_the_source_commit_not_the_baseline_commit(repo):
+    head = _head(repo)
+    (repo / "a.py").write_text("x = 2\n")
+    wt = worktree.create(str(repo), timeout=30)
+    try:
+        assert wt.seed == "seeded"
+        assert wt.source_commit == head
+        assert _head(wt.path) != head  # the worktree's HEAD is the seeded baseline commit
+    finally:
+        worktree.remove(str(repo), wt, timeout=30)
+
+
+def test_a_head_only_fallback_is_recorded_as_such(repo):
+    (repo / "a.py").write_bytes(b"x = '\xe9'\n")
+    wt = worktree.create(str(repo), timeout=30)
+    try:
+        assert wt.seed == "head_only_fallback"
+        assert wt.baseline_warning is not None
+        assert wt.source_commit == _head(repo)
+    finally:
+        worktree.remove(str(repo), wt, timeout=30)
+
+
+def test_the_skill_recipe_rebuilds_the_recorded_tree(repo, tmp_path_factory):
+    # The replay `reviewing-a-returned-diff.md` check 3 prescribes for a `seeded` baseline:
+    # a scratch worktree at source_commit, the live tracked diff against it applied to the
+    # working tree and staged with `add -A`, as `_seed_uncommitted` does. Its `write-tree`
+    # must equal the recorded tree, and must stop equalling it once the live tree moves.
+    (repo / "a.py").write_text("x = 2\n")
+    (repo / "b.py").write_text("y = 1\n")
+    _git(repo, "add", "-N", "b.py")
+    wt = worktree.create(str(repo), timeout=30)
+    worktree.remove(str(repo), wt, timeout=30)
+    assert wt.seed == "seeded"
+
+    def rebuild() -> str:
+        scratch = tmp_path_factory.mktemp("scratch") / "tree"
+        patch = tmp_path_factory.mktemp("patch") / "baseline.patch"
+        run = lambda *a, **k: subprocess.run(  # noqa: E731
+            ["git", *a], capture_output=True, check=True, **k
+        )
+        run("worktree", "add", "--detach", "--quiet", str(scratch), wt.source_commit, cwd=repo)
+        try:
+            patch.write_bytes(
+                run("diff", "--no-ext-diff", "--no-textconv", wt.source_commit, cwd=repo).stdout
+            )
+            run("apply", "--whitespace=nowarn", str(patch), cwd=scratch)
+            run("add", "-A", cwd=scratch)
+            return run("write-tree", cwd=scratch).stdout.decode().strip()
+        finally:
+            run("worktree", "remove", "--force", str(scratch), cwd=repo)
+
+    assert rebuild() == wt.baseline
+    (repo / "c.py").write_text("untracked\n")  # untracked: not part of the baseline
+    assert rebuild() == wt.baseline
+    (repo / "a.py").write_text("x = 3\n")  # a tracked edit after the delegate started
+    assert rebuild() != wt.baseline

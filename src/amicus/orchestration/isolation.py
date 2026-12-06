@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from amicus.orchestration import worktree
+from amicus.schemas.envelope import DelegateBaseline
 from amicus.sdk.backend.contract import IsolationPolicy
 from amicus.sdk.core import pathalias, redaction
 
@@ -74,6 +75,8 @@ class SiteError(Exception):
 
 
 class DirectSite:
+    baseline: DelegateBaseline | None = None  # no worktree, so no delegate baseline
+
     def __init__(self, cwd: str) -> None:
         self.cwd = cwd
         self.aliases: tuple[str, ...] = ()
@@ -92,6 +95,8 @@ class DirectSite:
 class EmptyDirSite:
     """An empty temp dir for a consult outside any repository (ADR 0009): isolation is kept,
     nothing is readable, and the caller is told so."""
+
+    baseline: DelegateBaseline | None = None  # no worktree, so no delegate baseline
 
     def __init__(self) -> None:
         self._tmp: tempfile.TemporaryDirectory[str] | None = None
@@ -179,6 +184,17 @@ class WorktreeSite:
         if self._wt is not None:
             worktree.remove(self._repo, self._wt, timeout=self._timeout)
         return False
+
+    @property
+    def baseline(self) -> DelegateBaseline | None:
+        """What the worktree started from (#616), or None before it exists."""
+        if self._wt is None:
+            return None
+        return DelegateBaseline(
+            source_commit=self._wt.source_commit,
+            tree=self._wt.baseline,
+            seed=self._wt.seed,  # ty: ignore[invalid-argument-type]
+        )
 
     def capture_diff(self) -> str | None:
         assert self._wt is not None

@@ -200,13 +200,16 @@ The `amicus://backends/{backend}` resource is always the full entry.
 
 ## Upgrading from 0.18.0
 
-The fingerprint moves to `amicus/0.1/schema-85`, so a fingerprint-aware client re-reads the catalog.
+The fingerprint moves to `amicus/0.1/schema-86`, so a fingerprint-aware client re-reads the catalog.
 `amicus_models`'s `query` gains an optional `slug_contains` (#619); a client that sends no such key needs no change.
+A delegate result, and a stopped delegate's `partial`, now carry a required `baseline`: `source_commit`, `tree` and `seed` (#616).
+`RESULT_FORMAT` moves from 10 to 11, so `amicus_job_result` and `amicus_job_consume_result` return `job_result_incompatible` for any job result an earlier server stored, of every job kind; fetch or consume the results you need before upgrading.
+A host that rebuilds a delegate's baseline compares its `git write-tree` with `baseline.tree` before applying the diff, as the skill's review recipe now does.
 `meta.usage.input_tokens` now counts every prompt token on every backend, cache reads and cache writes included (#614, ADR 0056).
 On claude and pi it rises by `cached_input_tokens` plus `cache_creation_input_tokens`; a caller that added those to it must stop, and should read both as parts of it.
 A claude envelope that lacks a cache key now reports `input_tokens: null`.
 `total_tokens` is the backend's own total when it reports one, so it need not equal `input_tokens + output_tokens`.
-`RESULT_FORMAT` does not move, so a result stored by an earlier server stays readable and keeps the counts that server wrote; its `meta.server_version` names the release that produced it, and a release after 0.18.0 uses the new counts.
+The usage change does not by itself move `RESULT_FORMAT`; a result's `meta.server_version` names the release that produced it, and a release after 0.18.0 uses the new counts.
 
 ## Upgrading from 0.17.0
 
@@ -511,7 +514,7 @@ Branch on `review_status` before reading the verdict, and read that text before 
 Only an answer amicus could not read at all is still an error: `invalid_json` for an empty one, or `empty_response` on Kimi, which detects it first, and, from 0.5.0, `answer_unavailable` for an answer file amicus refuses to read (see "Upgrading from 0.4.0").
 
 **A job result stored by 0.2.0 is no longer readable (#65, #52, #139).**
-`RESULT_FORMAT` moved from 4 to 10, so `amicus_job_result` and `amicus_job_consume_result` return `job_result_incompatible` for a record 0.2.0 wrote, rather than a result whose new fields would answer for a run that never measured them.
+`RESULT_FORMAT` moved from 4 to 11, so `amicus_job_result` and `amicus_job_consume_result` return `job_result_incompatible` for a record 0.2.0 wrote, rather than a result whose new fields would answer for a run that never measured them.
 Fetch or consume any stored result you still need before upgrading; the record itself stays until `AMICUS_JOB_TTL` or the per-workspace cap evicts it.
 
 **An empty `idempotency_key` is rejected (#66).**

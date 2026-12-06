@@ -723,6 +723,25 @@ def _timeout_plugin():
     return fakeplugin.make_plugin(backend=_TimesOut())
 
 
+async def test_a_delegate_result_records_what_its_worktree_started_from(monkeypatch, repo):
+    # #616: the source commit, the seeded tree and the seed outcome, read before launch.
+    head = subprocess.run(
+        ["git", "rev-parse", "HEAD"], cwd=repo, capture_output=True, text=True, check=True
+    ).stdout.strip()
+    (repo / "a.py").write_text("x = 2\n")  # an uncommitted tracked change is seeded
+    monkeypatch.setattr(
+        run_mod.runtime,
+        "run_async",
+        cf.scripted_run_async(stdout="done", write_in_cwd={"a.py": "x = 3\n"}),
+    )
+    out = await run_mod.run_request(_spec("delegate", str(repo)), fakeplugin.make_plugin())
+    assert out["ok"] is True
+    baseline = out["baseline"]
+    assert baseline["source_commit"] == head and baseline["seed"] == "seeded"
+    assert len(baseline["tree"]) in (40, 64)
+    assert "-x = 2" in out["diff"] and "+x = 3" in out["diff"]
+
+
 async def test_a_timed_out_delegate_returns_its_partial_diff(monkeypatch, repo):
     # #508: the worktree's work is captured before the site is torn down and rides the
     # timeout as `partial`, presented like a finished delegate's diff.
@@ -744,13 +763,16 @@ async def test_a_timed_out_delegate_that_changed_nothing_says_so(monkeypatch, re
         run_mod.runtime, "run_async", cf.scripted_run_async(exit_code=124, timed_out=True)
     )
     out = await run_mod.run_request(_spec("delegate", str(repo)), _timeout_plugin())
-    assert out["error"]["code"] == "timeout" and out["partial"] == {"incomplete": True}
+    assert out["error"]["code"] == "timeout"
+    baseline = out["partial"]["baseline"]
+    assert out["partial"] == {"incomplete": True, "baseline": baseline}
+    assert baseline["seed"] == "clean" and len(baseline["source_commit"]) in (40, 64)
     # It reads back, as delivery and keyed normalization both validate it.
     from amicus.errors import keyed_stored_error
     from amicus.schemas.envelope import ErrorResult
 
     assert ErrorResult.model_validate(out).partial is not None
-    assert keyed_stored_error(out, "amicus_delegate_async")["partial"] == {"incomplete": True}
+    assert keyed_stored_error(out, "amicus_delegate_async")["partial"] == out["partial"]
 
 
 def _capture_site_error():

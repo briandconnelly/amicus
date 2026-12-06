@@ -8,7 +8,7 @@ import pytest
 from jsonschema import Draft202012Validator
 
 from amicus.schemas import results as r
-from amicus.schemas.envelope import ContextSummary, Meta, Repair
+from amicus.schemas.envelope import ContextSummary, DelegateBaseline, Meta, Repair
 from amicus.schemas.fingerprint import JSON_SCHEMA_DIALECT
 
 ALL_SCHEMAS = {
@@ -26,6 +26,8 @@ ALL_SCHEMAS = {
     "MODEL_CATALOG_SCHEMA": r.MODEL_CATALOG_SCHEMA,
     "CAPABILITIES_SCHEMA": r.CAPABILITIES_SCHEMA,
 }
+
+_BASELINE = DelegateBaseline(source_commit="1" * 40, tree="2" * 40, seed="seeded")
 
 
 @pytest.mark.parametrize("name", sorted(ALL_SCHEMAS))
@@ -49,7 +51,10 @@ def test_paid_tool_discriminators():
         "amicus_delegate",
     )
     assert r.ConsultResult(summary="s", meta=Meta()).tool == "amicus_consult"
-    assert r.DelegateResult(summary="s", diff=None, meta=Meta()).tool == "amicus_delegate"
+    assert (
+        r.DelegateResult(summary="s", diff=None, baseline=_BASELINE, meta=Meta()).tool
+        == "amicus_delegate"
+    )
     review = r.ReviewResult(
         summary="s",
         verdict="pass",
@@ -212,7 +217,10 @@ def test_success_payloads_validate_against_their_schemas():
                 meta=meta,
             ),
         ),
-        (r.DELEGATE_RESULT_SCHEMA, r.DelegateResult(summary="s", diff="d", meta=meta)),
+        (
+            r.DELEGATE_RESULT_SCHEMA,
+            r.DelegateResult(summary="s", diff="d", baseline=_BASELINE, meta=meta),
+        ),
         (
             r.JOB_STARTED_SCHEMA,
             r.JobStarted(

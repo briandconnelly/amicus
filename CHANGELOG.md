@@ -30,6 +30,16 @@ per-change, as its own lead says.
 
 ### Changed
 
+- **Breaking:** a delegate result, and a stopped delegate's `partial`, carry a required
+  `baseline` recorded before the backend launched: `source_commit`, the commit the worktree was
+  detached at; `tree`, the tree id it was seeded to; and `seed`, `clean`, `seeded` or
+  `head_only_fallback`, which used to be only a warning (#616). `amicus_job_export_diff` keeps it
+  while nulling the diff. `RESULT_FORMAT` moves from 10 to 11, so a job result of any kind stored
+  by an earlier server is refused as `job_result_incompatible`; fetch what you need before
+  upgrading. The skill's review recipe now rebuilds the baseline at `source_commit`, replays the
+  uncommitted changes only on `seeded`, exactly as amicus does, and reports `checks-run` as
+  `not run` when its `git write-tree` differs from `baseline.tree`, which catches a tracked tree
+  that moved even when the diff would still apply.
 - **Breaking:** `meta.usage.input_tokens` now counts every prompt token on every backend, cache
   reads and cache writes included, so `cached_input_tokens` and `cache_creation_input_tokens`
   are parts of it (#614, ADR 0056). Codex already counted this way; claude and pi reported

@@ -357,6 +357,30 @@ class ErrorInfo(BaseModel):
         return self
 
 
+# A git object id: SHA-1 (40) or SHA-256 (64) hex, lowercase as git prints it.
+_GIT_OID_PATTERN = r"^(?:[0-9a-f]{40}|[0-9a-f]{64})$"
+
+_SEED_DESC = (
+    "How the live tree's uncommitted tracked changes reached the worktree: clean (there were "
+    "none), seeded (replayed and committed as the baseline) or head_only_fallback (they could "
+    "not be replayed, so the worktree started from source_commit alone and "
+    "meta.security_warnings says why)."
+)
+
+
+class DelegateBaseline(BaseModel):
+    """What a delegate's worktree started from, recorded before its backend launched (#616):
+    the commit it was detached at, the tree id it was seeded to, and how it was seeded. A
+    host that rebuilds the baseline compares its own `git write-tree` with `tree` before
+    applying the diff. A match covers tracked content and modes only; `tree` identifies
+    uncommitted state as well as committed, so it is workspace-sensitive metadata."""
+
+    model_config = ConfigDict(extra="forbid")
+    source_commit: str = Field(pattern=_GIT_OID_PATTERN)
+    tree: str = Field(pattern=_GIT_OID_PATTERN)
+    seed: Literal["clean", "seeded", "head_only_fallback"] = Field(description=_SEED_DESC)
+
+
 class PartialWork(BaseModel):
     """What a delegate left in its worktree when its backend was stopped at a deadline
     (#508) or a spend cap amicus enforces (#454): captured, redacted and bounded exactly as
@@ -366,6 +390,7 @@ class PartialWork(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
     incomplete: Literal[True] = True
+    baseline: DelegateBaseline
     # Defaulted: a serialized envelope drops a null, and an empty partial must read back.
     diff: str | None = None
     diffstat: str | None = None

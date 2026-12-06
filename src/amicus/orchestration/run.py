@@ -20,7 +20,7 @@ from amicus.orchestration import finalize, prompts, review
 from amicus.orchestration import workspace as ws
 from amicus.orchestration.isolation import SiteError, select_site
 from amicus.request import meta_for
-from amicus.schemas.envelope import ErrorDetail
+from amicus.schemas.envelope import DelegateBaseline, ErrorDetail
 from amicus.sdk.backend.protocol import RunOutcome, RunRequest, inspect_outcome
 from amicus.sdk.core import runtime
 
@@ -408,6 +408,14 @@ def _merge_site_warnings(meta: Any, site: Any) -> None:
             warnings.append(warning)
 
 
+def _delegate_baseline(site: Any) -> DelegateBaseline:
+    """A delegate always runs in a WorktreeSite (`select_site`), which records what its
+    worktree started from (#616)."""
+    baseline = site.baseline
+    assert baseline is not None
+    return baseline
+
+
 def _capture_delegate_diff(site: Any, meta: Meta) -> str | None:
     diff = site.capture_diff()
     _merge_site_warnings(meta, site)
@@ -422,12 +430,15 @@ def _with_partial(
     capture failure never replaces the failure it would accompany."""
     if spec.kind != "delegate" or not stopped:
         return envelope
+    baseline = site.baseline
+    if baseline is None:
+        return envelope
     try:
         diff = site.capture_diff()
     except (SiteError, OSError, subprocess.SubprocessError, UnicodeError):
         return envelope
     _merge_site_warnings(envelope.get("meta"), site)
-    return finalize.with_partial_work(envelope, diff or "", spec.max_diff_bytes)
+    return finalize.with_partial_work(envelope, diff or "", spec.max_diff_bytes, baseline=baseline)
 
 
 async def run_request(
@@ -580,6 +591,7 @@ async def run_request(
         diff=diff or "",
         aliases=aliases,
         max_diff_bytes=spec.max_diff_bytes,
+        baseline=_delegate_baseline(site),
         refs=refs,
         summary_override=summary_override,
     )

@@ -24,6 +24,7 @@ from amicus.orchestration.workspace import workspace_warning_for
 from amicus.request import RunSpec
 from amicus.schemas.envelope import (
     ContextSummary,
+    DelegateBaseline,
     ErrorResult,
     InstructionsFingerprint,
     Meta,
@@ -51,6 +52,10 @@ _FINGERPRINT_SENTINEL = "<fingerprint>"
 _VERSION_SENTINEL = "0.0.0"
 _REQUEST_ID_SENTINEL = "0" * 32
 _JOB_ID_SENTINEL = "0" * 32
+
+
+# A fixed delegate baseline (#616): literals, so the snapshot never depends on a real repo.
+_BASELINE = DelegateBaseline(source_commit="1" * 40, tree="2" * 40, seed="seeded")
 
 
 def _meta(*, backend: str = "codex", **optional: Any) -> Meta:
@@ -180,7 +185,9 @@ def _stored_envelopes() -> dict[str, dict[str, Any]]:
             )
         ),
         "delegate_no_changes": dump_success(
-            DelegateResult(summary="s", diff=None, raw_response=_raw(), meta=_meta())
+            DelegateResult(
+                summary="s", diff=None, baseline=_BASELINE, raw_response=_raw(), meta=_meta()
+            )
         ),
     }
 
@@ -310,6 +317,7 @@ def _exported() -> dict[str, Any]:
             summary="s",
             diff=_EXPORT_DIFF,
             diffstat="1 file changed, 1 insertion(+)",
+            baseline=_BASELINE,
             raw_response=_raw(),
             meta=_populated(),
         )
@@ -318,7 +326,11 @@ def _exported() -> dict[str, Any]:
         ErrorResult(
             error=make_error("timeout", "the run passed its deadline", backend="codex"),
             meta=_meta(),
-            partial=PartialWork(diff=_EXPORT_DIFF, diffstat="1 file changed, 1 insertion(+)"),
+            partial=PartialWork(
+                baseline=_BASELINE,
+                diff=_EXPORT_DIFF,
+                diffstat="1 file changed, 1 insertion(+)",
+            ),
         )
     )
     return {

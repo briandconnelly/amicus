@@ -1361,7 +1361,7 @@ async def test_error_backend_null_and_the_details_projection_stay(app, tmp_path)
     assert err["details"]["field"] == first["field"] == "wait_seconds"
 
 
-async def test_stored_format_10_kimi_result_is_still_fetchable(app, store, tmp_path):
+async def test_a_stored_kimi_result_is_still_fetchable(app, store, tmp_path):
     async with Client(app) as c:
         job_id = await _start(c, tmp_path)
         await _wait_done(store, tmp_path, job_id)
@@ -1370,7 +1370,7 @@ async def test_stored_format_10_kimi_result_is_still_fetchable(app, store, tmp_p
         payload["meta"]["backend"] = "kimi"
         (jd / "result.json").write_text(json.dumps(payload))
         record = json.loads((jd / "meta.json").read_text())
-        record["extra"].update(backend="kimi", result_format=10)
+        record["extra"].update(backend="kimi", result_format=11)
         (jd / "meta.json").write_text(json.dumps(record))
         result = (
             await c.call_tool(
@@ -1416,7 +1416,7 @@ async def test_a_stored_error_repair_naming_a_removed_backend_is_made_callable(
         }
         (jd / "result.json").write_text(json.dumps(stored))
         record = json.loads((jd / "meta.json").read_text())
-        record["extra"].update(backend="kimi", result_format=10)
+        record["extra"].update(backend="kimi", result_format=11)
         (jd / "meta.json").write_text(json.dumps(record))
         res = await c.call_tool(
             "amicus_job_result",
@@ -1547,7 +1547,12 @@ def _as_partial_error(store, repo, job_id, code="timeout"):
             "repair": {"next_step": "start_new_job"},
         },
         "meta": success["meta"],
-        "partial": {"incomplete": True, "diff": success["diff"], "diffstat": success["diffstat"]},
+        "partial": {
+            "incomplete": True,
+            "baseline": success["baseline"],
+            "diff": success["diff"],
+            "diffstat": success["diffstat"],
+        },
     }
     (jd / "result.json").write_text(json.dumps(stored))
     return success["diff"]
@@ -1643,6 +1648,12 @@ async def test_export_of_a_stopped_runs_partial_diff(app, store, repo, scratch, 
     body = res.structured_content
     assert res.is_error is True and body["ok"] is False and body["error"]["code"] == code
     assert body["partial"]["incomplete"] is True and body["partial"]["diff"] is None
+    assert (
+        body["partial"]["baseline"]
+        == json.loads((store._job_dir(str(repo), job_id) / "result.json").read_text())["partial"][
+            "baseline"
+        ]
+    )  # the export nulls the diff and keeps the baseline (#616)
     assert body["meta"]["diff_export"]["source"] == "partial"
     assert target.read_bytes() == diff.encode("utf-8")
     error_schema.validate(body)
@@ -1848,21 +1859,34 @@ async def test_the_review_recipe_runs_end_to_end_on_a_large_exported_diff(
     assert body["meta"]["truncated"] is False and export["source"] == "diff"
     assert 180_000 < export["bytes"] <= 200_000, export
     assert hashlib.sha256(target.read_bytes()).hexdigest() == export["sha256"]
+    baseline = body["baseline"]  # kept by the export, which nulls only the diff (#616)
+    assert baseline["seed"] == "seeded"
     [first] = _recipe_blocks()
     env = {
         **os.environ,
         "SCRATCH": str(scratch / "wt"),
         "RETURNED_DIFF": str(target),
         "EXPECTED_SHA256": "0" * 64,
+        "SOURCE_COMMIT": baseline["source_commit"],
+        "SEED": baseline["seed"],
+        "BASELINE_TREE": baseline["tree"],
     }
-    # Negative control: a wrong digest stops the block before the diff is applied.
+    # Negative control: a wrong digest stops the block before anything is built.
     bad = subprocess.run(
         ["bash", "-ec", first], check=False, cwd=repo, env=env, capture_output=True
     )
     assert bad.returncode != 0 and b"FAILED" in bad.stdout
-    assert not (scratch / "wt" / "big.txt").exists()
-    _git(repo, "worktree", "remove", "--force", str(scratch / "wt"))
+    assert not (scratch / "wt").exists()
     env["EXPECTED_SHA256"] = export["sha256"]
+    # Negative control: a tracked edit since the delegate started, to a file the diff does
+    # not touch, still lets the diff apply, and the tree check stops the block before it is.
+    (repo / "a.py").write_text("x = 9\n")
+    moved = subprocess.run(
+        ["bash", "-ec", first], check=False, cwd=repo, env=env, capture_output=True
+    )
+    assert moved.returncode != 0
+    assert (scratch / "wt").exists() and not (scratch / "wt" / "big.txt").exists()
+    (repo / "a.py").write_text("x = 2\n")
     for shell in ("bash", "sh"):
         if Path(env["SCRATCH"]).exists():
             _git(repo, "worktree", "remove", "--force", env["SCRATCH"])

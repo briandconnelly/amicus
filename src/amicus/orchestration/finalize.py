@@ -17,6 +17,7 @@ from amicus.errors import error_envelope, serialize_error
 from amicus.orchestration import review as review_mod
 from amicus.schemas.envelope import (
     ContextSummary,
+    DelegateBaseline,
     ErrorResult,
     PartialWork,
     Usage,
@@ -608,7 +609,9 @@ def present_diff(diff: str, meta: Meta, max_bytes: int) -> tuple[str, str | None
     return bounded, diffstat
 
 
-def with_partial_work(envelope: dict[str, Any], diff: str, max_bytes: int) -> dict[str, Any]:
+def with_partial_work(
+    envelope: dict[str, Any], diff: str, max_bytes: int, *, baseline: DelegateBaseline
+) -> dict[str, Any]:
     """Attach a stopped delegate's captured diff to its `timeout` (#508) or
     `budget_exceeded` (#454) envelope as `partial`, presented like a finished delegate's,
     and stamp its truncation and redaction on the envelope's meta."""
@@ -616,7 +619,7 @@ def with_partial_work(envelope: dict[str, Any], diff: str, max_bytes: int) -> di
     meta = result.meta.model_copy(deep=True)
     meta.context_summary = _diffstat(diff)
     bounded, diffstat = present_diff(diff, meta, max_bytes)
-    partial = PartialWork(diff=bounded or None, diffstat=diffstat)
+    partial = PartialWork(baseline=baseline, diff=bounded or None, diffstat=diffstat)
     return serialize_error(result.model_copy(update={"meta": meta, "partial": partial}))
 
 
@@ -627,6 +630,7 @@ def delegate_result(
     diff: str,
     aliases: tuple[str, ...],
     max_diff_bytes: int,
+    baseline: DelegateBaseline,
     refs: ArtifactRefs = NO_ARTIFACTS,
     summary_override: str | None = None,
 ) -> dict[str, Any]:
@@ -650,6 +654,7 @@ def delegate_result(
             summary=summary,
             diff=bounded or None,
             diffstat=diffstat,
+            baseline=baseline,
             raw_response=RawResponse(
                 text=last_message, session_id=meta.session_id, model=meta.model
             ),
