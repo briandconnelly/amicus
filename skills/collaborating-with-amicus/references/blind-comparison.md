@@ -97,6 +97,68 @@ Each step names the rule that governs it; the rules are the authoritative statem
    the diversity status, your own authorship, and any disagreement preserved (finding and
    disclosure rules).
 
+## A worked example
+
+Two candidate error messages for a config loader that meets an unknown key: you wrote one, and
+a `codex` delegate wrote the other, and the user asked for a blind comparison. Both pass the
+tests, and direct inspection confirms that the key each suggests and the command each names are
+real, so what is left is a judgment of wording that nothing cheaper settles. The material below
+is invented for this example.
+
+Before the call you tell the user the route and the cap: one `amicus_consult` call to `pi` with
+an exact listed `<provider/id>`, whose provider is named, because you and the `codex` default
+model are excluded as authors; you checked that the id is not an alias of your own model. `pi` can read its workspace, so `workspace_root` is a scratch
+directory that holds neither candidate's history.
+
+The two blocks below are all the comparison text you supply; amicus adds its own framing, and
+the backend can still read whatever its tools reach. The criteria go in `question`:
+
+```text
+Compare the two candidate error messages in the supplied context for a CLI user who has just
+mistyped a key in a config file. Criteria, in this order: (1) does the user learn which key and
+which file are wrong; (2) does the user learn what to do next; (3) is any wording misleading.
+For each criterion, compare the candidates with reasons. Then state one preference, and the one
+inspection or experiment whose result would most likely change it. Give no score or grade.
+```
+
+The candidates go in `extra_context`, under labels that say nothing about where they came from:
+
+```text
+Candidate A:
+Error: unknown key "retires" in ~/.config/tool/config.toml (line 4). Did you mean "retries"?
+
+Candidate B:
+Error: config.toml could not be loaded: field "retires" is not recognized. Run `tool config
+check` to list valid keys.
+```
+
+`A` and `B` are the whole of the provenance the call carries. A placeholder such as
+`Candidate A (my draft)`, `Candidate B (from codex)`, `Candidate host` or a label naming either
+model or harness leaks the authorship the call must not carry, and so does an order chosen to put your own
+first every time; the presentation order is recorded for the report instead.
+
+What the user sees is a separate report, written after the call, that names what the call left
+out:
+
+```text
+Comparison: amicus_consult on pi, <provider/id>, one call, candidates in order A, B, from a
+scratch workspace holding neither candidate's history.
+Authorship, not told to the comparator: I (the host) wrote Candidate A; a codex delegate on its
+default model wrote Candidate B, so both were excluded as comparators. My prior preference,
+recorded before the call: A.
+Model family diversity: from Candidate A's author (me), unverified; from Candidate B's author,
+unverified, because no surface reported which model codex's default was. A different
+provider/id is a different route, not proof of a different model, since one model can be listed
+under an alias and a versioned id.
+Preference: B, for criterion 2; verified: B names a command to run and A does not. Its reason on
+criterion 1, that A omits the file, does not hold: A names the file and the line.
+Not position-controlled: one call.
+```
+
+The comparator's preference arrives as a finding, verified reason by reason before it moves the
+decision; the report keeps your authorship, your prior and the diversity status beside it,
+because the comparator was never told them.
+
 ## Why a preference and not a score
 
 A comparison backend is subject to the biases a reader of two texts has: it tends to prefer the

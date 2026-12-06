@@ -47,6 +47,10 @@ per-change, as its own lead says.
   in 0.174. amicus does not pin `approval_policy`, so under the default `isolation: inherit` a
   run takes the user's policy either way; neither case was probed, and neither were the
   workspace-write network and writable-roots pins (#645).
+- The `collaborating-with-amicus` skill's blind-comparison reference now has a worked example
+  that separates what the comparator sees, the criteria in `question` and neutrally labelled
+  candidates in `extra_context`, from the report the user sees, which discloses authorship
+  (#529).
 
 - **Breaking:** a delegate result, and a stopped delegate's `partial`, carry a required
   `baseline` recorded before the backend launched: `source_commit`, the commit the worktree was
