@@ -119,25 +119,32 @@ bold after its number; the response contract below is written in those keys.
 
    ```sh
    printf '%s  %s\n' "$EXPECTED_SHA256" "$RETURNED_DIFF" | shasum -a 256 -c - &&
-   test -z "$(git -c core.hooksPath=/dev/null -c core.fsmonitor=false ls-files -- ':(top)' ':(top,exclude,attr:!filter)')" &&
-   git -c core.hooksPath=/dev/null -c core.fsmonitor=false worktree add --detach "$SCRATCH" "$SOURCE_COMMIT" &&
+   git --no-replace-objects -c core.hooksPath=/dev/null -c core.fsmonitor=false worktree add --no-checkout --detach "$SCRATCH" "$SOURCE_COMMIT" &&
+   git -C "$SCRATCH" --no-replace-objects -c core.hooksPath=/dev/null -c core.fsmonitor=false read-tree HEAD &&
+   FILTERED="$(git -C "$SCRATCH" --no-replace-objects -c core.hooksPath=/dev/null -c core.fsmonitor=false ls-files -- ':(top)' ':(top,exclude,attr:!filter)')" &&
+   test -z "$FILTERED" &&
+   git -C "$SCRATCH" --no-replace-objects -c core.hooksPath=/dev/null -c core.fsmonitor=false checkout-index -a &&
    if [ "$SEED" = seeded ]; then
-     git -c core.hooksPath=/dev/null -c core.fsmonitor=false diff --no-ext-diff --no-textconv "$SOURCE_COMMIT" \
-       | git -C "$SCRATCH" -c core.hooksPath=/dev/null -c core.fsmonitor=false apply --whitespace=nowarn &&
-     git -C "$SCRATCH" -c core.hooksPath=/dev/null -c core.fsmonitor=false add -A
+     git --no-replace-objects -c core.hooksPath=/dev/null -c core.fsmonitor=false diff --no-ext-diff --no-textconv "$SOURCE_COMMIT" \
+       | git -C "$SCRATCH" --no-replace-objects -c core.hooksPath=/dev/null -c core.fsmonitor=false apply --whitespace=nowarn &&
+     git -C "$SCRATCH" --no-replace-objects -c core.hooksPath=/dev/null -c core.fsmonitor=false add -A
    fi &&
-   test "$(git -C "$SCRATCH" -c core.hooksPath=/dev/null -c core.fsmonitor=false write-tree)" = "$BASELINE_TREE" &&
-   git -C "$SCRATCH" -c core.hooksPath=/dev/null -c core.fsmonitor=false apply "$RETURNED_DIFF"
+   test "$(git -C "$SCRATCH" --no-replace-objects -c core.hooksPath=/dev/null -c core.fsmonitor=false write-tree)" = "$BASELINE_TREE" &&
+   git -C "$SCRATCH" --no-replace-objects -c core.hooksPath=/dev/null -c core.fsmonitor=false apply "$RETURNED_DIFF"
    ```
 
    The block is one `&&` chain, so it stops at the first command that fails, pasted into an
    interactive shell or run as a script, and the last command runs only when every check before
    it passed. A `shasum` failure means the file
-   is not what amicus wrote: do not apply it, and report this check as `not run`. The first
-   `test` fails when any tracked file has a `filter` attribute, even one that unsets it: amicus
+   is not what amicus wrote: do not apply it, and report this check as `not run`. The worktree is
+   created without a checkout and its index read from `source_commit`, so the first `test` reads
+   the attributes `source_commit` carries, not your checkout's, before any file is written. It
+   fails when any tracked file there has a `filter` attribute, even one that unsets it: amicus
    disables every filter driver for its own worktree, so the delegate saw files a checkout here
    could rewrite (`smudge`) while the index, and so `write-tree`, stayed the same; report this
-   check as `not run`. It reads the attributes of your checkout, not of `source_commit`. The second `test`
+   check as `not run`. The listing is assigned before it is tested so that a failed `ls-files`
+   stops the chain rather than reading as an empty list. Only then does `checkout-index` write
+   the files. The second `test`
    fails when the rebuilt baseline is not the one the delegate ran on: report this check as
    `not run`.
 
@@ -151,7 +158,9 @@ bold after its number; the response contract below is written in those keys.
    `git worktree add` runs the repository's `post-checkout` hook, and any git command that reads
    the index can start a configured fsmonitor program, so every command here points
    `core.hooksPath` at nothing and turns fsmonitor off, as amicus does on each git call it
-   makes for its own worktree. A `-c` override lasts for one command only: keep it on each;
+   makes for its own worktree. Every command also passes `--no-replace-objects`, as amicus does:
+   a `refs/replace/` entry made after the delegate started could otherwise swap a file's contents
+   at checkout while its blob id, and so `write-tree`, stayed the same. A `-c` override lasts for one command only: keep it on each;
    `--no-ext-diff` and `--no-textconv` stop a configured external diff tool from replacing the
    patch with its own output. This rebuilds the baseline only while the tracked tree is as it
    was when the delegate started, and the second `test` line is what tells you: a tracked edit since

@@ -1894,8 +1894,28 @@ async def test_the_review_recipe_runs_end_to_end_on_a_large_exported_diff(
     filtered = subprocess.run(
         ["bash", "-c", first], check=False, cwd=repo, env=env, capture_output=True
     )
-    assert filtered.returncode != 0 and not (scratch / "wt").exists()
+    assert filtered.returncode != 0 and not (scratch / "wt" / "a.py").exists()  # no checkout
+    _git(repo, "worktree", "remove", "--force", str(scratch / "wt"))
     (repo / ".git" / "info" / "attributes").unlink()
+    # A replace ref made after the delegate started swaps a.py's source blob for other content
+    # on a plain checkout; every command in the block turns replace refs off, so the run below
+    # still rebuilds the recorded baseline and its `a.py` assertion still holds.
+    source_blob = subprocess.run(
+        ["git", "rev-parse", f"{baseline['source_commit']}:a.py"],
+        cwd=repo,
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout.strip()
+    swapped = subprocess.run(
+        ["git", "hash-object", "-w", "--stdin"],
+        cwd=repo,
+        input="x = 666\n",
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout.strip()
+    _git(repo, "replace", source_blob, swapped)
     for shell in ("bash", "sh"):
         if Path(env["SCRATCH"]).exists():
             _git(repo, "worktree", "remove", "--force", env["SCRATCH"])
@@ -2042,3 +2062,45 @@ async def test_the_export_description_does_not_call_a_partial_diff_whole(app):
     assert "say if it is whole" not in description
     assert "partial" in description and "incomplete" in description
     assert "meta.truncated" in description and "meta.redacted_paths" in description
+
+
+def test_the_review_recipe_reads_filter_attributes_from_the_source_commit(repo, scratch):
+    """#616 review: an attribute `source_commit` carries but the checkout has since removed
+    must still stop the recipe, before any file is written. Built from this test's literals."""
+    import hashlib
+
+    _git(repo, "config", "filter.demo.smudge", "cat")
+    (repo / ".gitattributes").write_text("a.py filter=demo\n")
+    _git(repo, "add", ".gitattributes")
+    _git(repo, "commit", "-qm", "add a filter attribute")
+    rev = lambda ref: subprocess.run(  # noqa: E731
+        ["git", "rev-parse", ref], cwd=repo, capture_output=True, text=True, check=True
+    ).stdout.strip()
+    source = rev("HEAD")
+    _git(repo, "rm", "-q", ".gitattributes")
+    _git(repo, "commit", "-qm", "drop it")
+    patch = scratch / "p.patch"
+    body = (
+        b"diff --git a/n.txt b/n.txt\nnew file mode 100644\n"
+        b"--- /dev/null\n+++ b/n.txt\n@@ -0,0 +1 @@\n+n\n"
+    )
+    patch.write_bytes(body)
+    [block] = _recipe_blocks()
+    env = {
+        **os.environ,
+        "SCRATCH": str(scratch / "wt"),
+        "RETURNED_DIFF": str(patch),
+        "EXPECTED_SHA256": hashlib.sha256(body).hexdigest(),
+        "SOURCE_COMMIT": source,
+        "SEED": "clean",
+        "BASELINE_TREE": rev(f"{source}^{{tree}}"),
+    }
+    out = subprocess.run(["sh", "-c", block], cwd=repo, env=env, capture_output=True, check=False)
+    assert out.returncode != 0
+    assert not (scratch / "wt" / "a.py").exists()  # stopped before checkout-index
+    # Control: the same run against the checkout's own commit, which carries no attribute,
+    # gets past the guard and writes the files.
+    _git(repo, "worktree", "remove", "--force", str(scratch / "wt"))
+    env |= {"SOURCE_COMMIT": rev("HEAD"), "BASELINE_TREE": rev("HEAD^{tree}")}
+    subprocess.run(["sh", "-c", block], cwd=repo, env=env, capture_output=True, check=True)
+    assert (scratch / "wt" / "a.py").exists() and (scratch / "wt" / "n.txt").read_text() == "n\n"
