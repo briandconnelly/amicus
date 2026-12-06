@@ -97,6 +97,58 @@ Each step names the rule that governs it; the rules are the authoritative statem
    the diversity status, your own authorship, and any disagreement preserved (finding and
    disclosure rules).
 
+## A worked example
+
+Two candidate error messages for a config loader that meets an unknown key: you wrote one, and
+another backend's delegate wrote the other. Nothing cheaper tells them apart, because both pass
+the tests and the choice is one of wording. The material below is invented for this example.
+
+What the comparison backend sees, and all it sees, is the two call fields. The criteria go in
+`question`:
+
+```text
+Compare the two candidate error messages in the supplied context for a CLI user who has just
+mistyped a key in a config file. Criteria, in this order: (1) does the user learn which key and
+which file are wrong; (2) does the user learn what to do next; (3) is any wording misleading.
+For each criterion, compare the candidates with reasons. Then state one preference, and the one
+inspection or experiment whose result would most likely change it. Give no score or grade.
+```
+
+The candidates go in `extra_context`, under labels that say nothing about where they came from:
+
+```text
+Candidate A:
+Error: unknown key "retires" in ~/.config/tool/config.toml (line 4). Did you mean "retries"?
+
+Candidate B:
+Error: config.toml could not be loaded: field "retires" is not recognized. Run `tool config
+check` to list valid keys.
+```
+
+`A` and `B` are the whole of the provenance the call carries. A placeholder such as
+`Candidate A (my draft)`, `Candidate B (from codex)`, `Candidate host` or a label naming either
+model or harness leaks the authorship the call must not carry, and so does an order chosen to put your own
+first every time; the presentation order is recorded for the report instead.
+
+What the user sees is a separate report, written after the call, that names what the call left
+out:
+
+```text
+Comparison: pi, <provider/id>, one call, candidates in order A, B.
+Authorship, not told to the comparator: I (the host) wrote Candidate A; a codex delegate on its
+default model wrote Candidate B, so both were excluded as comparators. My prior preference,
+recorded before the call: A.
+Model diversity: distinct from my model by provider/id; from Candidate B's author, unverified,
+because no surface reported which model codex's default was.
+Preference: B, for criterion 2; verified: B names a command to run and A does not. Its reason on
+criterion 1, that A omits the file, does not hold: A names the file and the line.
+Not position-controlled: one call.
+```
+
+The comparator's preference arrives as a finding, verified reason by reason before it moves the
+decision; the report keeps your authorship, your prior and the diversity status beside it,
+because the comparator was never told them.
+
 ## Why a preference and not a score
 
 A comparison backend is subject to the biases a reader of two texts has: it tends to prefer the
