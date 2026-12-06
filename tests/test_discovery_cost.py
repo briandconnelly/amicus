@@ -490,6 +490,13 @@ outside retention). A first draft of that description cost 178 bytes more. The o
 bytes are amicus_delegate_async's description naming the export beside amicus_job_result.
 Measured on the wire. MEASURED and BUDGET both move up by the 2325 bytes, so the budget
 keeps no headroom.
+
+The schema-85 raise (+133 bytes on every profile: all 121917 -> 122050) is #619. All of it is
+the new `slug_contains` member of amicus_models's `query` object in its inputSchema: the same
+nullable, length-bounded, control-character-free string schema `slug_prefix` carries, with no
+description, since the query's semantics live at amicus://params. Agents could not find a
+model named in the middle of a provider/id slug with a prefix alone. Measured on the wire.
+MEASURED and BUDGET both move up by the 133 bytes, so the budget keeps no headroom.
 """
 
 from __future__ import annotations
@@ -500,10 +507,10 @@ from tests.conftest import spawned_server_env
 from amicus import manifest
 
 MEASURED: dict[str, int] = {
-    "all": 121917,
-    "codex": 121925,
-    "codex-pi": 121917,
-    "claude": 121917,
+    "all": 122050,
+    "codex": 122058,
+    "codex-pi": 122050,
+    "claude": 122050,
 }
 # The budget is a literal, not MEASURED rounded up to the next kilobyte as it was until
 # 2026-09-14. The rounding left up to 1 KB of growth per bucket that no PR had to own, and
@@ -513,10 +520,10 @@ MEASURED: dict[str, int] = {
 # Any growth now fails until a PR raises BUDGET and says why; a shrink passes and shows as
 # drift against MEASURED. Raising one means re-measuring and moving both.
 BUDGET: dict[str, int] = {
-    "all": 121917,
-    "codex": 121925,
-    "codex-pi": 121917,
-    "claude": 121917,
+    "all": 122050,
+    "codex": 122058,
+    "codex-pi": 122050,
+    "claude": 122050,
 }
 
 
