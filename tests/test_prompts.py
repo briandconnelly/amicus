@@ -111,3 +111,10 @@ def test_a_diff_without_one_is_unchanged():
     diff = "diff --git a/x b/x\n--- a/x\n+++ b/x\n@@ -1 +1 @@\n-x\n+y\n"
     assert p.diff_block(diff) == [diff.strip()]
     assert p.diff_block("  ") == ["(empty diff)"]
+
+
+def test_a_diff_with_only_an_escaped_literal_mark_gets_no_note():
+    from amicus.orchestration.gitdiff import CR_MARK_ESCAPE
+
+    diff = f"diff --git a/x b/x\n--- a/x\n+++ b/x\n@@ -1 +1 @@\n-x\n+x{CR_MARK_ESCAPE}\n"
+    assert p.diff_block(diff) == [diff.strip()]

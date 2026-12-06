@@ -11,7 +11,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
-from amicus.orchestration.gitdiff import CR_MARK
+from amicus.orchestration.gitdiff import CR_MARK, CR_MARK_ESCAPE
 from amicus.sdk.core import redaction
 
 if TYPE_CHECKING:  # pragma: no cover
@@ -140,7 +140,11 @@ def diff_block(diff_text: str) -> list[str]:
     body = diff_text.strip() or "(empty diff)"
     if CR_MARK not in body:
         return [body]
-    return [f"(amicus shows each carriage return in this diff as {CR_MARK}.)", body]
+    return [
+        f"(amicus shows each carriage return in this diff as {CR_MARK}, and a {CR_MARK} "
+        f"that is in a file as {CR_MARK_ESCAPE}.)",
+        body,
+    ]
 
 
 def build_review_prompt(

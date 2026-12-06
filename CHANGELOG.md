@@ -63,8 +63,8 @@ per-change, as its own lead says.
 - An executable `.gitignore` that the delegate left untouched no longer makes the paths it
   ignores count as hidden on `meta.security_warnings` (#630).
 - A diff sent for review (`amicus_review_changes`, or attached to `amicus_adversarial_review`)
-  now shows each carriage return as `␍`, with a note in the prompt saying so, rather than
-  dropping it; a change that only converts line endings was invisible to the reviewer (#631).
+  now shows each carriage return as `␍`, and a `␍` already in a file as `\u240d`, with a
+  note in the prompt saying so, rather than dropping it; a change that only converts line endings was invisible to the reviewer (#631).
   A form feed or Unicode separator inside a line no longer splits it there either.
 - A delegate whose change is not UTF-8 text now fails as `worktree_error`, saying so, instead
   of crashing the worker as `internal_error`; a non-UTF-8 uncommitted change in the workspace

@@ -225,11 +225,17 @@ def _configured_filter_drivers(
         env={**_base_env(), **(extra_env or {})},
     )
     # Decoded here, not in text mode, so a non-UTF-8 driver name is a WorktreeError like
-    # every other failure on this path rather than an exception no caller maps (#632).
+    # every other failure on this path rather than an exception no caller maps (#632). A
+    # plain WorktreeError, not GitOutputDecodeError: seeding falls back to HEAD only when
+    # the live diff itself is not UTF-8, never on a failure to neutralize filters.
+    try:
+        stdout = _decode_stdout(raw_proc, aliases)
+    except GitOutputDecodeError as exc:
+        raise WorktreeError(f"enumerating filter drivers failed: {exc}"[:200]) from exc
     proc = subprocess.CompletedProcess(
         raw_proc.args,
         raw_proc.returncode,
-        _decode_stdout(raw_proc, aliases),
+        stdout,
         raw_proc.stderr.decode("utf-8", errors="replace"),
     )
     # returncode 1 is git's "no matching keys" (no filters configured), not an error.

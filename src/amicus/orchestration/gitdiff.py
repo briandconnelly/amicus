@@ -754,9 +754,11 @@ def _summary(cwd: str, diff_args: list[str], timeout: int) -> DiffSummary:
     return DiffSummary(files_changed=files, lines_added=added, lines_removed=removed)
 
 
-# How a review diff shows a carriage return (#631). The prompt says what it means
-# whenever a diff contains one; see ``prompts.diff_block``.
+# How a review diff shows a carriage return (#631), and how it shows a CR_MARK that is
+# already in a file, so the two never look alike. The prompt says what both mean whenever
+# a diff contains a rendered carriage return; see ``prompts.diff_block``.
 CR_MARK = "\u240d"
+CR_MARK_ESCAPE = "\\u240d"
 
 
 class _BoundedDiffAccumulator:
@@ -823,7 +825,7 @@ class _BoundedDiffAccumulator:
         # `diff_bytes` count exactly the text that is sent.
         cr = "\r" if logical_line.endswith("\r") else ""
         for emitted in self._redactor.feed(logical_line.removesuffix("\r"), track=False):
-            out = (emitted + cr).replace("\r", CR_MARK)
+            out = (emitted + cr).replace(CR_MARK, CR_MARK_ESCAPE).replace("\r", CR_MARK)
             n = len(out.encode("utf-8", "replace"))
             self._content_bytes += n
             self._line_count += 1

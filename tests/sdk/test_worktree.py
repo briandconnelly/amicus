@@ -1896,8 +1896,10 @@ def test_a_non_utf8_filter_driver_listing_is_a_worktree_error(repo, monkeypatch)
         args=[], returncode=0, stdout=b"filter.\xe9.clean\n", stderr=b""
     )
     monkeypatch.setattr(worktree.subprocess, "run", lambda *a, **k: fake)
-    with pytest.raises(worktree.GitOutputDecodeError, match="not valid UTF-8"):
+    with pytest.raises(worktree.WorktreeError, match="not valid UTF-8") as ei:
         worktree._configured_filter_drivers(str(repo), 30)
+    # Not the decode subclass: seeding must not mistake this for a non-UTF-8 live diff.
+    assert not isinstance(ei.value, worktree.GitOutputDecodeError)
 
 
 def test_git_ok_sanitizes_a_decode_failure_with_its_aliases(repo, monkeypatch):

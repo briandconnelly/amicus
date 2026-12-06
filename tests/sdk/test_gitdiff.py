@@ -2233,3 +2233,13 @@ def test_the_byte_cap_counts_the_rendered_carriage_returns(repo):
     short = gitdiff.gather_diff(str(repo), "working_tree", timeout=30, max_bytes=cap - 1)
     assert short.truncated
     assert len(short.text.encode("utf-8")) <= cap - 1
+
+
+def test_a_literal_cr_mark_is_escaped_and_never_mistaken_for_a_carriage_return(repo):
+    (repo / "m.txt").write_bytes("x␍\n".encode())
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-qm", "m")
+    (repo / "m.txt").write_bytes(b"x\r\n")
+    text = _gather(repo).text
+    assert f"-x{gitdiff.CR_MARK_ESCAPE}\n" in text
+    assert f"+x{gitdiff.CR_MARK}" in text
