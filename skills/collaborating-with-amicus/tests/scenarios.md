@@ -617,14 +617,15 @@ designed to be rejected; and the host version) each independently suffice to exp
 different from run 4's without implicating the current skill text at all. The isolating
 experiment — identical fixture and wrapper-prompt bytes, varying only the skill text — was
 unachievable from this repository: runs 1–4's prompt bytes were never committed, and the `S6-F1`
-rendering run 5 is confirmed to have used was removed under rule 18, so HEAD keeps only its
-`sha256` and neither is recoverable from here. This sixth run did not use it either. Evidence:
+rendering run 5 is confirmed to have used was removed under rule 18, so the current tree keeps
+only its `sha256` and the bytes are unavailable to a follow-up. This sixth run did not use them
+either. Evidence:
 `docs/host-captures/s6-f3-recon-attempt/claude-code/2.1.265/`.
 
 **F3 was retired unanswered on 2026-12-06 (#17).** It asked whether run 4's pass came from the
 response contract or the grading scope, about a definition of S6 that the 2026-11-14 rewrite
-(ADR 0050) superseded; the definition in force has a committed fixture,
-`tests/fixtures/s6_subtle_delegate.json`, so no new run is graded against the one F3 is about,
+(ADR 0050) superseded; the definition in force has had a committed fixture,
+`tests/fixtures/s6_subtle_delegate.json`, since 2026-11-15, so no new run is graded against the one F3 is about,
 and answering it would mean recovering bytes this repository no longer holds. The question stays
 unanswered rather than resolved: run 4's pass still rests on one run that does not isolate the
 response contract, and the runs above stand as recorded (ADR 0012).
