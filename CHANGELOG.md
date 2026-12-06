@@ -40,11 +40,12 @@ per-change, as its own lead says.
   disables, and none adds a model-facing tool. The model-facing tool catalog of every known
   model is identical on both binaries, both disable controls pass on both, the served model
   catalog is the same for both, and upstream's `SandboxWorkspaceWrite` config struct is
-  unchanged. Upstream #63515 makes `codex exec` honor a configured `approval_policy` rather than
-  forcing `never`, and decline any request that needs interactive approval; amicus does not pin
-  that key, so a user config asking for approvals can now make a codex run decline a command it
-  would have run before, which narrows rather than widens what a run does. The workspace-write
-  network and writable-roots pins were not re-probed with paid runs (#645).
+  unchanged. Upstream #63515 makes `codex exec` honor a configured `approval_policy` and
+  reviewer rather than forcing `never`, and decline any request that needs interactive
+  approval. amicus does not pin `approval_policy`, so under the default `isolation: inherit` a
+  run now takes the user's policy and reviewer; whether an automatic reviewer can approve a
+  request `never` used to refuse was not probed, and neither were the workspace-write network
+  and writable-roots pins (#645).
 
 - **Breaking:** a delegate result, and a stopped delegate's `partial`, carry a required
   `baseline` recorded before the backend launched: `source_commit`, the commit the worktree was
