@@ -767,7 +767,7 @@ def test_seed_filter_driver_enumeration_failure_sanitized(repo, monkeypatch):
         wt_guess = str(Path(parents[0]) / "tree") if parents else None
         if "--get-regexp" in cmd and kwargs.get("cwd") == wt_guess:
             return subprocess.CompletedProcess(
-                cmd, 2, "", f"fatal: cannot enumerate filters in {kwargs['cwd']}"
+                cmd, 2, b"", f"fatal: cannot enumerate filters in {kwargs['cwd']}".encode()
             )
         return real_run(cmd, **kwargs)
 
@@ -858,7 +858,7 @@ def test_capture_diff_filter_driver_enumeration_failure_sanitized(repo, monkeypa
         def fake_run(cmd, **kwargs):
             if "--get-regexp" in cmd and kwargs.get("cwd") == wt.path:
                 return subprocess.CompletedProcess(
-                    cmd, 2, "", f"fatal: cannot enumerate filters in {kwargs['cwd']}"
+                    cmd, 2, b"", f"fatal: cannot enumerate filters in {kwargs['cwd']}".encode()
                 )
             return real_run(cmd, **kwargs)
 
@@ -1134,7 +1134,7 @@ def test_unneutralizable_filter_name_sanitizes_embedded_worktree_path(repo, monk
     wt_path = "/private/tmp/pontonier-worktree-u1/tree"
     aliases = pathalias.path_aliases(wt_path)
     stdout = f"filter.{wt_path}/sub=evil.smudge\n"
-    fake = subprocess.CompletedProcess(args=[], returncode=0, stdout=stdout, stderr="")
+    fake = subprocess.CompletedProcess(args=[], returncode=0, stdout=stdout.encode(), stderr=b"")
     monkeypatch.setattr(worktree.subprocess, "run", lambda *a, **k: fake)
     with pytest.raises(worktree.WorktreeError, match="cannot be safely neutralized") as ei:
         worktree._configured_filter_drivers(str(repo), 30, aliases=aliases)
@@ -1150,7 +1150,7 @@ def test_unneutralizable_filter_name_without_aliases_leaks_embedded_worktree_pat
     # vacuous.
     wt_path = "/private/tmp/pontonier-worktree-v1/tree"
     stdout = f"filter.{wt_path}/sub=evil.smudge\n"
-    fake = subprocess.CompletedProcess(args=[], returncode=0, stdout=stdout, stderr="")
+    fake = subprocess.CompletedProcess(args=[], returncode=0, stdout=stdout.encode(), stderr=b"")
     monkeypatch.setattr(worktree.subprocess, "run", lambda *a, **k: fake)
     with pytest.raises(worktree.WorktreeError, match="cannot be safely neutralized") as ei:
         worktree._configured_filter_drivers(str(repo), 30)
@@ -1168,7 +1168,7 @@ def test_unneutralizable_filter_name_without_aliases_still_redacts_secret_shaped
     secret = "z" * 40
     name = f"api_key={secret}"
     stdout = f"filter.{name}.smudge\n"
-    fake = subprocess.CompletedProcess(args=[], returncode=0, stdout=stdout, stderr="")
+    fake = subprocess.CompletedProcess(args=[], returncode=0, stdout=stdout.encode(), stderr=b"")
     monkeypatch.setattr(worktree.subprocess, "run", lambda *a, **k: fake)
     with pytest.raises(worktree.WorktreeError, match="cannot be safely neutralized") as ei:
         worktree._configured_filter_drivers(str(repo), 30)
@@ -1186,7 +1186,7 @@ def test_capture_diff_unneutralizable_filter_name_sanitized_end_to_end(repo, mon
         def fake_run(cmd, **kwargs):
             if "--get-regexp" in cmd and kwargs.get("cwd") == wt.path:
                 stdout = f"filter.{wt.path}/sub=evil.smudge\n"
-                return subprocess.CompletedProcess(cmd, 0, stdout, "")
+                return subprocess.CompletedProcess(cmd, 0, stdout.encode(), b"")
             return real_run(cmd, **kwargs)
 
         monkeypatch.setattr(worktree.subprocess, "run", fake_run)
@@ -1865,3 +1865,49 @@ def test_a_line_separator_inside_a_diff_line_is_counted_once(inner):
     assert shown == diff
     assert finalize._diffstat(diff).lines_added == 1
     assert stat is not None
+
+
+# --- non-UTF-8 git output is a WorktreeError, never a crash (#632) -------------------
+
+
+def test_capture_of_a_non_utf8_change_is_a_worktree_error(repo):
+    wt = worktree.create(str(repo), timeout=30)
+    try:
+        (Path(wt.path) / "a.py").write_bytes(b"x = '\xe9'\n")
+        with pytest.raises(worktree.WorktreeError, match="not valid UTF-8") as ei:
+            worktree.capture(wt.path, timeout=30, baseline=wt.baseline, capture_dir=wt.capture_dir)
+        assert worktree.WORKTREE_PREFIX not in str(ei.value)
+    finally:
+        worktree.remove(str(repo), wt, timeout=30)
+
+
+def test_seeding_a_non_utf8_uncommitted_change_falls_back_to_head(repo):
+    (repo / "a.py").write_bytes(b"x = '\xe9'\n")
+    wt = worktree.create(str(repo), timeout=30)
+    try:
+        assert wt.baseline_warning is not None
+        assert (Path(wt.path) / "a.py").read_text() == "x = 1\n"
+    finally:
+        worktree.remove(str(repo), wt, timeout=30)
+
+
+def test_a_non_utf8_filter_driver_listing_is_a_worktree_error(repo, monkeypatch):
+    fake = subprocess.CompletedProcess(
+        args=[], returncode=0, stdout=b"filter.\xe9.clean\n", stderr=b""
+    )
+    monkeypatch.setattr(worktree.subprocess, "run", lambda *a, **k: fake)
+    with pytest.raises(worktree.GitOutputDecodeError, match="not valid UTF-8"):
+        worktree._configured_filter_drivers(str(repo), 30)
+
+
+def test_git_ok_sanitizes_a_decode_failure_with_its_aliases(repo, monkeypatch):
+    wt_path = str(repo / "tree")
+    raw = f"oops {wt_path}"
+
+    def fail(*a, **k):
+        raise worktree.GitOutputDecodeError(raw)
+
+    monkeypatch.setattr(worktree, "_git", fail)
+    with pytest.raises(worktree.GitOutputDecodeError) as ei:
+        worktree._git_ok(str(repo), ["status"], 30, aliases=pathalias.path_aliases(wt_path))
+    assert wt_path not in str(ei.value)
