@@ -364,18 +364,20 @@ PARAMETER_CONTRACTS: dict[str, ParamContract] = {
         ),
         full=(
             "A closed object; every member is optional. slug_prefix keeps rows whose slug "
-            "starts with it, case-sensitively. max_input_price and max_output_price are "
-            "inclusive bounds in USD per million tokens, compared with the highest rate "
-            "across a row's base rate and every tier (price_basis: max_across_tiers). "
-            "min_context_tokens is an inclusive bound on the published context_tokens, which "
-            "on pi without catalog enrichment is the table's rounded figure. sort_by is slug "
-            "(default), input_price or output_price; a price sort orders by that rate then "
-            "slug, with unknown prices last. limit (1-1024, default 50) cuts after sorting. "
-            "Model policy runs first; each remaining row is tested by prefix, then context, "
-            "then input price, then output price, and counted once in `selection`, at the "
-            "first test that excludes it. An unknown value (null pricing, null "
-            "context_tokens) never passes a bound and is counted as excluded_unknown_pricing "
-            "or excluded_unknown_context, never as free or as large. The arguments mean the "
+            "starts with it, and slug_contains rows whose slug contains it anywhere, both "
+            "case-sensitively and non-empty; omit query for the unfiltered listing. "
+            "max_input_price and max_output_price are inclusive bounds in USD per million "
+            "tokens, compared with the highest rate across a row's base rate and every tier "
+            "(price_basis: max_across_tiers). min_context_tokens is an inclusive bound on "
+            "the published context_tokens, which on pi without catalog enrichment is the "
+            "table's rounded figure. sort_by is slug (default), input_price or output_price; "
+            "a price sort orders by that rate then slug, with unknown prices last. limit "
+            "(1-1024, default 50) cuts after sorting. Model policy runs first; each "
+            "remaining row is tested by prefix, then substring, then context, then input "
+            "price, then output price, and counted once in `selection`, at the first test "
+            "that excludes it. An unknown value (null pricing, null context_tokens) never "
+            "passes a bound and is counted as excluded_unknown_pricing or "
+            "excluded_unknown_context, never as free or as large. The arguments mean the "
             "same on every backend: where no row carries a price, a price bound excludes "
             "every row as unknown. With a query, `truncated` is true only when the catalog "
             "scan itself was cut, and rows dropped by limit are counted as omitted_by_limit. "
@@ -656,6 +658,9 @@ IncludeSchemasParam = Annotated[
 class ModelQuery(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True, allow_inf_nan=False)
     slug_prefix: str | None = Field(
+        default=None, min_length=1, max_length=256, pattern=CONTROL_CHAR_FREE_PATTERN
+    )
+    slug_contains: str | None = Field(
         default=None, min_length=1, max_length=256, pattern=CONTROL_CHAR_FREE_PATTERN
     )
     max_input_price: float | None = Field(default=None, ge=0)

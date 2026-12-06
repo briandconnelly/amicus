@@ -26,12 +26,16 @@ def select(
     rows: Sequence[ModelEntry], query: ModelQuery
 ) -> tuple[list[ModelEntry], ModelSelection]:
     """The rows `query` keeps, sorted and limited, and the counts of what it did not keep.
-    A row is tested by prefix, then context, then input price, then output price, and counted
-    once, at the first test that excludes it; an unknown value never passes a bound."""
+    A row is tested by prefix, then substring, then context, then input price, then output
+    price, and counted once, at the first test that excludes it; an unknown value never
+    passes a bound."""
     by_filter = unknown_context = unknown_pricing = 0
     matched: list[ModelEntry] = []
     for entry in rows:
         if query.slug_prefix is not None and not entry.slug.startswith(query.slug_prefix):
+            by_filter += 1
+            continue
+        if query.slug_contains is not None and query.slug_contains not in entry.slug:
             by_filter += 1
             continue
         if query.min_context_tokens is not None:
