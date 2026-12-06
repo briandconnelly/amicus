@@ -1069,7 +1069,9 @@ def test_an_unnamed_route_has_an_ordered_rule_with_a_tie_break():
         "established as different from the model you are running as",
         "that runs its harness's own default model",
         "the order `amicus_backends` lists the backends in, and,",
-        "the first exact `provider/id` in `amicus_models` slug order.**",
+        "among models on one harness, the first exact slug in `amicus_models` slug order.**",
+        "a quality ranking may propose candidates but never reorders them",
+        "a harness alone does not establish it",
         "ask once, recommending it.",
         "Record an unverified family as unverified.",
     ):
