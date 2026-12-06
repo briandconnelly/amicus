@@ -1010,7 +1010,8 @@ def test_the_workspace_rule_is_checkable_and_claims_no_read_boundary():
 # #487: the body was 24.9 KB and a plain consult read about 67 KB before its first call. These
 # are regrowth guards, not targets: raise one only with a reason recorded beside it.
 # #525: raised from 18_500 for the harness-plus-provider/id rule.
-_BODY_CEILING = 18_800
+# #455: raised from 18_800 for the unnamed-route rule, whose order lives in the reference.
+_BODY_CEILING = 19_100
 _PLAIN_CONSULT_CEILING = 48_000
 
 
@@ -1050,3 +1051,26 @@ def test_a_blind_comparison_asks_for_what_would_change_the_preference():
     rules = _flat(_reference_rules("blind-comparison.md"))
     assert "inspection or experiment whose result would most likely change that preference" in rules
     assert "largest disagreement" not in rules
+
+
+def test_an_unnamed_route_has_an_ordered_rule_with_a_tie_break():
+    # #455 slice 1: "pick any ready, eligible one" let two hosts on one deployment choose
+    # differently. The body binds the order; the reference states it, each step pinned alone.
+    routing = _flat(_rules_section("Routing"))
+    for obligation in (
+        "**For a request naming neither harness nor model, take the first eligible route",
+        "and say which step chose it.**",
+        "Consent and the ask-once rule still apply.",
+    ):
+        assert _flat(obligation) in routing, obligation
+    rules = _flat(_reference_rules("choosing-a-backend.md"))
+    for step in (
+        "**Order the eligible routes for a request that names neither a harness nor a model",
+        "established as different from the model you are running as",
+        "that runs its harness's own default model",
+        "the order `amicus_backends` lists the backends in.**",
+        "Record an unverified family as unverified.",
+    ):
+        assert _flat(step) in rules, step
+    assert "pick any ready, eligible one" not in _BACKENDS_REF
+    assert '"get a second opinion"' in _BACKENDS_REF

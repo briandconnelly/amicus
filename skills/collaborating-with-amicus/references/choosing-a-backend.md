@@ -29,6 +29,16 @@ exposure; they are not restated here. These are this file's own:
   text once authorized.** A brief is provider-bound text the host wrote, so a proposal that
   says only the user's question is sent while a brief wraps it misstates the call; a brief
   changed after authorization is a change in what is sent.
+- **Order the eligible routes for a request that names neither a harness nor a model, and
+  take the first: a route whose model family is established as different from the model you
+  are running as, before one whose family is the same or unverified; then a route that runs
+  its harness's own default model — `codex`'s or `claude`'s default, or `pi` with
+  `AMICUS_PI_MODEL` set — before one that needs a model you pick; then, as the tie-break, the
+  order `amicus_backends` lists the backends in.** Eligible means ready, supporting the verb
+  and not excluded by the user or the project. `codex` runs OpenAI models and `claude`
+  Anthropic models, which establishes their family; a `pi` route's family is that of its
+  resolved `provider/id`, and stays unverified where the id does not establish it. Record an
+  unverified family as unverified.
 - **Never spend a paid call to break a tie** between backends, or between models on one
   backend, that are equally suitable.
 - **For `pi`, pass `model` as an exact `provider/id` that `amicus_models(backend="pi")` lists,
@@ -66,6 +76,7 @@ Worked examples, each after `amicus_backends(detail="full")`:
 | "ask pi to use `<provider>/<id>`" | `pi`, the named harness, with that `model`: the two selectors agree |
 | "ask codex to use `<provider>/<id>`", `codex` is ready and supports the verb, and `amicus_models(backend="codex")` lists that exact id | `codex`, as the named harness, with that `model` |
 | "ask codex to use `<provider>/<id>`", and that listing does not show the id | no call yet: say the `codex` listing does not confirm the pair; where `amicus_models(backend="pi")` lists that exact id and `pi` supports the verb, offer `pi` with it, naming its provider and containment, and proceed only on the user's choice; where it does not, report that no confirmed route exists |
+| "get a second opinion", with `codex`, `claude` and `pi` ready, `AMICUS_PI_MODEL` unset, and you running as an Anthropic model | `codex` on its default model: it is the first route whose family (OpenAI) is established as different from yours; `claude` shares your family, and `pi` would need a model you pick. Name the step that decided it |
 | "use Kimi K3" | no native harness, so propose `pi` with a listed `provider/id` for that model, naming its provider and containment, and proceed only once the user authorizes it |
 
 ## Choosing among pi's listed models
@@ -303,4 +314,7 @@ Beyond the feature gate and the evidence question, amicus does not rank backends
   `backend` does not change it, and `effects` is a static per-backend declaration rather than a
   statement about your call.
 
-When none of these distinguishes the eligible backends, pick any ready, eligible one.
+These are what to weigh when the request names the work but not the route. When it names
+neither a harness nor a model, the ordering rule under Rules above sets the order, which
+ends in a stable tie-break, so two hosts on the same deployment resolve the same route and can
+say which step chose it.
