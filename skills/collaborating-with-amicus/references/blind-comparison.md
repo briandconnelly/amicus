@@ -107,7 +107,7 @@ is invented for this example.
 
 Before the call you tell the user the route and the cap: one `amicus_consult` call to `pi` with
 an exact listed `<provider/id>`, whose provider is named, because you and the `codex` default
-model are excluded as authors. `pi` can read its workspace, so `workspace_root` is a scratch
+model are excluded as authors; you checked that the id is not an alias of your own model. `pi` can read its workspace, so `workspace_root` is a scratch
 directory that holds neither candidate's history.
 
 The two blocks below are all the comparison text you supply; amicus adds its own framing, and
@@ -148,7 +148,8 @@ default model wrote Candidate B, so both were excluded as comparators. My prior 
 recorded before the call: A.
 Model family diversity: from Candidate A's author (me), unverified; from Candidate B's author,
 unverified, because no surface reported which model codex's default was. A different
-provider/id is a different model, not evidence of a different family.
+provider/id is a different route, not proof of a different model, since one model can be listed
+under an alias and a versioned id.
 Preference: B, for criterion 2; verified: B names a command to run and A does not. Its reason on
 criterion 1, that A omits the file, does not hold: A names the file and the line.
 Not position-controlled: one call.
