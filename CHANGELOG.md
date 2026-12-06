@@ -22,7 +22,7 @@ per-change, as its own lead says.
 
 ### Added
 
-- `amicus_models`'s `query` takes `slug_contains`, which keeps rows whose slug contains it
+- **Surface:** `amicus_models`'s `query` takes `slug_contains`, which keeps rows whose slug contains it
   anywhere, case-sensitively, so a model named in the middle of a `provider/id` slug can be found
   without guessing its prefix (#619). It is tested after `slug_prefix` and counted in
   `selection.excluded_by_filter`; like `slug_prefix` it must be non-empty, and `query` stays a
