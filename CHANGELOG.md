@@ -52,6 +52,10 @@ per-change, as its own lead says.
   `exec --help` with the committed capture and, on a match that declares no
   flag naming another channel and adds none, drafts the codex carrier verdict for the maintainer to confirm.
 
+- pi 1.8 is now a supported version, so `amicus_backends` no longer warns on it.
+  `docs/pi-help/1.8.0/` records its `--help`, which is unchanged from 1.7.0. No paid call was
+  made (#612).
+
 ### Fixed
 
 - A delegate's diff now keeps the carriage returns of a CRLF file, so it applies to that file;
