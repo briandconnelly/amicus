@@ -2241,5 +2241,29 @@ def test_a_literal_cr_mark_is_escaped_and_never_mistaken_for_a_carriage_return(r
     _git(repo, "commit", "-qm", "m")
     (repo / "m.txt").write_bytes(b"x\r\n")
     text = _gather(repo).text
-    assert f"-x{gitdiff.CR_MARK_ESCAPE}\n" in text
+    assert f"-x{gitdiff.CR_MARK_ESCAPE}{gitdiff.CR_MARK}\n" in text
     assert f"+x{gitdiff.CR_MARK}" in text
+
+
+@pytest.mark.parametrize(
+    ("a", "b"),
+    [
+        ("x\r", "x\u240d"),
+        ("x\r", "x\\u240d"),
+        ("x\u241b\r", "x\u241b\u240d"),
+        ("x\u240d", "x\u241b\u240d"),
+        ("x\r\u241b", "x\u240d\u241b"),
+    ],
+)
+def test_carriage_return_rendering_never_collides(a, b):
+    assert gitdiff.render_carriage_returns(a) != gitdiff.render_carriage_returns(b)
+
+
+def test_an_lf_line_with_a_cr_mark_changed_to_escape_text_stays_visible(repo):
+    (repo / "c.txt").write_bytes("x\u240d\n".encode())
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-qm", "c")
+    (repo / "c.txt").write_bytes(b"x\\u240d\n")
+    text = _gather(repo).text
+    assert f"-x{gitdiff.CR_MARK_ESCAPE}{gitdiff.CR_MARK}\n" in text
+    assert "+x\\u240d" in text

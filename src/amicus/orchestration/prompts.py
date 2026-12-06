@@ -134,15 +134,15 @@ def _possessive(name: str) -> str:
 
 
 def diff_block(diff_text: str) -> list[str]:
-    """A diff's lines for a prompt, with a note on ``CR_MARK`` when the diff carries one
-    (#631), so a reviewer reads it as a carriage return rather than as file content. A
-    diff without one is unchanged, byte for byte."""
+    """A diff's lines for a prompt, with a note on ``CR_MARK`` and ``CR_MARK_ESCAPE`` when
+    the diff carries either (#631), so a reviewer reads them as amicus's rendering rather
+    than as file content. A diff without either is unchanged, byte for byte."""
     body = diff_text.strip() or "(empty diff)"
-    if CR_MARK not in body:
+    if CR_MARK not in body and CR_MARK_ESCAPE not in body:
         return [body]
     return [
-        f"(amicus shows each carriage return in this diff as {CR_MARK}, and a {CR_MARK} "
-        f"that is in a file as {CR_MARK_ESCAPE}.)",
+        f"(amicus shows each carriage return in this diff as {CR_MARK}; a {CR_MARK} or "
+        f"{CR_MARK_ESCAPE} that is in a file is shown prefixed by {CR_MARK_ESCAPE}.)",
         body,
     ]
 

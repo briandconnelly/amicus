@@ -754,11 +754,22 @@ def _summary(cwd: str, diff_args: list[str], timeout: int) -> DiffSummary:
     return DiffSummary(files_changed=files, lines_added=added, lines_removed=removed)
 
 
-# How a review diff shows a carriage return (#631), and how it shows a CR_MARK that is
-# already in a file, so the two never look alike. The prompt says what both mean whenever
-# a diff contains a rendered carriage return; see ``prompts.diff_block``.
+# How a review diff shows a carriage return (#631). A CR_MARK or CR_MARK_ESCAPE already in
+# a file is shown prefixed by CR_MARK_ESCAPE, so the rendering is injective: no file text
+# can look like a rendered carriage return or like another escaped symbol. The prompt says
+# what both mean whenever a diff contains either symbol; see ``prompts.diff_block``.
 CR_MARK = "\u240d"
-CR_MARK_ESCAPE = "\\u240d"
+CR_MARK_ESCAPE = "\u241b"
+
+
+def render_carriage_returns(text: str) -> str:
+    """``text`` with each ``\\r`` as CR_MARK and each CR_MARK or CR_MARK_ESCAPE already in
+    it prefixed by CR_MARK_ESCAPE."""
+    return (
+        text.replace(CR_MARK_ESCAPE, CR_MARK_ESCAPE * 2)
+        .replace(CR_MARK, CR_MARK_ESCAPE + CR_MARK)
+        .replace("\r", CR_MARK)
+    )
 
 
 class _BoundedDiffAccumulator:
@@ -825,7 +836,7 @@ class _BoundedDiffAccumulator:
         # `diff_bytes` count exactly the text that is sent.
         cr = "\r" if logical_line.endswith("\r") else ""
         for emitted in self._redactor.feed(logical_line.removesuffix("\r"), track=False):
-            out = (emitted + cr).replace(CR_MARK, CR_MARK_ESCAPE).replace("\r", CR_MARK)
+            out = render_carriage_returns(emitted + cr)
             n = len(out.encode("utf-8", "replace"))
             self._content_bytes += n
             self._line_count += 1
