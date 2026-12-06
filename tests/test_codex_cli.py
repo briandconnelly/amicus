@@ -248,6 +248,25 @@ def test_classify_auth_drift_rate_limit_and_ordering():
     )
 
 
+@pytest.mark.parametrize(
+    ("stderr", "code"),
+    [
+        # Issue #620. These are codex-cli 0.174.0's ChatGPT-account routing messages, read from
+        # the binary with `strings`: "workspace" is a ChatGPT workspace, not a checkout. Only
+        # the 401 variant names a cause the caller can fix, and the auth matcher already sees
+        # it; the bare message names none, so it keeps the generic fallback (ADR 0007).
+        ("workspace routing discovery unauthorized (401)", "codex_auth_required"),
+        ("workspace routing discovery failed", "nonzero_exit"),
+        ("workspace routing discovery timed out", "nonzero_exit"),
+    ],
+)
+def test_classify_codex_account_routing_messages(stderr, code):
+    out = _classify(CommandRun("", stderr, 1, 1, False))
+    assert out.code == code
+    if code == "nonzero_exit":
+        assert out.detail == f"codex exited 1: {stderr}"
+
+
 def test_classify_usage_limit_with_401_digits_is_rate_limited_not_auth():
     # Issue #160. The event stream is codex-cli 0.154.0's, captured at a usage limit.
     message = (
