@@ -51,6 +51,12 @@ per-change, as its own lead says.
   that separates what the comparator sees, the criteria in `question` and neutrally labelled
   candidates in `extra_context`, from the report the user sees, which discloses authorship
   (#529).
+- The `collaborating-with-amicus` skill now orders the routes for a request that names neither a
+  harness nor a model, where it used to say "pick any ready, eligible one": a model family
+  established, from evidence of the resolved model, as different from the host's first, then a
+  harness's own default model, then the order `amicus_backends` lists the backends in, then
+  models on one harness by slug, so two hosts of the same model family on one deployment
+  resolve the same route and can say which step chose it (part of #455). No server surface changed.
 
 - **Breaking:** a delegate result, and a stopped delegate's `partial`, carry a required
   `baseline` recorded before the backend launched: `source_commit`, the commit the worktree was

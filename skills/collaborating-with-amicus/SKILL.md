@@ -110,6 +110,9 @@ This is the one statement of the routing procedure;
 - **Route only to a harness that supports the verb.** When none does — an adversarial review
   with `claude` not ready — report that no eligible route exists; changing the verb is a
   separate choice for the user.
+- **For a request naming neither harness nor model, take the first eligible route in the
+  order [choosing a backend](references/choosing-a-backend.md) → Rules gives, and say which
+  step chose it.** Consent and the ask-once rule still apply.
 - **Learn what `pi` can reach from `amicus_models(backend="pi")`, never from provider
   configuration.** A missing or truncated listing does not prove a model unreachable: say you
   cannot vouch for it, not that it is unavailable. Provider configuration does not
