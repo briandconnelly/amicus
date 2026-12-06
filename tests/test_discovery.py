@@ -1177,6 +1177,7 @@ async def test_the_published_query_schema_is_closed():
     assert query["additionalProperties"] is False
     assert set(query["properties"]) == {
         "slug_prefix",
+        "slug_contains",
         "max_input_price",
         "max_output_price",
         "min_context_tokens",

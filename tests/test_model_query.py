@@ -105,10 +105,34 @@ def test_a_prefix_is_case_sensitive_and_matches_the_whole_slug_start():
     assert sel.excluded_by_filter == 2
 
 
+def test_a_substring_matches_anywhere_in_the_slug_case_sensitively():
+    catalog = [
+        _row("openrouter/moonshotai/kimi-k3"),
+        _row("kimi/direct"),
+        _row("openrouter/moonshotai/Kimi-k2"),
+        _row("openrouter/google/gemini"),
+    ]
+    rows, sel = select(catalog, ModelQuery(slug_contains="kimi"))
+    assert _slugs(rows) == ["kimi/direct", "openrouter/moonshotai/kimi-k3"]
+    assert sel.excluded_by_filter == 2
+
+
+def test_a_prefix_and_a_substring_must_both_match_and_each_row_counts_once():
+    catalog = [
+        _row("or/kimi-k3"),
+        _row("or/gemini"),  # fails the substring
+        _row("xx/kimi-k3"),  # fails the prefix
+    ]
+    rows, sel = select(catalog, ModelQuery(slug_prefix="or/", slug_contains="kimi"))
+    assert _slugs(rows) == ["or/kimi-k3"]
+    assert sel.excluded_by_filter == 2
+
+
 @pytest.mark.parametrize(
     "query",
     [
         ModelQuery(),
+        ModelQuery(slug_contains="equal", limit=1),
         MIXED_QUERY,
         ModelQuery(max_output_price=1.0, limit=1),
         ModelQuery(min_context_tokens=60_000, sort_by="output_price"),
@@ -158,6 +182,9 @@ def test_price_basis_is_null_without_a_price_bound_or_price_sort():
         {"limit": True},
         {"slug_prefix": ""},
         {"slug_prefix": "a\x00b"},
+        {"slug_contains": ""},
+        {"slug_contains": "a\x00b"},
+        {"slug_contains": "x" * 257},
         {"min_context_tokens": 0},
         {"sort_by": "quality"},
         {"sort": "slug"},

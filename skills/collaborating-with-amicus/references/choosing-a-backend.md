@@ -118,6 +118,12 @@ What the listing establishes, and what it does not:
   catalog filter and ranks nothing by quality. A filtered or limited result never shows a
   model unavailable: a model can be unpriced, cut by `limit` (`omitted_by_limit`), or past the
   scan (`truncated`), and pi still checks an exact `provider/id` before spending.
+- **Find a named model with `slug_contains`, then copy its slug exactly.** A model's name sits
+  in the middle of a `provider/id` slug, so a prefix guess misses it:
+  `amicus_models(backend="pi", query={"slug_contains": "kimi-k3"})` lists rows such as
+  `openrouter/moonshotai/kimi-k3`, whose `slug` is the exact value for `model` or
+  `AMICUS_PI_MODEL`. `query` is an object and each filter in it is non-empty: for the
+  unfiltered listing omit `query`, never pass an empty `slug_prefix` or a bare string.
 - **A catalog describes; it does not rank.** A provider's listing gives advertised
   specifications and prices, which can separate candidates against what the task needs (a
   narrow mechanical review needs less than an architectural question). It does not establish
