@@ -205,3 +205,13 @@ def test_a_vanished_site_error_carries_the_reason_of_its_source():
     plain = isolation.SiteError("not_a_git_repo", "x", field="workspace_root")
     out = run_mod._site_error(plain, Meta(workspace_source="roots"), plugin)["error"]
     assert "reason" not in out["details"]
+
+
+def test_worktree_site_maps_a_non_utf8_capture_to_a_site_error(repo):
+    # #632: a delegate's non-UTF-8 change is a structured worktree_error, not a crash.
+    with isolation.WorktreeSite(str(repo), git_timeout=30) as site:
+        (Path(site.cwd) / "a.py").write_bytes(b"x = '\xe9'\n")
+        with pytest.raises(isolation.SiteError) as ei:
+            site.capture_diff()
+    assert ei.value.code == "worktree_error"
+    assert "not valid UTF-8" in str(ei.value)

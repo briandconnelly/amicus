@@ -1500,16 +1500,23 @@ class DiffRedactor:
 def redact(diff: str) -> tuple[str, list[str]]:
     """Redact secret-looking files and inline values. Returns (text, paths).
 
-    The trailing newline is preserved. `splitlines()` + `"\\n".join()` silently drops it,
-    and for a unified diff that is not cosmetic: `git apply` rejects a patch whose last
-    line is unterminated with "corrupt patch at line N", so every delegate diff came back
-    unappliable — the one thing a returned diff has to be good for.
+    Line terminators are preserved, because for a unified diff they are not cosmetic:
+    `git apply` rejects a patch whose last line is unterminated with "corrupt patch at line
+    N", and one whose context lines lost the `\\r` of a CRLF file no longer matches it
+    (#629). So lines are split on `\\n` alone -- `splitlines()` also splits on `\\r`, form
+    feeds and other separators a diff line can carry -- and a line's own trailing `\\r` is
+    held back from the redactor and put back on every line it emits for it.
     """
     redactor = DiffRedactor()
     out_lines: list[str] = []
-    for line in diff.splitlines():
-        out_lines.extend(redactor.feed(line))
+    lines = diff.split("\n")
+    terminated = lines[-1] == ""
+    if terminated:
+        lines.pop()
+    for line in lines:
+        cr = "\r" if line.endswith("\r") else ""
+        out_lines.extend(out + cr for out in redactor.feed(line.removesuffix("\r")))
     text = "\n".join(out_lines)
-    if diff.endswith(("\n", "\r")) and text:
+    if terminated and text:
         text += "\n"
     return text, redactor.redacted

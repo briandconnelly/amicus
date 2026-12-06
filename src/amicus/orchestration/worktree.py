@@ -93,6 +93,23 @@ class WorktreeError(RuntimeError):
     """Creating, seeding, or removing the worktree failed."""
 
 
+class GitOutputDecodeError(WorktreeError):
+    """git printed output that is not valid UTF-8, such as the diff of a file in another
+    encoding (#632). A ``WorktreeError``, so every handler that maps one to a structured
+    error maps this too; seeding catches it alone to fall back to HEAD."""
+
+
+def _decode_stdout(proc: subprocess.CompletedProcess, aliases: Iterable[str]) -> str:
+    try:
+        return proc.stdout.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        raw = (
+            f"git output is not valid UTF-8 (byte {exc.start}): a file in the change is not "
+            "UTF-8 text, and amicus can only carry UTF-8 diffs"
+        )
+        raise GitOutputDecodeError((sanitize_prose(raw, tuple(aliases)) or "")[:200]) from exc
+
+
 class NotAGitRepoError(RuntimeError):
     """The workspace is not a git repository (propose requires one)."""
 
@@ -199,14 +216,27 @@ def _configured_filter_drivers(
     ``extra_env`` must be the same environment layer the protected op runs with: capture
     pins ``GIT_DIR`` to its private git dir (#623), and the drivers to neutralize are then
     the ones *that* repository configures, not the ones the worktree's ``.git`` names."""
-    proc = subprocess.run(
+    raw_proc = subprocess.run(
         ["git", *_base_hardening_flags(), "config", "--name-only", "--get-regexp", r"^filter\."],
         cwd=repo,
         capture_output=True,
-        text=True,
         timeout=timeout,
         check=False,
         env={**_base_env(), **(extra_env or {})},
+    )
+    # Decoded here, not in text mode, so a non-UTF-8 driver name is a WorktreeError like
+    # every other failure on this path rather than an exception no caller maps (#632). A
+    # plain WorktreeError, not GitOutputDecodeError: seeding falls back to HEAD only when
+    # the live diff itself is not UTF-8, never on a failure to neutralize filters.
+    try:
+        stdout = _decode_stdout(raw_proc, aliases)
+    except GitOutputDecodeError as exc:
+        raise WorktreeError(f"enumerating filter drivers failed: {exc}"[:200]) from exc
+    proc = subprocess.CompletedProcess(
+        raw_proc.args,
+        raw_proc.returncode,
+        stdout,
+        raw_proc.stderr.decode("utf-8", errors="replace"),
     )
     # returncode 1 is git's "no matching keys" (no filters configured), not an error.
     if proc.returncode not in (0, 1):
@@ -339,19 +369,31 @@ def _git(
 ) -> subprocess.CompletedProcess:
     """``aliases`` is forwarded to ``_hardening_flags`` -- pass ``path_aliases(wt)`` when
     ``repo`` is the throwaway worktree (#420); see there. ``extra_env`` is layered over
-    ``_base_env()`` (capture uses it for a host-owned ``GIT_INDEX_FILE``, #622)."""
+    ``_base_env()`` (capture uses it for a host-owned ``GIT_INDEX_FILE``, #622).
+
+    Runs on bytes and decodes stdout as strict UTF-8 itself, never through text mode:
+    universal-newline translation would turn every ``\r\n`` git prints into ``\n``, and a
+    diff of a CRLF file then no longer applies (#629). Strict, because the diff ends in a
+    JSON result and an exported UTF-8 file, which a surrogate-escaped byte cannot reach;
+    a non-UTF-8 diff fails here as ``GitOutputDecodeError`` rather than later. stderr is only
+    ever a diagnostic, so it is decoded with replacement."""
     env = _base_env()
     if extra_env:
         env.update(extra_env)
-    return subprocess.run(
+    proc = subprocess.run(
         ["git", *_hardening_flags(repo, timeout, aliases=aliases, extra_env=extra_env), *args],
         cwd=repo,
-        input=stdin,
+        input=None if stdin is None else stdin.encode("utf-8"),
         capture_output=True,
-        text=True,
         timeout=timeout,
         check=False,
         env=env,
+    )
+    return subprocess.CompletedProcess(
+        proc.args,
+        proc.returncode,
+        _decode_stdout(proc, aliases),
+        proc.stderr.decode("utf-8", errors="replace"),
     )
 
 
@@ -362,8 +404,12 @@ def _git_ok(repo: str, args: list[str], timeout: int, *, aliases: Iterable[str] 
     the WHOLE raw message -- argv and stderr together -- through ``sanitize_prose`` when the
     caller knows ``args`` can name a worktree (#420). ``_git``'s own internal hardening-flags
     call is NOT threaded with these aliases: that call operates on ``repo``, decoupled from
-    whatever path the caller's ``args`` happen to reference."""
-    proc = _git(repo, args, timeout)
+    whatever path the caller's ``args`` happen to reference. A decode failure is the one
+    exception: its message is re-sanitized here with ``aliases`` (#632)."""
+    try:
+        proc = _git(repo, args, timeout)
+    except GitOutputDecodeError as exc:
+        raise GitOutputDecodeError((sanitize_prose(str(exc), tuple(aliases)) or "")[:200]) from exc
     if proc.returncode != 0:
         aliases = tuple(aliases)
         if aliases:
@@ -806,26 +852,18 @@ def _seed_uncommitted(
     ``_hardening_flags`` -- round-3 review finding, #420) is sanitized rather than naming
     the worktree, which is dead by the time the caller reads the result."""
     aliases = path_aliases(wt)
-    diff = _git(repo, ["diff", "--no-ext-diff", "--no-textconv", "HEAD"], timeout)
+    try:
+        diff = _git(repo, ["diff", "--no-ext-diff", "--no-textconv", "HEAD"], timeout)
+    except GitOutputDecodeError:
+        # Best effort, like a patch that will not apply: the delegate starts from HEAD and
+        # says so. Only a decode failure; every other WorktreeError still fails closed.
+        return "live uncommitted changes are not UTF-8 text; worktree based on HEAD only"
     if diff.returncode != 0:
         return "could not read live uncommitted changes; worktree based on HEAD only"
     if not diff.stdout.strip():
         return None  # clean tree; HEAD is already the live state
-    apply = subprocess.run(
-        [
-            "git",
-            *_hardening_flags(wt, timeout, aliases=aliases),
-            "apply",
-            "--whitespace=nowarn",
-            "-",
-        ],
-        cwd=wt,
-        input=diff.stdout,
-        capture_output=True,
-        text=True,
-        timeout=timeout,
-        check=False,
-        env=_base_env(),
+    apply = _git(
+        wt, ["apply", "--whitespace=nowarn", "-"], timeout, aliases=aliases, stdin=diff.stdout
     )
     if apply.returncode != 0:
         return "uncommitted changes could not be replayed; worktree based on HEAD only"
@@ -1088,7 +1126,9 @@ def _unchanged_gitignores(
     for entry in tree.stdout.split("\0"):
         meta, _, path = entry.partition("\t")
         fields = meta.split()
-        if path and fields[:2] == ["100644", "blob"]:
+        # Either regular-file mode: git reads a ``.gitignore`` as data whatever its
+        # executable bit (#630). Symlinks (120000) and gitlinks (160000) stay untrusted.
+        if path and fields[:1] in (["100644"], ["100755"]) and fields[1:2] == ["blob"]:
             want[path] = fields[2]
     unchanged: set[str] = set()
     present: list[str] = []

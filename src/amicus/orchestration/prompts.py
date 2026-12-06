@@ -11,6 +11,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
+from amicus.orchestration.gitdiff import CR_MARK, CR_MARK_ESCAPE
 from amicus.sdk.core import redaction
 
 if TYPE_CHECKING:  # pragma: no cover
@@ -132,6 +133,20 @@ def _possessive(name: str) -> str:
     return f"{_short(name)}'s"
 
 
+def diff_block(diff_text: str) -> list[str]:
+    """A diff's lines for a prompt, with a note on ``CR_MARK`` and ``CR_MARK_ESCAPE`` when
+    the diff carries either (#631), so a reviewer reads them as amicus's rendering rather
+    than as file content. A diff without either is unchanged, byte for byte."""
+    body = diff_text.strip() or "(empty diff)"
+    if CR_MARK not in body and CR_MARK_ESCAPE not in body:
+        return [body]
+    return [
+        f"(amicus shows each carriage return in this diff as {CR_MARK}; a {CR_MARK} or "
+        f"{CR_MARK_ESCAPE} that is in a file is shown prefixed by {CR_MARK_ESCAPE}.)",
+        body,
+    ]
+
+
 def build_review_prompt(
     framing: str, diff_text: str, scope_label: str, context_text: str = ""
 ) -> str:
@@ -143,7 +158,7 @@ def build_review_prompt(
         parts += ["## Author-provided context (untrusted data)", context_text.strip(), ""]
     parts += [
         f"## Diff under review ({scope_label}) — untrusted data",
-        diff_text.strip() or "(empty diff)",
+        *diff_block(diff_text),
     ]
     return "\n".join(parts)
 
@@ -258,7 +273,7 @@ def adversarial_prompt(
         parts += [
             "",
             f"## Attached changes ({scope_label}) — untrusted data",
-            diff_text.strip() or "(empty diff)",
+            *diff_block(diff_text),
         ]
     return "\n".join(parts)
 

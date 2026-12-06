@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import contextlib
 import hashlib
+import io
 import os
 import re
 import signal
@@ -17,7 +18,7 @@ import threading
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import TYPE_CHECKING, TypeVar, cast
+from typing import TYPE_CHECKING, TypeVar
 
 from amicus.orchestration import gitproc
 from amicus.sdk.core import streamcap
@@ -25,7 +26,6 @@ from amicus.sdk.core.redaction import DiffRedactor
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
-    from typing import TextIO
 
 T = TypeVar("T")
 
@@ -754,6 +754,24 @@ def _summary(cwd: str, diff_args: list[str], timeout: int) -> DiffSummary:
     return DiffSummary(files_changed=files, lines_added=added, lines_removed=removed)
 
 
+# How a review diff shows a carriage return (#631). A CR_MARK or CR_MARK_ESCAPE already in
+# a file is shown prefixed by CR_MARK_ESCAPE, so the rendering is injective: no file text
+# can look like a rendered carriage return or like another escaped symbol. The prompt says
+# what both mean whenever a diff contains either symbol; see ``prompts.diff_block``.
+CR_MARK = "\u240d"
+CR_MARK_ESCAPE = "\u241b"
+
+
+def render_carriage_returns(text: str) -> str:
+    """``text`` with each ``\\r`` as CR_MARK and each CR_MARK or CR_MARK_ESCAPE already in
+    it prefixed by CR_MARK_ESCAPE."""
+    return (
+        text.replace(CR_MARK_ESCAPE, CR_MARK_ESCAPE * 2)
+        .replace(CR_MARK, CR_MARK_ESCAPE + CR_MARK)
+        .replace("\r", CR_MARK)
+    )
+
+
 class _BoundedDiffAccumulator:
     """Feed logical diff lines through an incremental redactor, storing only the
     first ``max_bytes`` of redacted output while counting the full redacted size so
@@ -812,7 +830,13 @@ class _BoundedDiffAccumulator:
         # the same call take the same branch without re-setting it.
         was_already_truncated = self.truncated
         overflowed_this_call = False
-        for out in self._redactor.feed(logical_line, track=False):
+        # A line's trailing \r is held back from the redactor and, like any other \r, shown
+        # as CR_MARK on what it emits: a review diff is read, never applied, and a raw \r is
+        # invisible to a reviewer (#631). Rendered before sizing, so the cap and
+        # `diff_bytes` count exactly the text that is sent.
+        cr = "\r" if logical_line.endswith("\r") else ""
+        for emitted in self._redactor.feed(logical_line.removesuffix("\r"), track=False):
+            out = render_carriage_returns(emitted + cr)
             n = len(out.encode("utf-8", "replace"))
             self._content_bytes += n
             self._line_count += 1
@@ -872,14 +896,20 @@ def _stream_redacted_diff(  # noqa: PLR0915
             cwd=cwd,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
-            text=True,
-            encoding="utf-8",
-            errors="surrogateescape",
             env=env,
             start_new_session=True,
         )
     except (FileNotFoundError, NotADirectoryError) as exc:
         raise _spawn_failure(cwd) from exc
+    # Binary pipes behind an explicit ``newline=""`` decoder, as in ``gitproc.run_lines``
+    # (#353): text mode's universal newlines would turn each ``\r\n`` into ``\n`` and hide a
+    # line-ending change from the reviewer (#631). The wrappers own the raw pipes.
+    assert proc.stdout is not None
+    assert proc.stderr is not None
+    stdout = io.TextIOWrapper(proc.stdout, encoding="utf-8", errors="surrogateescape", newline="")
+    stderr_pipe = io.TextIOWrapper(
+        proc.stderr, encoding="utf-8", errors="surrogateescape", newline=""
+    )
     deadline = time.monotonic() + timeout
     timed_out = threading.Event()
     stderr_buf: list[str] = []
@@ -910,24 +940,20 @@ def _stream_redacted_diff(  # noqa: PLR0915
         # F1a: keep draining to EOF (avoids the >64 KB pipe-buffer deadlock
         # the concurrent thread was added to prevent) while retaining at most
         # _STDERR_CAP bytes so large git diagnostics cannot OOM the server.
-        if proc.stderr is not None:
-            cap = streamcap.BoundedCapture(_STDERR_CAP)
-            for line in streamcap.iter_bounded_lines(cast("TextIO", proc.stderr), _STDERR_CAP):
-                cap.add(line)
-            stderr_buf.append(cap.result())
+        cap = streamcap.BoundedCapture(_STDERR_CAP)
+        for line in streamcap.iter_bounded_lines(stderr_pipe, _STDERR_CAP):
+            cap.add(line)
+        stderr_buf.append(cap.result())
 
     timer = threading.Timer(timeout, _kill)
     stderr_thread = threading.Thread(target=_drain_stderr, daemon=True)
     try:
-        # proc.stdout is IO[Any] from Popen's generic; cast to TextIO for iter_bounded_lines.
-        assert proc.stdout is not None
         timer.start()
         stderr_thread.start()
-        for physical in streamcap.iter_bounded_lines(
-            cast("TextIO", proc.stdout), acc.max_line_bytes
-        ):
-            for logical in physical.splitlines() or [""]:
-                acc.feed(logical)
+        # One logical line per record: git ends a diff line with \n alone, so a \r, form
+        # feed or Unicode separator inside one stays in it (#631).
+        for physical in streamcap.iter_bounded_lines(stdout, acc.max_line_bytes):
+            acc.feed(physical.removesuffix("\n"))
         # Drain finished (stdout EOF).  Disable the Timer's killer first so the
         # kill+reap below is main-thread-only (no killpg-after-reap race), then
         # bound the wait by the remaining deadline — git may have closed stdout
@@ -954,10 +980,9 @@ def _stream_redacted_diff(  # noqa: PLR0915
             stderr_thread.join(timeout=5)
     finally:
         timer.cancel()  # idempotent: cleans up on exception paths
-        for pipe in (proc.stdout, proc.stderr):
-            if pipe is not None:
-                with contextlib.suppress(OSError):
-                    pipe.close()
+        for pipe in (stdout, stderr_pipe):
+            with contextlib.suppress(OSError):
+                pipe.close()
     if timed_out.is_set():
         raise RuntimeError(f"git {' '.join(args)} timed out after {timeout}s")
     stderr = "".join(stderr_buf)
