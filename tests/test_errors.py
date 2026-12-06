@@ -614,6 +614,10 @@ def test_an_error_result_refuses_a_partial_that_claims_completion():
         ErrorResult.model_validate(
             {
                 **errors.error_envelope("timeout", "t", Meta()),
-                "partial": {"incomplete": False, "diff": None},
+                "partial": {
+                    "incomplete": False,
+                    "baseline": {"source_commit": "1" * 40, "tree": "2" * 40, "seed": "clean"},
+                    "diff": None,
+                },
             }
         )

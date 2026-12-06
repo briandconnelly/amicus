@@ -1872,9 +1872,8 @@ async def test_the_review_recipe_runs_end_to_end_on_a_large_exported_diff(
         "BASELINE_TREE": baseline["tree"],
     }
     # Negative control: a wrong digest stops the block before anything is built.
-    bad = subprocess.run(
-        ["bash", "-ec", first], check=False, cwd=repo, env=env, capture_output=True
-    )
+    # Every run uses `-c`, not `-ec`: the block's own `&&` chain must stop it (#616 review).
+    bad = subprocess.run(["bash", "-c", first], check=False, cwd=repo, env=env, capture_output=True)
     assert bad.returncode != 0 and b"FAILED" in bad.stdout
     assert not (scratch / "wt").exists()
     env["EXPECTED_SHA256"] = export["sha256"]
@@ -1882,15 +1881,25 @@ async def test_the_review_recipe_runs_end_to_end_on_a_large_exported_diff(
     # not touch, still lets the diff apply, and the tree check stops the block before it is.
     (repo / "a.py").write_text("x = 9\n")
     moved = subprocess.run(
-        ["bash", "-ec", first], check=False, cwd=repo, env=env, capture_output=True
+        ["bash", "-c", first], check=False, cwd=repo, env=env, capture_output=True
     )
     assert moved.returncode != 0
     assert (scratch / "wt").exists() and not (scratch / "wt" / "big.txt").exists()
     (repo / "a.py").write_text("x = 2\n")
+    _git(repo, "worktree", "remove", "--force", str(scratch / "wt"))
+    # Negative control: a filter attribute stops the block before anything is built. A
+    # driver configured globally (git-lfs's, say) on a repository that uses none does not.
+    _git(repo, "config", "filter.demo.smudge", "cat")
+    (repo / ".git" / "info" / "attributes").write_text("a.py filter=demo\n")
+    filtered = subprocess.run(
+        ["bash", "-c", first], check=False, cwd=repo, env=env, capture_output=True
+    )
+    assert filtered.returncode != 0 and not (scratch / "wt").exists()
+    (repo / ".git" / "info" / "attributes").unlink()
     for shell in ("bash", "sh"):
         if Path(env["SCRATCH"]).exists():
             _git(repo, "worktree", "remove", "--force", env["SCRATCH"])
-        subprocess.run([shell, "-ec", first], cwd=repo, env=env, check=True, capture_output=True)
+        subprocess.run([shell, "-c", first], cwd=repo, env=env, check=True, capture_output=True)
     assert (scratch / "wt" / "big.txt").read_text() == content
     assert (scratch / "wt" / "a.py").read_text() == "x = 2\n"
     assert not (repo / "big.txt").exists()

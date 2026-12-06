@@ -47,8 +47,9 @@ per-change, as its own lead says.
   that added the cache counters to it must stop. A claude envelope that lacks a cache key now
   reports `input_tokens: null`, and claude's `total_tokens` stays `null`. Pi derives a missing
   or zero `totalTokens` from all four components instead of input plus output. The `Usage`
-  schema now describes each field, so the fingerprint moves to `amicus/0.1/schema-84`;
-  `RESULT_FORMAT` does not move, and a stored result keeps the counts its producer wrote.
+  schema now describes each field, which moves the fingerprint. This change does not move
+  `RESULT_FORMAT` by itself, and a result keeps the counts its producer wrote; #616 above does
+  move it.
 
 - `docs/claude-help/2.1.333/` records the `--help` of Claude Code 2.1.333, which every 2.x
   release already satisfied: it differs from the 2.1.332 capture only in the `doctor`

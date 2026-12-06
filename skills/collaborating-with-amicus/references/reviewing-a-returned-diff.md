@@ -115,23 +115,30 @@ bold after its number; the response contract below is written in those keys.
    `SOURCE_COMMIT`, `SEED` and `BASELINE_TREE` set to the envelope's `baseline.source_commit`,
    `baseline.seed` and `baseline.tree` (`partial.baseline` on a stopped run's export). The
    `shasum` line stops the recipe before anything is built from a file whose digest differs, and
-   the `test` line stops it before the diff is applied to a baseline that differs:
+   the second `test` line stops it before the diff is applied to a baseline that differs:
 
    ```sh
-   printf '%s  %s\n' "$EXPECTED_SHA256" "$RETURNED_DIFF" | shasum -a 256 -c -
-   git -c core.hooksPath=/dev/null -c core.fsmonitor=false worktree add --detach "$SCRATCH" "$SOURCE_COMMIT"
+   printf '%s  %s\n' "$EXPECTED_SHA256" "$RETURNED_DIFF" | shasum -a 256 -c - &&
+   test -z "$(git -c core.hooksPath=/dev/null -c core.fsmonitor=false ls-files -- ':(top)' ':(top,exclude,attr:!filter)')" &&
+   git -c core.hooksPath=/dev/null -c core.fsmonitor=false worktree add --detach "$SCRATCH" "$SOURCE_COMMIT" &&
    if [ "$SEED" = seeded ]; then
      git -c core.hooksPath=/dev/null -c core.fsmonitor=false diff --no-ext-diff --no-textconv "$SOURCE_COMMIT" \
-       | git -C "$SCRATCH" -c core.hooksPath=/dev/null -c core.fsmonitor=false apply --whitespace=nowarn
+       | git -C "$SCRATCH" -c core.hooksPath=/dev/null -c core.fsmonitor=false apply --whitespace=nowarn &&
      git -C "$SCRATCH" -c core.hooksPath=/dev/null -c core.fsmonitor=false add -A
-   fi
-   test "$(git -C "$SCRATCH" -c core.hooksPath=/dev/null -c core.fsmonitor=false write-tree)" = "$BASELINE_TREE"
+   fi &&
+   test "$(git -C "$SCRATCH" -c core.hooksPath=/dev/null -c core.fsmonitor=false write-tree)" = "$BASELINE_TREE" &&
    git -C "$SCRATCH" -c core.hooksPath=/dev/null -c core.fsmonitor=false apply "$RETURNED_DIFF"
    ```
 
-   Run the commands in order, stopping at the first that fails. A `shasum` failure means the file
-   is not what amicus wrote: do not apply it, and report this check as `not run`. A `test`
-   failure means the rebuilt baseline is not the one the delegate ran on: report this check as
+   The block is one `&&` chain, so it stops at the first command that fails, pasted into an
+   interactive shell or run as a script, and the last command runs only when every check before
+   it passed. A `shasum` failure means the file
+   is not what amicus wrote: do not apply it, and report this check as `not run`. The first
+   `test` fails when any tracked file has a `filter` attribute, even one that unsets it: amicus
+   disables every filter driver for its own worktree, so the delegate saw files a checkout here
+   could rewrite (`smudge`) while the index, and so `write-tree`, stayed the same; report this
+   check as `not run`. It reads the attributes of your checkout, not of `source_commit`. The second `test`
+   fails when the rebuilt baseline is not the one the delegate ran on: report this check as
    `not run`.
 
    Run the first block from the user's checkout, with `SCRATCH` a new path outside it, distinct
@@ -147,12 +154,10 @@ bold after its number; the response contract below is written in those keys.
    makes for its own worktree. A `-c` override lasts for one command only: keep it on each;
    `--no-ext-diff` and `--no-textconv` stop a configured external diff tool from replacing the
    patch with its own output. This rebuilds the baseline only while the tracked tree is as it
-   was when the delegate started, and the `test` line is what tells you: a tracked edit since
+   was when the delegate started, and the second `test` line is what tells you: a tracked edit since
    then, even to a file the delegate never touched, changes the tree id, and the check is
    `not run`, as it is when the returned diff does not apply. A match covers tracked content
-   and modes only. It does not neutralize attribute filter drivers (`clean`, `smudge`),
-   which amicus disables for its own worktree, so a repository with one can rebuild a different
-   tree and land on `not run` even when nothing moved; and the checks you then run execute the
+   and modes only, which is why a filter attribute stops the recipe rather than being trusted; and the checks you then run execute the
    repository's own code, so validate a repository you do not trust inside a container. The
    recipe was run on git 2.56.1 against a repository with a `post-checkout` hook, a
    `core.fsmonitor` program, an uncommitted tracked change and `diff.external` set. The hook

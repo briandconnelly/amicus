@@ -1991,3 +1991,26 @@ def test_the_skill_recipe_rebuilds_the_recorded_tree(repo, tmp_path_factory):
     assert rebuild() == wt.baseline
     (repo / "a.py").write_text("x = 3\n")  # a tracked edit after the delegate started
     assert rebuild() != wt.baseline
+
+
+def test_seeding_diffs_against_the_recorded_commit_when_head_moves_mid_create(repo, monkeypatch):
+    # Codex review of #616: if the live HEAD moves after `worktree add`, a diff against the
+    # live HEAD would seed from the wrong commit and record `clean` over a tree that is not
+    # the live state. Diffing against the recorded commit keeps the two in step.
+    first = _head(repo)
+    real = worktree._worktree_head_commit
+
+    def then_move_head(wt, timeout):
+        commit = real(wt, timeout)
+        (repo / "a.py").write_text("x = 5\n")
+        _git(repo, "commit", "-qam", "moved")
+        return commit
+
+    monkeypatch.setattr(worktree, "_worktree_head_commit", then_move_head)
+    wt = worktree.create(str(repo), timeout=30)
+    try:
+        assert wt.source_commit == first
+        assert wt.seed == "seeded"
+        assert (Path(wt.path) / "a.py").read_text() == "x = 5\n"  # the live tracked state
+    finally:
+        worktree.remove(str(repo), wt, timeout=30)

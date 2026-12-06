@@ -544,7 +544,7 @@ def create(
         # Read from the worktree itself, so it names the commit actually checked out even
         # if the live HEAD moved while `worktree add` ran (#616).
         source_commit = _worktree_head_commit(wt, timeout)
-        seed, warning = _seed_uncommitted(repo, wt, timeout, config)
+        seed, warning = _seed_uncommitted(repo, wt, timeout, config, base=source_commit)
         # Record the baseline now, before the agent runs: the agent may commit, amend,
         # reset or check out inside the worktree, so its HEAD at capture time says
         # nothing about what the work was built on (#617). Replace refs are off for
@@ -861,7 +861,12 @@ def _worktree_head_commit(wt: str, timeout: int) -> str:
 
 
 def _seed_uncommitted(
-    repo: str, wt: str, timeout: int, config: WorktreeConfig = DEFAULT_CONFIG
+    repo: str,
+    wt: str,
+    timeout: int,
+    config: WorktreeConfig = DEFAULT_CONFIG,
+    *,
+    base: str = "HEAD",
 ) -> tuple[str, str | None]:
     """Replay the live tree's uncommitted *tracked* changes into the worktree and
     commit them as a baseline. Untracked files are intentionally not copied.
@@ -876,11 +881,15 @@ def _seed_uncommitted(
     ``_hardening_flags`` -- round-3 review finding, #420) is sanitized rather than naming
     the worktree, which is dead by the time the caller reads the result.
 
+    ``base`` is the commit ``wt`` was detached at. The live changes are diffed against it
+    rather than against the live ``HEAD``, which can move between ``worktree add`` and here:
+    the replay must start from the commit the worktree holds and the result records (#616).
+
     Returns the seed outcome (clean | seeded | head_only_fallback) and the warning a
     fallback carries, which is None otherwise."""
     aliases = path_aliases(wt)
     try:
-        diff = _git(repo, ["diff", "--no-ext-diff", "--no-textconv", "HEAD"], timeout)
+        diff = _git(repo, ["diff", "--no-ext-diff", "--no-textconv", base], timeout)
     except GitOutputDecodeError:
         # Best effort, like a patch that will not apply: the delegate starts from HEAD and
         # says so. Only a decode failure; every other WorktreeError still fails closed.
