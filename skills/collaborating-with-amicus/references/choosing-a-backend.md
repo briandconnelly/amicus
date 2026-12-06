@@ -24,6 +24,11 @@ exposure; they are not restated here. These are this file's own:
   standing, for this session unless they said longer, and ask again when the provider, the verb
   or what is sent changes. Approval for a consult does not cover a delegate. An earlier call
   through `pi`, an installed backend or a configured model is not authorization.
+- **Disclose what a `pi` proposal will send as the text of every free-text field the call
+  passes, the brief active-workflows → Rules requires included, and dispatch exactly that
+  text once authorized.** A brief is provider-bound text the host wrote, so a proposal that
+  says only the user's question is sent while a brief wraps it misstates the call; a brief
+  changed after authorization is a change in what is sent.
 - **Never spend a paid call to break a tie** between backends, or between models on one
   backend, that are equally suitable.
 - **For `pi`, pass `model` as an exact `provider/id` that `amicus_models(backend="pi")` lists,

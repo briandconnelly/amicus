@@ -87,6 +87,11 @@ per-change, as its own lead says.
 
 ### Fixed
 
+- The `collaborating-with-amicus` skill's `pi` fallback proposal now shows the text of every
+  free-text field the call will send, the brief the host writes included, and the host sends
+  exactly that text once the user approves (#636). A proposal could previously say only the
+  user's question would be sent while a host-written brief wrapped it.
+
 - A delegate's diff now keeps the carriage returns of a CRLF file, so it applies to that file;
   amicus read git's output with universal-newline translation and rebuilt redacted lines with
   `\n`, and the diff it returned for a CRLF file would not apply. Uncommitted edits to a CRLF
