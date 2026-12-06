@@ -37,6 +37,16 @@ per-change, as its own lead says.
   subcommand's description, and the 2.1.333 notes change no flag amicus sends; the one that
   names one, `--tools`, now rejects a list given as several values, and amicus passes each list
   as one value. No paid call was made.
+- `docs/claude-help/2.1.337/` records the `--help` of Claude Code 2.1.337, which every 2.x
+  release already satisfied: it differs from the 2.1.333 capture only in a new `accept-program`
+  subcommand. Of the 2.1.334 to 2.1.337 notes that name a flag amicus sends, three are fixes:
+  2.1.335's for a running command's result missing from the transcript when `claude -p` is
+  stopped with SIGTERM, and 2.1.337's for a launch that stopped when `--tools` held an old tool
+  name or a bare `*`, neither of which amicus passes, and for `--model default` on Amazon
+  Bedrock. One is a behaviour change: from 2.1.335, plugins fetched during a headless first
+  start (`-p`) may not load until a later start, so the first consult under
+  `config_mode=inherit` after the user's plugins change may run without them. No paid call was
+  made.
 - The README contrasts amicus with Claude Code's experimental advisor mode.
 - The `collaborating-with-amicus` skill now asks for selected excerpts rather than a pasted
   conversation, continues past a failed optional consult while a required one stays pending,
