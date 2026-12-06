@@ -500,7 +500,7 @@
           "backend",
           "task"
         ],
-        "returns": "diff, diffstat, summary and meta.",
+        "returns": "diff, diffstat, baseline, summary and meta.",
         "stability": "experimental",
         "use_when": "A coding task implemented in a throwaway worktree, returned as a diff you apply yourself."
       },
