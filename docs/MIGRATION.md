@@ -200,7 +200,8 @@ The `amicus://backends/{backend}` resource is always the full entry.
 
 ## Upgrading from 0.18.0
 
-The fingerprint moves to `amicus/0.1/schema-84`, so a fingerprint-aware client re-reads the catalog.
+The fingerprint moves to `amicus/0.1/schema-85`, so a fingerprint-aware client re-reads the catalog.
+`amicus_models`'s `query` gains an optional `slug_contains` (#619); a client that sends no such key needs no change.
 `meta.usage.input_tokens` now counts every prompt token on every backend, cache reads and cache writes included (#614, ADR 0056).
 On claude and pi it rises by `cached_input_tokens` plus `cache_creation_input_tokens`; a caller that added those to it must stop, and should read both as parts of it.
 A claude envelope that lacks a cache key now reports `input_tokens: null`.
