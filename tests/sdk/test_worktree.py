@@ -1853,3 +1853,15 @@ def test_a_crlf_delegate_diff_survives_presentation_and_export(repo, tmp_path):
     export.write_diff_file(str(out), stored, job_store_root=str(tmp_path / "store"))
     _git(repo, "apply", str(out))
     assert (repo / "c.txt").read_bytes() == b"y\r\nz\r\n"
+
+
+@pytest.mark.parametrize("inner", ["\x0c", "\r", "\u2028"])
+def test_a_line_separator_inside_a_diff_line_is_counted_once(inner):
+    from amicus.orchestration import finalize
+    from amicus.schemas.envelope import Meta
+
+    diff = f"diff --git a/x b/x\n--- a/x\n+++ b/x\n@@ -0,0 +1 @@\n+a{inner}+b\n"
+    shown, stat = finalize.present_diff(diff, Meta(), 1_000_000)
+    assert shown == diff
+    assert finalize._diffstat(diff).lines_added == 1
+    assert stat is not None

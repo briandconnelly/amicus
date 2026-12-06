@@ -566,7 +566,9 @@ def adversarial_result(
 
 def _diffstat(diff: str) -> ContextSummary:
     files = added = removed = 0
-    for line in diff.splitlines():
+    # Git ends a diff line with \n only: splitlines() would also break one at a \r, a form
+    # feed or a Unicode separator inside it and count it twice (#629).
+    for line in diff.split("\n"):
         if line.startswith("diff --git "):
             files += 1
         elif line.startswith("+") and not line.startswith("+++"):
