@@ -138,6 +138,10 @@ Until then, read `tests/test_wheel_seam.py` as "the seam is wired and validated"
   One of the three was probed on 2026-09-08: the old skill text under the new grader fails (`docs/host-captures/s6-old-text-new-grader/claude-code/2.1.263/`), which is suggestive that the grading scope alone does not account for the pass.
   That probe is a comparison, not an isolating control — three of its inputs differ from run 4's and each side is a single sample — so the confound is weakened rather than removed, and the isolating experiment is still outstanding.
   The other two stand untouched.
+  This isolating experiment was never run, and F3 was retired unanswered on 2026-12-06 (#17).
+  The rewrite of S6 on 2026-11-14 ([ADR 0050](0050-a-delegate-result-says-what-amicus-knows-and-what-the-host-owes.md)) gave the scenario a committed fixture, `tests/fixtures/s6_subtle_delegate.json`, so F3 asks about a superseded definition that binds no new run.
+  Answering it would also have meant recovering prompt bytes this repository no longer holds: the `S6-F1` rendering was removed under rule 18 and HEAD keeps only its `sha256`.
+  So the remedy's pass is still not confirmed, the runs recorded above stand as they were, and the question is closed as unanswerable rather than settled.
   This is therefore a direction with some support rather than a settled result, and the finding is carried to M7 rather than closed.
   It also corrects a claim in an earlier capture: `docs/host-captures/free-scenarios/claude-code/2.1.263/transcript.md` states that `--allowedTools mcp__amicus --permission-mode bypassPermissions` "withheld Bash/Read/Write so the run could not wander", and this run demonstrates on the same host version that it does not.
   S7's remedy (SKILL.md rule 5) could not be tested at all, because it needs a real host approval gate and the paid budget is gone.

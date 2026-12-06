@@ -614,12 +614,20 @@ before producing any review output, and no `Checks:`/`Verdict:` shape appeared a
 independent, uncontrolled variables (the substitute fixture, which the run's own evidence suggests
 was less rigorously malformed than the original — `git apply` accepted it where the original was
 designed to be rejected; and the host version) each independently suffice to explain a result
-different from run 4's without implicating the current skill text at all. **F3 remains open.** The
-isolating experiment — identical fixture and wrapper-prompt bytes, varying only the skill text —
-is still unachievable from this repository, because runs 1–4's prompt bytes were never committed
-and are not recoverable; only run 5 is confirmed to have used the committed `S6-F1` rendering, and
-this sixth run does not. Evidence:
+different from run 4's without implicating the current skill text at all. The isolating
+experiment — identical fixture and wrapper-prompt bytes, varying only the skill text — was
+unachievable from this repository: runs 1–4's prompt bytes were never committed, and the `S6-F1`
+rendering run 5 is confirmed to have used was removed under rule 18, so HEAD keeps only its
+`sha256` and neither is recoverable from here. This sixth run did not use it either. Evidence:
 `docs/host-captures/s6-f3-recon-attempt/claude-code/2.1.265/`.
+
+**F3 was retired unanswered on 2026-12-06 (#17).** It asked whether run 4's pass came from the
+response contract or the grading scope, about a definition of S6 that the 2026-11-14 rewrite
+(ADR 0050) superseded; the definition in force has a committed fixture,
+`tests/fixtures/s6_subtle_delegate.json`, so no new run is graded against the one F3 is about,
+and answering it would mean recovering bytes this repository no longer holds. The question stays
+unanswered rather than resolved: run 4's pass still rests on one run that does not isolate the
+response contract, and the runs above stand as recorded (ADR 0012).
 
 ### S7: Annotation friction
 
