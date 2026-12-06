@@ -223,7 +223,7 @@ TOOL_DETAILS: dict[str, dict[str, Any]] = {
             "A coding task implemented in a throwaway worktree, returned as a diff you "
             "apply yourself."
         ),
-        "returns": "diff, diffstat, summary and meta.",
+        "returns": "diff, diffstat, baseline, summary and meta.",
         "error_codes": [
             *_COMMON_PAID_CODES,
             *_MODEL_VALIDATION_CODES,

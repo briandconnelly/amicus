@@ -124,6 +124,10 @@ class Worktree:
     parent: str  # temp dir holding it (removed on teardown)
     baseline: str = ""  # tree id the worktree was seeded with; capture_diff diffs against it
     baseline_warning: str | None = None  # set when uncommitted changes could not be seeded
+    # The commit the worktree was detached at, and how the live tree's uncommitted tracked
+    # changes reached it: clean | seeded | head_only_fallback (#616).
+    source_commit: str = ""
+    seed: str = "clean"
     # host-private dir holding the git dir capture runs against (#623, #625); removed on
     # teardown. Empty only for a Worktree that never finished ``create``.
     capture_dir: str = ""
@@ -537,7 +541,10 @@ def create(
 
     capture_dir = ""
     try:
-        warning = _seed_uncommitted(repo, wt, timeout, config)
+        # Read from the worktree itself, so it names the commit actually checked out even
+        # if the live HEAD moved while `worktree add` ran (#616).
+        source_commit = _worktree_head_commit(wt, timeout)
+        seed, warning = _seed_uncommitted(repo, wt, timeout, config, base=source_commit)
         # Record the baseline now, before the agent runs: the agent may commit, amend,
         # reset or check out inside the worktree, so its HEAD at capture time says
         # nothing about what the work was built on (#617). Replace refs are off for
@@ -563,6 +570,8 @@ def create(
         parent=parent,
         baseline=baseline,
         baseline_warning=warning,
+        source_commit=source_commit,
+        seed=seed,
         capture_dir=capture_dir,
     )
 
@@ -836,9 +845,29 @@ def plan(repo: str, *, timeout: int) -> WorktreePlanData:
     )
 
 
+_HEAD_ONLY = "head_only_fallback"
+
+
+def _worktree_head_commit(wt: str, timeout: int) -> str:
+    """The commit ``wt`` is checked out at. Through ``_git`` with ``wt``'s aliases rather than
+    ``_git_ok``, whose own hardening-flags call is not threaded with them: a
+    filter-enumeration failure there would otherwise name the worktree (#420)."""
+    aliases = path_aliases(wt)
+    proc = _git(wt, ["rev-parse", "--verify", "HEAD^{commit}"], timeout, aliases=aliases)
+    if proc.returncode != 0:
+        raw = f"reading the worktree's source commit failed: {proc.stderr.strip()}"
+        raise WorktreeError((sanitize_prose(raw, aliases) or "")[:200])
+    return proc.stdout.strip()
+
+
 def _seed_uncommitted(
-    repo: str, wt: str, timeout: int, config: WorktreeConfig = DEFAULT_CONFIG
-) -> str | None:
+    repo: str,
+    wt: str,
+    timeout: int,
+    config: WorktreeConfig = DEFAULT_CONFIG,
+    *,
+    base: str = "HEAD",
+) -> tuple[str, str | None]:
     """Replay the live tree's uncommitted *tracked* changes into the worktree and
     commit them as a baseline. Untracked files are intentionally not copied.
 
@@ -850,23 +879,33 @@ def _seed_uncommitted(
     git call against ``wt`` below carries ``wt``'s aliases, so any WorktreeError it raises
     (a staging/commit failure, or a filter-enumeration failure surfaced through
     ``_hardening_flags`` -- round-3 review finding, #420) is sanitized rather than naming
-    the worktree, which is dead by the time the caller reads the result."""
+    the worktree, which is dead by the time the caller reads the result.
+
+    ``base`` is the commit ``wt`` was detached at. The live changes are diffed against it
+    rather than against the live ``HEAD``, which can move between ``worktree add`` and here:
+    the replay must start from the commit the worktree holds and the result records (#616).
+
+    Returns the seed outcome (clean | seeded | head_only_fallback) and the warning a
+    fallback carries, which is None otherwise."""
     aliases = path_aliases(wt)
     try:
-        diff = _git(repo, ["diff", "--no-ext-diff", "--no-textconv", "HEAD"], timeout)
+        diff = _git(repo, ["diff", "--no-ext-diff", "--no-textconv", base], timeout)
     except GitOutputDecodeError:
         # Best effort, like a patch that will not apply: the delegate starts from HEAD and
         # says so. Only a decode failure; every other WorktreeError still fails closed.
-        return "live uncommitted changes are not UTF-8 text; worktree based on HEAD only"
+        return (
+            _HEAD_ONLY,
+            "live uncommitted changes are not UTF-8 text; worktree based on HEAD only",
+        )
     if diff.returncode != 0:
-        return "could not read live uncommitted changes; worktree based on HEAD only"
+        return _HEAD_ONLY, "could not read live uncommitted changes; worktree based on HEAD only"
     if not diff.stdout.strip():
-        return None  # clean tree; HEAD is already the live state
+        return "clean", None  # HEAD is already the live state
     apply = _git(
         wt, ["apply", "--whitespace=nowarn", "-"], timeout, aliases=aliases, stdin=diff.stdout
     )
     if apply.returncode != 0:
-        return "uncommitted changes could not be replayed; worktree based on HEAD only"
+        return _HEAD_ONLY, "uncommitted changes could not be replayed; worktree based on HEAD only"
     add = _git(wt, ["add", "-A"], timeout, aliases=aliases)
     if add.returncode != 0:
         raw = f"staging the baseline failed: {add.stderr.strip()}"
@@ -898,7 +937,7 @@ def _seed_uncommitted(
     )
     if status.returncode != 0 or status.stdout.strip():
         raise WorktreeError("baseline commit left the worktree dirty; aborting before spend")
-    return None
+    return "seeded", None
 
 
 # Build/cache artifacts an agent may create by running code — excluded from the

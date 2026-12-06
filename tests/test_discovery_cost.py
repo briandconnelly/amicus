@@ -497,6 +497,16 @@ nullable, length-bounded, control-character-free string schema `slug_prefix` car
 description, since the query's semantics live at amicus://params. Agents could not find a
 model named in the middle of a provider/id slug with a prefix alone. Measured on the wire.
 MEASURED and BUDGET both move up by the 133 bytes, so the budget keeps no headroom.
+
+The schema-86 raise (+346 bytes on every profile: all 122050 -> 122396) is #616. All of it is
+the required `baseline` object amicus_delegate's outputSchema now carries: source_commit and
+tree, each a git object-id pattern, and seed, a three-value enum whose description says what
+each outcome means, with the object's own description saying what a host compares it against
+and that a tree id identifies uncommitted content. A stopped run's `partial` carries the same
+object, but on the error schema, which tools/list does not publish. Without the seed text a
+host could not tell a head_only_fallback from a clean tree, which is the outcome that tells it
+to skip the replay. Measured on the wire. MEASURED and BUDGET both move up by the 346 bytes,
+so the budget keeps no headroom.
 """
 
 from __future__ import annotations
@@ -507,10 +517,10 @@ from tests.conftest import spawned_server_env
 from amicus import manifest
 
 MEASURED: dict[str, int] = {
-    "all": 122050,
-    "codex": 122058,
-    "codex-pi": 122050,
-    "claude": 122050,
+    "all": 122396,
+    "codex": 122404,
+    "codex-pi": 122396,
+    "claude": 122396,
 }
 # The budget is a literal, not MEASURED rounded up to the next kilobyte as it was until
 # 2026-09-14. The rounding left up to 1 KB of growth per bucket that no PR had to own, and
@@ -520,10 +530,10 @@ MEASURED: dict[str, int] = {
 # Any growth now fails until a PR raises BUDGET and says why; a shrink passes and shows as
 # drift against MEASURED. Raising one means re-measuring and moving both.
 BUDGET: dict[str, int] = {
-    "all": 122050,
-    "codex": 122058,
-    "codex-pi": 122050,
-    "claude": 122050,
+    "all": 122396,
+    "codex": 122404,
+    "codex-pi": 122396,
+    "claude": 122396,
 }
 
 

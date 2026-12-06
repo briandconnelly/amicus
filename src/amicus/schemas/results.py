@@ -12,6 +12,7 @@ from amicus.schemas.codes import ErrorCode  # noqa: TC001 - pydantic needs this 
 from amicus.schemas.envelope import (
     BackendRef,
     ContextSummary,
+    DelegateBaseline,
     SuccessBase,
     ToolDeprecation,
     Workspace,
@@ -344,6 +345,7 @@ class DelegateResult(_ModelResult):
     tool: Literal["amicus_delegate"] = "amicus_delegate"
     diff: str | None
     diffstat: str | None = None
+    baseline: DelegateBaseline
 
 
 # --- jobs -----------------------------------------------------------------------------

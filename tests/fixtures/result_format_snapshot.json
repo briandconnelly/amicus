@@ -1,5 +1,5 @@
 {
-  "result_format": 10,
+  "result_format": 11,
   "schemas": {
     "AdversarialReviewResult": {
       "$defs": {
@@ -2147,6 +2147,37 @@
           "title": "ContextSummary",
           "type": "object"
         },
+        "DelegateBaseline": {
+          "additionalProperties": false,
+          "properties": {
+            "seed": {
+              "enum": [
+                "clean",
+                "seeded",
+                "head_only_fallback"
+              ],
+              "title": "Seed",
+              "type": "string"
+            },
+            "source_commit": {
+              "pattern": "^(?:[0-9a-f]{40}|[0-9a-f]{64})$",
+              "title": "Source Commit",
+              "type": "string"
+            },
+            "tree": {
+              "pattern": "^(?:[0-9a-f]{40}|[0-9a-f]{64})$",
+              "title": "Tree",
+              "type": "string"
+            }
+          },
+          "required": [
+            "source_commit",
+            "tree",
+            "seed"
+          ],
+          "title": "DelegateBaseline",
+          "type": "object"
+        },
         "DiffExportInfo": {
           "additionalProperties": false,
           "properties": {
@@ -2807,6 +2838,9 @@
           "title": "Assumptions",
           "type": "array"
         },
+        "baseline": {
+          "$ref": "#/$defs/DelegateBaseline"
+        },
         "diff": {
           "anyOf": [
             {
@@ -2896,7 +2930,8 @@
       "required": [
         "meta",
         "summary",
-        "diff"
+        "diff",
+        "baseline"
       ],
       "title": "DelegateResult",
       "type": "object"
@@ -3017,6 +3052,37 @@
             }
           },
           "title": "ContextSummary",
+          "type": "object"
+        },
+        "DelegateBaseline": {
+          "additionalProperties": false,
+          "properties": {
+            "seed": {
+              "enum": [
+                "clean",
+                "seeded",
+                "head_only_fallback"
+              ],
+              "title": "Seed",
+              "type": "string"
+            },
+            "source_commit": {
+              "pattern": "^(?:[0-9a-f]{40}|[0-9a-f]{64})$",
+              "title": "Source Commit",
+              "type": "string"
+            },
+            "tree": {
+              "pattern": "^(?:[0-9a-f]{40}|[0-9a-f]{64})$",
+              "title": "Tree",
+              "type": "string"
+            }
+          },
+          "required": [
+            "source_commit",
+            "tree",
+            "seed"
+          ],
+          "title": "DelegateBaseline",
           "type": "object"
         },
         "DiffExportInfo": {
@@ -3719,6 +3785,9 @@
         "PartialWork": {
           "additionalProperties": false,
           "properties": {
+            "baseline": {
+              "$ref": "#/$defs/DelegateBaseline"
+            },
             "diff": {
               "anyOf": [
                 {
@@ -3750,6 +3819,9 @@
               "type": "boolean"
             }
           },
+          "required": [
+            "baseline"
+          ],
           "title": "PartialWork",
           "type": "object"
         },
@@ -5166,6 +5238,11 @@
     },
     "delegate_success": {
       "assumptions": [],
+      "baseline": {
+        "seed": "seeded",
+        "source_commit": "1111111111111111111111111111111111111111",
+        "tree": "2222222222222222222222222222222222222222"
+      },
       "diff": null,
       "diffstat": null,
       "findings": [],

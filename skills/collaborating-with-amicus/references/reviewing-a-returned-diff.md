@@ -75,13 +75,18 @@ bold after its number; the response contract below is written in those keys.
 3. `checks-run` — **Does it compile / pass checks?** The delegate result is an unverified claim
    like any other: `summary` and `findings` describe what the backend says it did, not proof that
    it works. Apply the diff in a **throwaway worktree** — `git worktree add` on a scratch path,
-   not a branch in the user's checkout, which shares that working tree — seeded to the baseline
-   the delegate ran on: `HEAD` plus the uncommitted tracked changes amicus replayed, which the
-   diff is relative to. A worktree at bare `HEAD` can refuse a correct patch or test it against
-   different code. When amicus could not replay those changes it says so on
-   `meta.security_warnings` and the baseline is `HEAD` alone. When you cannot reproduce the
-   baseline, report this check as `not run` and the verdict as `cannot-assess`. Then run the
-   checks the change actually touches.
+   not a branch in the user's checkout, which shares that working tree — rebuilt to the baseline
+   the delegate ran on, which the diff is relative to. The result's `baseline` (on a stopped
+   run, `partial.baseline`) records it, read before the backend launched: `source_commit`, the
+   commit the delegate's worktree was detached at; `seed`, how the uncommitted tracked changes
+   reached it (`clean`: there were none; `seeded`: amicus replayed them; `head_only_fallback`:
+   they could not be replayed, `meta.security_warnings` says why, and the baseline is
+   `source_commit` alone); and `tree`, the tree id of the result. A worktree at bare `HEAD` can
+   refuse a correct patch, or, worse, accept it and test it against different code. When your
+   rebuilt tree's id differs from `baseline.tree`, or you cannot rebuild it, report this check
+   as `not run` and the verdict as `cannot-assess`. Then run the checks the change actually
+   touches. `baseline.tree` identifies uncommitted content as well as committed; keep it where
+   you keep the result.
 
    **Getting the diff into `RETURNED_DIFF`.** Start the delegate with `amicus_delegate_async`,
    poll `amicus_job_status` to a terminal status, then call `amicus_job_export_diff` with the
@@ -106,33 +111,62 @@ bold after its number; the response contract below is written in those keys.
    with that reason and skip the commands below.
 
    Otherwise build the worktree at `SCRATCH`, a path that does not exist yet and is not inside
-   the export directory, with `EXPECTED_SHA256` set to `meta.diff_export.sha256`; the `shasum`
-   line stops the recipe before the last command applies a file whose digest differs:
+   the export directory, with `EXPECTED_SHA256` set to `meta.diff_export.sha256` and
+   `SOURCE_COMMIT`, `SEED` and `BASELINE_TREE` set to the envelope's `baseline.source_commit`,
+   `baseline.seed` and `baseline.tree` (`partial.baseline` on a stopped run's export). The
+   `shasum` line stops the recipe before anything is built from a file whose digest differs, and
+   the second `test` line stops it before the diff is applied to a baseline that differs:
 
    ```sh
-   git -c core.hooksPath=/dev/null -c core.fsmonitor=false worktree add --detach "$SCRATCH" HEAD
-   git -c core.hooksPath=/dev/null -c core.fsmonitor=false diff --no-ext-diff --no-textconv --binary HEAD \
-     | git -C "$SCRATCH" -c core.hooksPath=/dev/null -c core.fsmonitor=false apply --index
-   printf '%s  %s\n' "$EXPECTED_SHA256" "$RETURNED_DIFF" | shasum -a 256 -c -
-   git -C "$SCRATCH" -c core.hooksPath=/dev/null -c core.fsmonitor=false apply "$RETURNED_DIFF"
+   printf '%s  %s\n' "$EXPECTED_SHA256" "$RETURNED_DIFF" | shasum -a 256 -c - &&
+   git --no-replace-objects -c core.hooksPath=/dev/null -c core.fsmonitor=false worktree add --no-checkout --detach "$SCRATCH" "$SOURCE_COMMIT" &&
+   git -C "$SCRATCH" --no-replace-objects -c core.hooksPath=/dev/null -c core.fsmonitor=false read-tree HEAD &&
+   FILTERED="$(git -C "$SCRATCH" --no-replace-objects -c core.hooksPath=/dev/null -c core.fsmonitor=false ls-files -- ':(top)' ':(top,exclude,attr:!filter)')" &&
+   test -z "$FILTERED" &&
+   git -C "$SCRATCH" --no-replace-objects -c core.hooksPath=/dev/null -c core.fsmonitor=false checkout-index -a &&
+   if [ "$SEED" = seeded ]; then
+     git --no-replace-objects -c core.hooksPath=/dev/null -c core.fsmonitor=false diff --no-ext-diff --no-textconv "$SOURCE_COMMIT" \
+       | git -C "$SCRATCH" --no-replace-objects -c core.hooksPath=/dev/null -c core.fsmonitor=false apply --whitespace=nowarn &&
+     git -C "$SCRATCH" --no-replace-objects -c core.hooksPath=/dev/null -c core.fsmonitor=false add -A
+   fi &&
+   test "$(git -C "$SCRATCH" --no-replace-objects -c core.hooksPath=/dev/null -c core.fsmonitor=false write-tree)" = "$BASELINE_TREE" &&
+   git -C "$SCRATCH" --no-replace-objects -c core.hooksPath=/dev/null -c core.fsmonitor=false apply "$RETURNED_DIFF"
    ```
 
-   Run the commands in order, stopping at the first that fails. A `shasum` failure means the file
-   is not what amicus wrote: do not apply it, and report this check as `not run`.
+   The block is one `&&` chain, so it stops at the first command that fails, pasted into an
+   interactive shell or run as a script, and the last command runs only when every check before
+   it passed. A `shasum` failure means the file
+   is not what amicus wrote: do not apply it, and report this check as `not run`. The worktree is
+   created without a checkout and its index read from `source_commit`, so the first `test` reads
+   the attributes `source_commit` carries, not your checkout's, before any file is written. It
+   fails when any tracked file there has a `filter` attribute, even one that unsets it: amicus
+   disables every filter driver for its own worktree, so the delegate saw files a checkout here
+   could rewrite (`smudge`) while the index, and so `write-tree`, stayed the same; report this
+   check as `not run`. The listing is assigned before it is tested so that a failed `ls-files`
+   stops the chain rather than reading as an empty list. Only then does `checkout-index` write
+   the files. The second `test`
+   fails when the rebuilt baseline is not the one the delegate ran on: report this check as
+   `not run`.
 
    Run the first block from the user's checkout, with `SCRATCH` a new path outside it, distinct
    from the export directory because `git worktree add` refuses a non-empty directory, and
-   `RETURNED_DIFF` the file `amicus_job_export_diff` wrote (above). The second command replays the uncommitted tracked changes;
-   skip it when there are none, or when amicus reported it could not replay them. A plain
+   `RETURNED_DIFF` the file `amicus_job_export_diff` wrote (above). The `if` block replays the
+   uncommitted tracked changes as amicus did: a text diff against `source_commit`, applied to the
+   working tree and staged with `add -A`, so untracked files stay out, as they did for the
+   delegate. It runs only on `seeded`; on `clean` and `head_only_fallback` the baseline is
+   `source_commit` itself. A plain
    `git worktree add` runs the repository's `post-checkout` hook, and any git command that reads
    the index can start a configured fsmonitor program, so every command here points
    `core.hooksPath` at nothing and turns fsmonitor off, as amicus does on each git call it
-   makes for its own worktree. A `-c` override lasts for one command only: keep it on each;
+   makes for its own worktree. Every command also passes `--no-replace-objects`, as amicus does:
+   a `refs/replace/` entry made after the delegate started could otherwise swap a file's contents
+   at checkout while its blob id, and so `write-tree`, stayed the same. A `-c` override lasts for one command only: keep it on each;
    `--no-ext-diff` and `--no-textconv` stop a configured external diff tool from replacing the
    patch with its own output. This rebuilds the baseline only while the tracked tree is as it
-   was when the delegate started: when it has moved, or the returned diff does not apply, the
-   check is `not run`. It does not neutralize attribute filter drivers (`clean`, `smudge`),
-   which amicus also disables for its own worktree, and the checks you then run execute the
+   was when the delegate started, and the second `test` line is what tells you: a tracked edit since
+   then, even to a file the delegate never touched, changes the tree id, and the check is
+   `not run`, as it is when the returned diff does not apply. A match covers tracked content
+   and modes only, which is why a filter attribute stops the recipe rather than being trusted; and the checks you then run execute the
    repository's own code, so validate a repository you do not trust inside a container. The
    recipe was run on git 2.56.1 against a repository with a `post-checkout` hook, a
    `core.fsmonitor` program, an uncommitted tracked change and `diff.external` set. The hook

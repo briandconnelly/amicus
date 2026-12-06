@@ -9,7 +9,13 @@ import json
 from typing import Any
 
 from amicus.errors import make_error, serialize_error
-from amicus.schemas.envelope import ErrorResult, InstructionsFingerprint, Meta, dump_success
+from amicus.schemas.envelope import (
+    DelegateBaseline,
+    ErrorResult,
+    InstructionsFingerprint,
+    Meta,
+    dump_success,
+)
 from amicus.schemas.fingerprint import FINGERPRINT, RESULT_FORMAT
 from amicus.schemas.results import (
     AdversarialReviewResult,
@@ -92,7 +98,14 @@ def build_snapshot() -> dict[str, Any]:
                 meta=_meta(),
             )
         ),
-        "delegate_success": dump_success(DelegateResult(summary="s", diff=None, meta=_meta())),
+        "delegate_success": dump_success(
+            DelegateResult(
+                summary="s",
+                diff=None,
+                baseline=DelegateBaseline(source_commit="1" * 40, tree="2" * 40, seed="seeded"),
+                meta=_meta(),
+            )
+        ),
         "error": serialize_error(
             ErrorResult(error=make_error("internal_error", "m"), meta=_meta())
         ),

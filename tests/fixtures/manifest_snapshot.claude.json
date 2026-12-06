@@ -157,7 +157,7 @@
     ],
     "protocol_revision": "2026-07-28",
     "resource_error_carrier": "JSON-RPC error; the envelope (machine_code/human_message/backend/temporary/retry_after_ms/repair/resource_uri/request_id) is in error.data. Classify by error.data.machine_code: the numeric is era-bound (-32002 on a 2025-11-25 connection, -32602 on 2026-07-28; -32603 for a read failure on both).",
-    "result_format": 10,
+    "result_format": 11,
     "result_meta_resource": "amicus://result-meta",
     "scope": [
       "Second opinions, git-change reviews, adversarial critiques and delegated diffs from Codex, Claude Code or Pi, selected per call.",
@@ -500,7 +500,7 @@
           "backend",
           "task"
         ],
-        "returns": "diff, diffstat, summary and meta.",
+        "returns": "diff, diffstat, baseline, summary and meta.",
         "stability": "experimental",
         "use_when": "A coding task implemented in a throwaway worktree, returned as a diff you apply yourself."
       },
@@ -1292,6 +1292,39 @@
             "title": "ContextSummary",
             "type": "object"
           },
+          "DelegateBaseline": {
+            "additionalProperties": false,
+            "description": "What a delegate's worktree started from, recorded before its backend launched (#616):\nthe commit it was detached at, the tree id it was seeded to, and how it was seeded. A\nhost that rebuilds the baseline compares its own `git write-tree` with `tree` before\napplying the diff. A match covers tracked content and modes only; `tree` identifies\nuncommitted state as well as committed, so it is workspace-sensitive metadata.",
+            "properties": {
+              "seed": {
+                "description": "How the live tree's uncommitted tracked changes reached the worktree: clean (there were none), seeded (replayed and committed as the baseline) or head_only_fallback (they could not be replayed, so the worktree started from source_commit alone and meta.security_warnings says why).",
+                "enum": [
+                  "clean",
+                  "head_only_fallback",
+                  "seeded"
+                ],
+                "title": "Seed",
+                "type": "string"
+              },
+              "source_commit": {
+                "pattern": "^(?:[0-9a-f]{40}|[0-9a-f]{64})$",
+                "title": "Source Commit",
+                "type": "string"
+              },
+              "tree": {
+                "pattern": "^(?:[0-9a-f]{40}|[0-9a-f]{64})$",
+                "title": "Tree",
+                "type": "string"
+              }
+            },
+            "required": [
+              "seed",
+              "source_commit",
+              "tree"
+            ],
+            "title": "DelegateBaseline",
+            "type": "object"
+          },
           "DiffExportInfo": {
             "additionalProperties": false,
             "description": "The file amicus_job_export_diff wrote (#556, ADR 0054): its path, its length in\nbytes and the hex SHA-256 of those bytes, and whether they came from a delegate's\n`diff` or from a stopped run's `partial.diff`.",
@@ -1796,7 +1829,7 @@
                 "type": "integer"
               },
               "fingerprint": {
-                "default": "amicus/0.1/schema-85",
+                "default": "amicus/0.1/schema-86",
                 "title": "Fingerprint",
                 "type": "string"
               },
@@ -2020,6 +2053,9 @@
             "additionalProperties": false,
             "description": "What a delegate left in its worktree when its backend was stopped at a deadline\n(#508) or a spend cap amicus enforces (#454): captured, redacted and bounded exactly as\na finished delegate's diff, and an unverified, incomplete proposal, never a finished\none. `diff` and `diffstat` are omitted when the backend had changed nothing;\nmeta.truncated reports a bounded diff, as it does on a success.",
             "properties": {
+              "baseline": {
+                "$ref": "#/$defs/DelegateBaseline"
+              },
               "diff": {
                 "anyOf": [
                   {
@@ -2051,6 +2087,9 @@
                 "type": "boolean"
               }
             },
+            "required": [
+              "baseline"
+            ],
             "title": "PartialWork",
             "type": "object"
           },
@@ -4194,7 +4233,7 @@
       "description": "The full ErrorResult schema; tool outputSchemas carry only an opaque error branch.",
       "mimeType": "application/schema+json",
       "name": "amicus-error-envelope",
-      "size": 19076,
+      "size": 20352,
       "title": "amicus error envelope schema",
       "uri": "amicus://error-envelope"
     },
@@ -4649,7 +4688,7 @@
             "type": "integer"
           },
           "fingerprint": {
-            "default": "amicus/0.1/schema-85",
+            "default": "amicus/0.1/schema-86",
             "title": "Fingerprint",
             "type": "string"
           },
@@ -7993,6 +8032,33 @@
                 },
                 "type": "array"
               },
+              "baseline": {
+                "additionalProperties": false,
+                "properties": {
+                  "seed": {
+                    "enum": [
+                      "clean",
+                      "head_only_fallback",
+                      "seeded"
+                    ],
+                    "type": "string"
+                  },
+                  "source_commit": {
+                    "pattern": "^(?:[0-9a-f]{40}|[0-9a-f]{64})$",
+                    "type": "string"
+                  },
+                  "tree": {
+                    "pattern": "^(?:[0-9a-f]{40}|[0-9a-f]{64})$",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "seed",
+                  "source_commit",
+                  "tree"
+                ],
+                "type": "object"
+              },
               "diff": {
                 "anyOf": [
                   {
@@ -8191,6 +8257,7 @@
               }
             },
             "required": [
+              "baseline",
               "diff",
               "meta",
               "summary"

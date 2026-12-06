@@ -897,11 +897,15 @@ def test_the_validation_recipe_carries_the_hardening_amicus_applies():
     assert any(flag.startswith("core.hooksPath=") for flag in base)
     recipe = _DIFF_REF.split("```sh", 1)[1].split("```", 1)[0]
     # A `-c` override lasts one command, so each git invocation carries it, the two
-    # `git apply`s included: without it they start a configured fsmonitor program.
+    # `git apply`s, `add`, `write-tree`, `read-tree`, `ls-files` and `checkout-index` included:
+    # without it they start a configured fsmonitor program. Replace refs are off on each too, as
+    # `_base_hardening_flags` turns them off for amicus's own calls (#616 review).
     invocations = re.findall(r"\bgit [^|\n]*", recipe)
-    assert len(invocations) == 4, "control: the parse finds the recipe's four git commands"
+    assert len(invocations) == 9, "control: the parse finds the recipe's nine git commands"
     for invocation in invocations:
-        assert "-c core.hooksPath=/dev/null -c core.fsmonitor=false" in invocation, invocation
+        assert (
+            "--no-replace-objects -c core.hooksPath=/dev/null -c core.fsmonitor=false" in invocation
+        ), invocation
     assert "--no-ext-diff --no-textconv" in recipe
     rules = _flat(_DIFF_REF.partition("\n## Rules\n")[2].split("\n## ", 1)[0])
     assert "**Run every git command that builds that worktree with repository hooks" in rules
