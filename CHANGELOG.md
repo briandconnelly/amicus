@@ -30,6 +30,24 @@ per-change, as its own lead says.
 
 ### Changed
 
+- codex-cli 0.174 is a supported version, so `amicus_backends` no longer warns on it. 0.174.0
+  was checked against 0.172.0: `login --help`, the logged-out `login status` line, every stderr
+  grammar amicus parses and the pins and disables under `--strict-config` are identical.
+  `--help` adds `--cloud` and `--env`, and `exec --help` and `exec review --help` change only the
+  wording of `--remote`, none of which amicus sends. In `features list`, `skill_search` is now
+  `removed`, and `concurrent_reasoning_summaries`, `mcp_connection_sharing`,
+  `mcp_shared_repl_cwd` and the two sign-in setup wizards now default on; none is a feature amicus
+  disables, and none adds a model-facing tool. The model-facing tool catalog of every known
+  model is identical on both binaries, both disable controls pass on both, the served model
+  catalog is the same for both, and upstream's `SandboxWorkspaceWrite` config struct is
+  unchanged. Upstream #63515 makes `codex exec` honor a configured `approval_policy` with a
+  human reviewer rather than forcing `never`, and decline any request that needs interactive
+  approval. With an automatic reviewer (`approvals_reviewer = "auto_review"`), 0.172.0 already
+  kept the configured policy (`build_exec_config` at `rust-v0.172.0`), so that case is not new
+  in 0.174. amicus does not pin `approval_policy`, so under the default `isolation: inherit` a
+  run takes the user's policy either way; neither case was probed, and neither were the
+  workspace-write network and writable-roots pins (#645).
+
 - **Breaking:** a delegate result, and a stopped delegate's `partial`, carry a required
   `baseline` recorded before the backend launched: `source_commit`, the commit the worktree was
   detached at; `tree`, the tree id it was seeded to; and `seed`, `clean`, `seeded` or
