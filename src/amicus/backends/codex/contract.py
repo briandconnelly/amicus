@@ -25,7 +25,8 @@ both binaries, the served catalog, and the spending workspace-write network and 
 pin probes; 0.172.0 the same zero-spend checks against 0.171.0, including the model-facing tool
 catalog of every model in KNOWN_MODEL_SLUGS with both controls passing on both binaries, the
 served catalog and upstream's SandboxWorkspaceWrite struct, plus the spending workspace-write
-network and writable-roots pin probes).
+network and writable-roots pin probes; 0.174.0 the same zero-spend checks against 0.172.0,
+but not the spending pin probes).
 
 Every assumption amicus makes about the `codex` CLI — subcommands, flags, sandbox values,
 config keys it pins, the event/result extraction surface, and the stderr phrasings that
@@ -69,8 +70,8 @@ VALID_SANDBOXES = (SANDBOX_READ_ONLY, SANDBOX_WORKSPACE_WRITE, SANDBOX_DANGER_FU
 # channel outside the sandbox); sleep_tool (0.152+, a native sleep of up to 12h that can
 # burn a run's budget into `timeout`; 0.154.0's gpt-6-astra advertises `clock`, so its default
 # exec path offers `clock.sleep`); and goals (#222: `stable` on 0.152.0, 0.153.4, 0.154.0,
-# 0.155.1, 0.156.1, 0.157.0, 0.157.1 through 0.167.0, 0.169.0, 0.171.0 and 0.172.0, and 0.156.1
-# onward also offers its create/get/update_goal tools to gpt-5.5).
+# 0.155.1, 0.156.1, 0.157.0, 0.157.1 through 0.167.0, 0.169.0, 0.171.0, 0.172.0 and 0.174.0, and
+# 0.156.1 onward also offers its create/get/update_goal tools to gpt-5.5).
 # Under the `--ephemeral` amicus always sends, create_goal is refused ("Goal tools require a
 # persistent thread"); on a persistent thread an active goal can make exec send a "continue
 # working toward the active thread goal" request after the final answer, a turn its JSONL
@@ -321,7 +322,8 @@ MODEL_SLUG_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
 # and 0.167.0 were both served it again on 2026-11-08, 0.167.0 and 0.169.0 on 2026-11-14, and
 # 0.169.0 and 0.171.0 on 2026-11-21. On 2026-11-25 0.169.0, 0.171.0 and 0.172.0 were all served
 # gpt-6.2-sol and gpt-6.2-astra first, then gpt-6.1-terra, gpt-reserve and gpt-6.1-sol ahead of
-# gpt-6-astra, so the 6.2 models are a server-side addition; the tuple follows that order.
+# gpt-6-astra, so the 6.2 models are a server-side addition; the tuple follows that order. On
+# 2026-12-06 0.172.0 and 0.174.0 were served the same catalog.
 KNOWN_MODEL_SLUGS: tuple[str, ...] = (
     "gpt-6.2-sol",
     "gpt-6.2-astra",
@@ -361,6 +363,7 @@ SUPPORTED_VERSIONS = frozenset(
         (0, 169),
         (0, 171),
         (0, 172),
+        (0, 174),
     }
 )
 
