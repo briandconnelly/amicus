@@ -415,10 +415,15 @@ def _wait_streaming(  # noqa: PLR0915
     def _write_stdin() -> None:
         if proc.stdin is None:
             return
-        with contextlib.suppress(OSError):
+        try:
             if stdin_text is not None:
                 proc.stdin.write(stdin_text)
-            proc.stdin.close()
+        except OSError:
+            pass  # a child that exits without reading is not an error
+        finally:
+            # Close even after a failed write, or the pipe stays open until GC (#658).
+            with contextlib.suppress(OSError):
+                proc.stdin.close()
 
     t_stdin = threading.Thread(target=_write_stdin, daemon=True)
     t_out = threading.Thread(target=_pump_stdout, daemon=True)
@@ -487,6 +492,13 @@ def _wait_streaming(  # noqa: PLR0915
             t.join(timeout=5)
     else:
         proc.wait()  # already exited; reap (instant)
+    # The child is reaped, so nothing writes these pipes any more. Close each one whose
+    # pump has finished, or it stays open until GC (#658). A pump still blocked past the
+    # timeout keeps its pipe: closing a stream under a live read is not safe.
+    for t, stream in ((t_out, proc.stdout), (t_err, proc.stderr)):
+        if stream is not None and not t.is_alive():
+            with contextlib.suppress(OSError):
+                stream.close()
     # Observer is in-process and daemon: drain it within the remaining budget, but
     # never let a slow activity callback delay the result unboundedly or mark the
     # run timed out.  _pump_done is set by _pump_stdout's finally (non-blocking), and

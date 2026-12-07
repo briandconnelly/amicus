@@ -295,6 +295,7 @@ def tools_list_wire(
         except subprocess.TimeoutExpired:
             proc.kill()
             proc.wait()
+        stdout.close()
     return _result_body(line, _TOOLS_LIST_ID)
 
 

@@ -35,6 +35,13 @@ per-change, as its own lead says.
   (`AMICUS_JOB_TTL`, default 24h), repeat it with `reasoning_effort: "xhigh"` to replay it, or
   fetch it by id through `amicus_job_list` and `amicus_job_result`.
 
+### Fixed
+
+- A detached job worker is now reaped as soon as it exits, rather than at the next status poll or
+  process spawn, so an idle server no longer keeps a finished worker as a zombie (#658). Stdin
+  and output pipes to a backend subprocess are now closed even when the child exits without
+  reading its prompt, instead of staying open until garbage collection.
+
 ## [0.19.0] - 2026-12-06
 
 This release adds a required `baseline` to every delegate result, counts cache tokens in

@@ -1217,3 +1217,30 @@ def test_live_reader_surfaces_a_line_before_eof():
     writer.close()
     assert list(lines) == ["second"]
     reader.close()
+
+
+# ---------------------------------------------------------------- pipe closing (#658)
+
+
+async def test_run_async_closes_every_pipe_it_opened(tmp_path, monkeypatch):
+    spawned = _spy_on_popen(monkeypatch)
+    run = await runtime.run_async(
+        [sys.executable, "-c", "import sys; sys.stdout.write(sys.stdin.read())"],
+        cwd=str(tmp_path),
+        timeout_seconds=10,
+        stdin_text="abc",
+    )
+    assert run.stdout == "abc"
+    assert spawned and all(_pipes_closed(p) for p in spawned)
+
+
+async def test_run_async_closes_stdin_when_the_child_exits_without_reading(tmp_path, monkeypatch):
+    spawned = _spy_on_popen(monkeypatch)
+    # Far more than a pipe buffer, to a child that never reads: the write breaks.
+    await runtime.run_async(
+        [sys.executable, "-c", "pass"],
+        cwd=str(tmp_path),
+        timeout_seconds=10,
+        stdin_text="x" * (4 * 1024 * 1024),
+    )
+    assert spawned and all(_pipes_closed(p) for p in spawned)

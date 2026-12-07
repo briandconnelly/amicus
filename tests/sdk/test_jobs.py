@@ -2624,3 +2624,43 @@ def test_cancel_whose_meta_read_fails_after_signalling_finalizes_nothing(tmp_pat
         assert meta["terminal_status"] is None
     finally:
         job_store._terminate_pid_tree(pid, grace_seconds=0.0)
+
+
+# ---------------------------------------------------------------- worker reaping (#658)
+
+
+def test_a_detached_worker_is_reaped_without_a_status_poll(tmp_path: Path):
+    """The supervisor thread reaps a worker the moment it exits, so an idle server
+    never holds a zombie and the worker's Popen is not collected while running."""
+    store = _store(tmp_path)
+    cwd = str(tmp_path)
+    job_id, _ = store.start(_factory(_WRITE_DONE), cwd, kind="consult")
+    jd = store._job_dir(cwd, job_id)
+    pid = json.loads((jd / "meta.json").read_text())["pid"]
+    deadline = time.monotonic() + 10
+    while time.monotonic() < deadline:
+        try:
+            reaped, _ = os.waitpid(pid, os.WNOHANG)
+        except ChildProcessError:
+            return  # already reaped by the supervisor: no status call was made
+        assert reaped == 0, "the worker exited but was left for the caller to reap"
+        time.sleep(0.02)
+    raise AssertionError("worker was not reaped in time")
+
+
+def test_write_stdin_closes_the_pipe_when_the_write_fails():
+    class _Stdin:
+        closed = False
+
+        def write(self, _text: str) -> None:
+            raise BrokenPipeError
+
+        def close(self) -> None:
+            self.closed = True
+
+    class _Proc:
+        stdin = _Stdin()
+
+    proc = _Proc()
+    job_store._write_stdin(proc, "prompt")  # type: ignore[arg-type]
+    assert proc.stdin.closed

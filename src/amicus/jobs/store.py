@@ -478,13 +478,34 @@ def _terminate_pid_tree(
 
 
 def _write_stdin(proc: subprocess.Popen, stdin_text: str) -> None:
-    """Feed the worker's stdin from a daemon thread; a dead worker is not an error."""
+    """Feed the worker's stdin; a dead worker is not an error.
+
+    The pipe is closed even when the write fails, so a worker that exits before
+    reading does not leave the parent's end open until garbage collection (#658)."""
+    if proc.stdin is None:
+        return
     try:
-        assert proc.stdin is not None
         proc.stdin.write(stdin_text)
-        proc.stdin.close()
-    except (BrokenPipeError, OSError):
+    except OSError:
         pass
+    finally:
+        with contextlib.suppress(OSError):
+            proc.stdin.close()
+
+
+def _supervise(proc: subprocess.Popen, stdin_text: str | None) -> None:
+    """Own a detached worker's ``Popen`` until it exits (#658).
+
+    Runs on a daemon thread: feeds stdin when there is any, then waits, so the
+    worker is reaped as soon as it exits even on an idle server, and its ``Popen``
+    is never collected while running (which emits a ``ResourceWarning``). This is
+    the one blocking wait on the worker; ``_is_running`` may reap it first with a
+    nonblocking ``waitpid``, in which case ``wait`` sees ``ChildProcessError`` and
+    CPython records the process as exited."""
+    if stdin_text is not None:
+        _write_stdin(proc, stdin_text)
+    with contextlib.suppress(OSError):
+        proc.wait()
 
 
 @dataclass
@@ -1104,8 +1125,7 @@ class JobStore:
         # (closing the log, starting the stdin thread, writing meta.json) rolls it back.
         try:
             ef.close()
-            if stdin_text is not None:
-                threading.Thread(target=_write_stdin, args=(proc, stdin_text), daemon=True).start()
+            threading.Thread(target=_supervise, args=(proc, stdin_text), daemon=True).start()
             meta = {
                 "job_id": job_id,
                 "kind": kind,
