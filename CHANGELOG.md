@@ -41,6 +41,11 @@ per-change, as its own lead says.
   process spawn, so an idle server no longer keeps a finished worker as a zombie (#658). Stdin
   and output pipes to a backend subprocess are now closed even when the child exits without
   reading its prompt, instead of staying open until garbage collection.
+- A client on the 2026-07-28 protocol now reports `roots_source: "not_negotiated"` instead of
+  `probe_failed` on every call (#653). That protocol forbids server-initiated requests, so
+  `roots/list` can never succeed there even when the client advertises roots; such clients must
+  pass `workspace_root`, as they already had to. `probe_failed` now means a roots request that
+  could be sent and failed.
 
 ## [0.19.0] - 2026-12-06
 

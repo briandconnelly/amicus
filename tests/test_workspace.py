@@ -8,6 +8,7 @@ import subprocess
 from pathlib import Path
 from types import SimpleNamespace
 
+from fastmcp import Client, Context, FastMCP
 from mcp.types import ClientCapabilities, Implementation, InitializeRequestParams
 
 from amicus.orchestration import workspace as ws
@@ -348,3 +349,24 @@ def test_a_resolution_error_anywhere_yields_no_hint(tmp_path, monkeypatch):
 
     monkeypatch.setattr(Path, "resolve", boom)
     assert ws.linked_worktree_checkout(str(wt), [str(main)]) is None
+
+
+async def test_roots_probe_on_a_2026_connection_is_not_negotiated():
+    """#653: a 2026-07-28 connection forbids server-initiated requests, so `roots/list`
+    raises `NoBackChannelError` even when the client advertises roots. That is the
+    protocol, not a failed probe; a 2025-11-25 client on the same app still answers."""
+    app = FastMCP("roots-era-probe")
+
+    @app.tool
+    async def probe(ctx: Context) -> dict:
+        roots, source = await ws.roots_from_ctx(ctx)
+        return {"roots": roots, "source": source}
+
+    async with Client(app, roots=["file:///repo"], mode="legacy") as legacy:
+        assert legacy.protocol_version == "2025-11-25"
+        out = (await legacy.call_tool("probe", {})).structured_content
+        assert out == {"roots": ["/repo"], "source": "client"}
+    async with Client(app, roots=["file:///repo"]) as modern:
+        assert modern.protocol_version == "2026-07-28"
+        out = (await modern.call_tool("probe", {})).structured_content
+        assert out == {"roots": [], "source": "not_negotiated"}
