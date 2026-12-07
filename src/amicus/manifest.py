@@ -262,6 +262,7 @@ def tools_list_wire(
     stdin, stdout = proc.stdin, proc.stdout
     assert stdin is not None
     assert stdout is not None
+    reader_stuck = False
     try:
 
         def send(message: dict[str, Any]) -> None:
@@ -287,6 +288,11 @@ def tools_list_wire(
         send({"jsonrpc": "2.0", "method": "notifications/initialized"})
         send({"jsonrpc": "2.0", "id": _TOOLS_LIST_ID, "method": "tools/list", "params": {}})
         line = _read_line(stdout, timeout, "tools/list")
+    except TimeoutError:
+        # A reader still blocked in readline holds the stream's lock, so close() would
+        # wait on it and defeat the timeout (#658): leave that stream to the GC.
+        reader_stuck = True
+        raise
     finally:
         stdin.close()
         proc.terminate()
@@ -295,6 +301,8 @@ def tools_list_wire(
         except subprocess.TimeoutExpired:
             proc.kill()
             proc.wait()
+        if not reader_stuck:
+            stdout.close()
     return _result_body(line, _TOOLS_LIST_ID)
 
 

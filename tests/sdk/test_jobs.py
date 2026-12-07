@@ -2624,3 +2624,57 @@ def test_cancel_whose_meta_read_fails_after_signalling_finalizes_nothing(tmp_pat
         assert meta["terminal_status"] is None
     finally:
         job_store._terminate_pid_tree(pid, grace_seconds=0.0)
+
+
+# ---------------------------------------------------------------- worker reaping (#658)
+
+
+def test_a_detached_worker_is_reaped_without_a_status_poll(tmp_path: Path):
+    """The supervisor thread reaps a worker the moment it exits, so an idle server
+    never holds a zombie and the worker's Popen is not collected while running."""
+    store = _store(tmp_path)
+    cwd = str(tmp_path)
+    job_id, _ = store.start(_factory(_WRITE_DONE), cwd, kind="consult")
+    jd = store._job_dir(cwd, job_id)
+    pid = json.loads((jd / "meta.json").read_text())["pid"]
+    # Watch the supervisor's record rather than calling waitpid, which would race it.
+    deadline = time.monotonic() + 10
+    while time.monotonic() < deadline and pid not in job_store._REAPED:
+        time.sleep(0.02)
+    assert pid in job_store._REAPED, "the worker was not reaped without a status poll"
+    with pytest.raises(ChildProcessError):
+        os.waitpid(pid, os.WNOHANG)
+
+
+def test_a_reaped_worker_pid_reused_by_another_process_is_not_running(tmp_path, monkeypatch):
+    """Once the supervisor frees the PID, an unrelated process may take it: the owned
+    job must still read as finished, so cancel or a deadline never signals that PID."""
+    store = _store(tmp_path)
+    cwd = str(tmp_path)
+    job_id, _ = store.start(_factory(_WRITE_DONE), cwd, kind="consult")
+    jd = store._job_dir(cwd, job_id)
+    meta = json.loads((jd / "meta.json").read_text())
+    deadline = time.monotonic() + 10
+    while time.monotonic() < deadline and meta["pid"] not in job_store._REAPED:
+        time.sleep(0.02)
+    monkeypatch.setattr(job_store, "_pid_alive", lambda _pid: True)  # the PID was reused
+    assert not job_store._is_running(meta["pid"])
+    assert not store._job_running(jd, meta)
+
+
+def test_write_stdin_closes_the_pipe_when_the_write_fails():
+    class _Stdin:
+        closed = False
+
+        def write(self, _text: str) -> None:
+            raise BrokenPipeError
+
+        def close(self) -> None:
+            self.closed = True
+
+    class _Proc:
+        stdin = _Stdin()
+
+    proc = _Proc()
+    job_store._write_stdin(proc, "prompt")  # type: ignore[arg-type]
+    assert proc.stdin.closed
