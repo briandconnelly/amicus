@@ -20,6 +20,16 @@ per-change, as its own lead says.
 
 ## [Unreleased]
 
+### Changed
+
+- The claude backend's default reasoning effort is now `medium`, not `xhigh`, matching Claude
+  Code's own default on current Claude models and Anthropic's advice to start agentic coding at
+  `medium` (#654). A call that omits `reasoning_effort` now runs shallower and cheaper; pass
+  `reasoning_effort` or set `AMICUS_CLAUDE_REASONING_EFFORT` to restore `xhigh`. Every claude call
+  also pays a fixed setup cost, mostly Claude Code's own system prompt written to the prompt cache,
+  which no effort level removes. The codex backend is unchanged: amicus sends codex no effort
+  unless asked, so codex's own configuration decides.
+
 ## [0.19.0] - 2026-12-06
 
 This release adds a required `baseline` to every delegate result, counts cache tokens in

@@ -10,7 +10,7 @@ def test_defaults_when_nothing_is_set():
     assert cfg.bin_override is None and cfg.model is None
     assert cfg.config_mode == "inherit" and cfg.access == "toolless"
     assert cfg.access_explicit is False
-    assert cfg.reasoning_effort == "xhigh" and cfg.max_budget_usd == 1.0
+    assert cfg.reasoning_effort == "medium" and cfg.max_budget_usd == 1.0
     assert cfg.supported_majors == frozenset({2})
     assert cfg.warnings == () and cfg.errors == ()
 
@@ -63,7 +63,7 @@ def test_invalid_values_degrade_to_the_default_with_a_warning():
         }
     )
     assert cfg.config_mode == "inherit" and cfg.access == "toolless"
-    assert cfg.reasoning_effort == "xhigh" and cfg.max_budget_usd == 1.0
+    assert cfg.reasoning_effort == "medium" and cfg.max_budget_usd == 1.0
     assert cfg.supported_majors == frozenset({2})
     assert len(cfg.warnings) == 5 and all("using" in w for w in cfg.warnings)
     for w in cfg.warnings:

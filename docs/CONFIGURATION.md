@@ -184,7 +184,7 @@ Former names, no longer read: `CLAUDE_IN_CODEX_MODEL`.
 ### `AMICUS_CLAUDE_REASONING_EFFORT`
 
 Default reasoning effort when a call omits `reasoning_effort`: low | medium | high | xhigh | max.
-Default: `xhigh`.
+Default: `medium`.
 Former names, no longer read: `CLAUDE_IN_CODEX_EFFORT`.
 
 ### `AMICUS_CLAUDE_MAX_BUDGET_USD`

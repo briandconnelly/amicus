@@ -22,15 +22,15 @@ pytestmark = pytest.mark.integration
 
 _VERDICTS = ("pass", "concerns", "fail", "unknown")
 
-# Issue #62. The gate pins a lower reasoning effort than the product default
-# (`contract.DEFAULT_EFFORT`, xhigh) because at xhigh these calls are not bounded: a 37-57s median
-# with a tail that runs away rather than finishing late. On 2026-09-13 (claude 2.1.270) one xhigh
-# consult ran 535s and stopped only at its $1.00 budget, having spent $1.66. The same consult and
-# review at medium went 10 for 10 in 15-40s at about $0.09 each, with findings every time. This
-# gate proves amicus's plumbing against the real CLI, not the model's depth. The default
-# `--effort xhigh` token is pinned hermetically by tests/test_claude_adapter.py, and
-# test_every_effort_amicus_sends_is_accepted_live checks, without spending, that the installed
-# CLI still accepts every effort amicus can send, xhigh included.
+# Issue #62. The gate pins its own reasoning effort rather than following the product default
+# (`contract.DEFAULT_EFFORT`, medium since #654), because at xhigh these calls are not bounded: a
+# 37-57s median with a tail that runs away rather than finishing late. On 2026-09-13 (claude
+# 2.1.270) one xhigh consult ran 535s and stopped only at its $1.00 budget, having spent $1.66. The
+# same consult and review at medium went 10 for 10 in 15-40s at about $0.09 each, with findings
+# every time. This gate proves amicus's plumbing against the real CLI, not the model's depth. The
+# default `--effort` token is pinned hermetically by tests/test_claude_adapter.py, and
+# test_every_effort_amicus_sends_is_accepted_live checks, without spending, that the installed CLI
+# still accepts every effort amicus can send, xhigh included.
 _LIVE_EFFORT = "medium"
 # 4.5x the slowest medium run measured (40.0s): room for a slow draw, and still a bound on a
 # runaway, which is what a live budget is for.
