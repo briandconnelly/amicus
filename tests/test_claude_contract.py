@@ -50,7 +50,7 @@ def test_vocabularies():
     assert {"inherit", "scoped", "safe"} == contract.LOGIN_MODES
     assert contract.ACCESS_MODES == ("toolless", "readonly")
     assert contract.VALID_EFFORTS == ("low", "medium", "high", "xhigh", "max")
-    assert contract.DEFAULT_EFFORT == "xhigh" and contract.DEFAULT_CONFIG_MODE == "inherit"
+    assert contract.DEFAULT_EFFORT == "medium" and contract.DEFAULT_CONFIG_MODE == "inherit"
     assert contract.DEFAULT_ACCESS == "toolless"
     assert (contract.MIN_BUDGET_USD, contract.MAX_BUDGET_USD) == (0.01, 5.0)
     assert contract.DEFAULT_MAX_BUDGET_USD == 1.0

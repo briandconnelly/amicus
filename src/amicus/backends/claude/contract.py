@@ -93,7 +93,7 @@ HOOK_SETTINGS_FILES = (".claude/settings.json", ".claude/settings.local.json")
 
 # --- Reasoning effort, budget, versions -----------------------------------------------------
 VALID_EFFORTS = ("low", "medium", "high", "xhigh", "max")
-DEFAULT_EFFORT = "xhigh"
+DEFAULT_EFFORT = "medium"
 DEFAULT_MAX_BUDGET_USD = 1.00
 MIN_BUDGET_USD, MAX_BUDGET_USD = 0.01, 5.00
 # Advisory: a mismatch warns on amicus_backends, never blocks.

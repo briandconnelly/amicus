@@ -193,7 +193,7 @@ async def test_prepare_stages_stdin_prompt_and_constant_argv(pinned_claude_bin, 
         assert p.argv[:5] == ("/CLAUDE", "-p", "--output-format", "json", "--no-chrome")
         assert p.argv[p.argv.index("--append-system-prompt") + 1] == adversarial.CRITIC_GUARDRAILS
         assert p.argv[p.argv.index("--model") + 1] == "sonnet"
-        assert p.argv[p.argv.index("--effort") + 1] == "xhigh"
+        assert p.argv[p.argv.index("--effort") + 1] == "medium"
         assert p.argv[p.argv.index("--max-budget-usd") + 1] == "1.0"
         assert p.argv[p.argv.index("--tools") + 1] == ""
         assert "Focus on locking." not in " ".join(p.argv)  # rule 18: never on argv

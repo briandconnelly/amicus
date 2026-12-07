@@ -49,7 +49,7 @@ def test_options_carry_defaults_and_applicability(pinned_claude_bin):
     assert set(by_name) == {"config_mode", "access", "max_budget_usd", "model", "reasoning_effort"}
     assert by_name["config_mode"].default == "safe"
     assert by_name["max_budget_usd"].default == 0.5 and by_name["model"].default == "opus"
-    assert by_name["reasoning_effort"].default == "xhigh"
+    assert by_name["reasoning_effort"].default == "medium"
     access = {
         verb: o.default for o in plugin.options if o.name == "access" for verb in o.applies_to
     }
