@@ -39,6 +39,8 @@ per-change, as its own lead says.
 
 - The workspace roots probe now gives up after 5 seconds, so a client that advertises roots and
   never answers `roots/list` no longer stalls every call before its workspace resolves (#667).
+  The MCP SDK then sends the client a cancellation with its own 5-second budget, so a client whose
+  connection is also stuck can still hold a call for about 10 seconds.
   A failed probe still reports `roots_source: probe_failed`, and now logs one line naming a fixed
   reason, the exception type and the host when it is a known one; it never logs the client's
   declared name, the error's message or any path, and it warns once per reason and host, then

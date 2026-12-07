@@ -472,6 +472,13 @@ async def test_a_peer_that_never_replies_fails_the_probe_within_the_deadline(
     assert "reason=deadline_exceeded" in line
 
 
+async def test_a_transport_timeout_is_not_reported_as_the_probe_deadline(probe_log):
+    session = _ProbeSession([TimeoutError()])
+    assert await ws.roots_from_ctx(_Ctx(session)) == ([], "probe_failed")
+    (line,) = probe_log()
+    assert "reason=transport_timeout" in line and "error_type=TimeoutError" in line
+
+
 async def test_cancellation_from_outside_the_probe_propagates(probe_log):
     returned = []
     with anyio.move_on_after(0.05) as scope:

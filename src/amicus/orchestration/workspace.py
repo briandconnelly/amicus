@@ -235,7 +235,9 @@ def _session(ctx: Any) -> Any | None:
         return None
 
 
-# How long a `roots/list` request may take, send and reply together (#667).
+# How long a `roots/list` request may take, send and reply together (#667). On expiry the
+# MCP SDK still sends the peer a shielded courtesy cancel with its own 5 s budget, so a peer
+# whose transport is also wedged can hold a call for about twice this.
 ROOTS_PROBE_TIMEOUT_SECONDS = 5.0
 
 _MCP_ERROR_LABELS = {
@@ -248,9 +250,12 @@ _MCP_ERROR_LABELS = {
 _WARNED_PROBE_FAILURES: set[tuple[str, str]] = set()
 
 
-def _probe_failure_reason(exc: BaseException) -> str:
-    if isinstance(exc, TimeoutError):
+def _probe_failure_reason(exc: BaseException, *, deadline_hit: bool) -> str:
+    if deadline_hit:
         return "deadline_exceeded"
+    if isinstance(exc, TimeoutError):
+        # The SDK propagates a transport write timeout raw, before our deadline (#666).
+        return "transport_timeout"
     if isinstance(exc, MCPError):
         return _MCP_ERROR_LABELS.get(exc.error.code, "mcp_error")
     return "exception"
@@ -263,10 +268,11 @@ def _client_label(name: str | None) -> str:
     return HOST_DISPLAY_NAMES.get(key, "unknown")
 
 
-def _log_probe_failure(exc: BaseException, client_name: str | None) -> None:
+def _log_probe_failure(exc: BaseException, client_name: str | None, *, deadline_hit: bool) -> None:
     """One fixed message: a reason label, the exception's type and an allowlisted client
     label. Never the exception's message or data, the roots, or any path (#666)."""
-    reason, client = _probe_failure_reason(exc), _client_label(client_name)
+    reason = _probe_failure_reason(exc, deadline_hit=deadline_hit)
+    client = _client_label(client_name)
     key = (reason, client)
     first = key not in _WARNED_PROBE_FAILURES
     _WARNED_PROBE_FAILURES.add(key)
@@ -289,18 +295,21 @@ async def roots_from_ctx(ctx: Any) -> tuple[list[str], RootsSource]:
     capabilities = getattr(session, "client_capabilities", None)
     if capabilities is None or getattr(capabilities, "roots", None) is None:
         return [], "not_negotiated"
+    deadline = anyio.CancelScope(deadline=anyio.current_time() + ROOTS_PROBE_TIMEOUT_SECONDS)
     try:
         # The SDK's list_roots sends with no timeout, so a client that advertises roots
         # and never answers would stall every call before its workspace resolves (#667).
-        with anyio.fail_after(ROOTS_PROBE_TIMEOUT_SECONDS):
+        with deadline:
             roots = (await session.list_roots()).roots
+        if deadline.cancelled_caught:
+            raise TimeoutError
     except NoBackChannelError:
         # A 2026-07-28 connection (or stateless HTTP) cannot carry a server-initiated
         # request at all, whatever the client advertised, so roots were never on offer
         # (issue #653).
         return [], "not_negotiated"
     except Exception as exc:  # cancellation from outside is a BaseException: it propagates
-        _log_probe_failure(exc, client_name_from_ctx(ctx))
+        _log_probe_failure(exc, client_name_from_ctx(ctx), deadline_hit=deadline.cancelled_caught)
         return [], "probe_failed"
     paths: list[str] = []
     for root in roots:
