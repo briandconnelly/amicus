@@ -20,6 +20,14 @@ per-change, as its own lead says.
 
 ## [Unreleased]
 
+## [0.19.0] - 2026-12-06
+
+This release adds a required `baseline` to every delegate result, counts cache tokens in
+`meta.usage.input_tokens` on every backend, adds `slug_contains` to `amicus_models`, and supports
+codex 0.174 and pi 1.8. It breaks: `RESULT_FORMAT` moves from 10 to 11, so fetch or consume
+results a 0.18.0 server stored before upgrading, and the fingerprint moves to
+`amicus/0.1/schema-86`.
+
 ### Added
 
 - **Surface:** `amicus_models`'s `query` takes `slug_contains`, which keeps rows whose slug contains it
@@ -2462,7 +2470,8 @@ per-change rather than net, so they also name intermediate states that no releas
 - The tagged publish path to pypi.org has never run. Only the TestPyPI dispatch path has been exercised.
 - Eval scenario S6 in `skills/collaborating-with-amicus/tests/scenarios.md` passed on one run (status: `pass`, validated by that run alone); an M7 follow-up run against the current skill text did not isolate the still-open F3 finding, so F3 remains open. S7 (real-host approval friction) has failed both of its recorded runs (status: `fail`); an M7 zero-spend recheck reached neither a pass nor a fail and is recorded as inconclusive, so it does not move S7's status. See their `status` fields and ADR 0012.
 
-[Unreleased]: https://github.com/briandconnelly/amicus/compare/v0.18.0...HEAD
+[Unreleased]: https://github.com/briandconnelly/amicus/compare/v0.19.0...HEAD
+[0.19.0]: https://github.com/briandconnelly/amicus/compare/v0.18.0...v0.19.0
 [0.18.0]: https://github.com/briandconnelly/amicus/compare/v0.17.0...v0.18.0
 [0.17.0]: https://github.com/briandconnelly/amicus/compare/v0.16.0...v0.17.0
 [0.16.0]: https://github.com/briandconnelly/amicus/compare/v0.15.0...v0.16.0
