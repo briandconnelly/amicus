@@ -226,6 +226,14 @@ class JobCapReached(Exception):
 # meta.json; a record whose owner differs was started by some other/earlier process.
 _PROCESS_OWNER = uuid4().hex
 
+# Worker PIDs a supervisor thread (`_supervise`) has reaped, so the PID is free for the
+# OS to reuse. `_is_running` reads a PID here as not running before it probes, because
+# after the reap a `kill(0)` probe could find an unrelated process that took the PID.
+# The lock makes "reap, then record" one step from `_is_running`'s view (#658).
+_REAP_LOCK = threading.Lock()
+_REAPED: set[int] = set()
+_REAP_POLL_SECONDS = 0.5
+
 # Default poll/backoff interval (ms) a job advertises to clients. The single source
 # for this value; `jobs.polling` reads it to build the hint a tool result carries.
 DEFAULT_POLL_AFTER_MS = 1000
@@ -354,16 +362,19 @@ def _is_running(pid: int | None) -> bool:
     """
     if not pid:
         return False
-    try:
-        reaped, _ = os.waitpid(pid, os.WNOHANG)
-        if reaped == pid:
+    with _REAP_LOCK:
+        if pid in _REAPED:
+            return False  # our supervisor reaped it; the PID may now be someone else's
+        try:
+            reaped, _ = os.waitpid(pid, os.WNOHANG)
+            if reaped == pid:
+                return False
+            if reaped == 0:
+                return True
+        except ChildProcessError:
+            pass  # not our child — use the liveness probe below
+        except OSError:
             return False
-        if reaped == 0:
-            return True
-    except ChildProcessError:
-        pass  # not our child — use the liveness probe below
-    except OSError:
-        return False
     return _pid_alive(pid)
 
 
@@ -499,13 +510,28 @@ def _supervise(proc: subprocess.Popen, stdin_text: str | None) -> None:
     Runs on a daemon thread: feeds stdin when there is any, then waits, so the
     worker is reaped as soon as it exits even on an idle server, and its ``Popen``
     is never collected while running (which emits a ``ResourceWarning``). This is
-    the one blocking wait on the worker; ``_is_running`` may reap it first with a
-    nonblocking ``waitpid``, in which case ``wait`` sees ``ChildProcessError`` and
-    CPython records the process as exited."""
+    the only wait on the worker besides ``_is_running``'s. Each nonblocking reap and
+    the record of its PID in ``_REAPED`` happen together under ``_REAP_LOCK``, so
+    ``_is_running`` never sees the PID freed but unrecorded, when an unrelated process
+    could already hold it. It polls because a blocking wait would free the PID before
+    the lock could be taken, and ``os.waitid(WNOWAIT)``, which could wait without
+    reaping, is missing on macOS before Python 3.13. If ``_is_running`` reaps the
+    worker first, ``poll`` sees ``ChildProcessError`` and CPython records the process
+    as exited; that PID is not recorded, as before this thread existed."""
     if stdin_text is not None:
         _write_stdin(proc, stdin_text)
-    with contextlib.suppress(OSError):
-        proc.wait()
+    while True:
+        with _REAP_LOCK:
+            try:
+                reaped, status = os.waitpid(proc.pid, os.WNOHANG)
+            except OSError:
+                proc.poll()  # reaped elsewhere: let CPython mark the Popen finished
+                return
+            if reaped == proc.pid:
+                proc.returncode = os.waitstatus_to_exitcode(status)
+                _REAPED.add(proc.pid)
+                return
+        time.sleep(_REAP_POLL_SECONDS)
 
 
 @dataclass
@@ -1121,6 +1147,8 @@ class JobStore:
                 ef.close()
             shutil.rmtree(jd, ignore_errors=True)
             raise
+        with _REAP_LOCK:
+            _REAPED.discard(proc.pid)  # a new worker of ours took a recycled PID
         # From here a paid worker exists: every failure until its record is written
         # (closing the log, starting the stdin thread, writing meta.json) rolls it back.
         try:
