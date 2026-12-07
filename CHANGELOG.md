@@ -37,6 +37,13 @@ per-change, as its own lead says.
 
 ### Fixed
 
+- The workspace roots probe now gives up after 5 seconds, so a client that advertises roots and
+  never answers `roots/list` no longer stalls every call before its workspace resolves (#667).
+  A failed probe still reports `roots_source: probe_failed`, and now logs one line naming a fixed
+  reason, the exception type and the host when it is a known one; it never logs the client's
+  declared name, the error's message or any path, and it warns once per reason and host, then
+  logs at debug (#666).
+
 - A detached job worker is now reaped as soon as it exits, rather than at the next status poll or
   process spawn, so an idle server no longer keeps a finished worker as a zombie (#658). Stdin
   and output pipes to a backend subprocess are now closed even when the child exits without

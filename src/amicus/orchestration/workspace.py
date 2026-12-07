@@ -11,13 +11,18 @@ internal_error. Roots resolve on handshake-era connections only (the 2026-07-28
 
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 from urllib.parse import unquote, urlparse
 
-from mcp.shared.exceptions import NoBackChannelError
+import anyio
+from mcp.shared.exceptions import MCPError, NoBackChannelError
+from mcp_types import CONNECTION_CLOSED, METHOD_NOT_FOUND, REQUEST_TIMEOUT
 
+from amicus import obs
+from amicus.orchestration.prompts import HOST_DISPLAY_NAMES
 from amicus.schemas.params import WORKSPACE_SCOPE
 
 if TYPE_CHECKING:  # pragma: no cover
@@ -230,6 +235,51 @@ def _session(ctx: Any) -> Any | None:
         return None
 
 
+# How long a `roots/list` request may take, send and reply together (#667).
+ROOTS_PROBE_TIMEOUT_SECONDS = 5.0
+
+_MCP_ERROR_LABELS = {
+    METHOD_NOT_FOUND: "method_not_found",
+    REQUEST_TIMEOUT: "request_timeout",
+    CONNECTION_CLOSED: "connection_closed",
+}
+# (reason, client) pairs already warned about in this process: job polling probes on
+# every call, so each pair warns once and repeats at debug (#666).
+_WARNED_PROBE_FAILURES: set[tuple[str, str]] = set()
+
+
+def _probe_failure_reason(exc: BaseException) -> str:
+    if isinstance(exc, TimeoutError):
+        return "deadline_exceeded"
+    if isinstance(exc, MCPError):
+        return _MCP_ERROR_LABELS.get(exc.error.code, "mcp_error")
+    return "exception"
+
+
+def _client_label(name: str | None) -> str:
+    """A known host's fixed display name, else "unknown": `clientInfo.name` is peer-supplied
+    text and the log formatter passes strings through, so it is never logged itself (#666)."""
+    key = name.strip().lower() if isinstance(name, str) else ""
+    return HOST_DISPLAY_NAMES.get(key, "unknown")
+
+
+def _log_probe_failure(exc: BaseException, client_name: str | None) -> None:
+    """One fixed message: a reason label, the exception's type and an allowlisted client
+    label. Never the exception's message or data, the roots, or any path (#666)."""
+    reason, client = _probe_failure_reason(exc), _client_label(client_name)
+    key = (reason, client)
+    first = key not in _WARNED_PROBE_FAILURES
+    _WARNED_PROBE_FAILURES.add(key)
+    obs.get_logger(__name__).log(
+        logging.WARNING if first else logging.DEBUG,
+        "roots probe failed (reason=%s, error_type=%s, client=%s); "
+        "workspace resolution continues without client roots",
+        reason,
+        obs.safe_type_name(exc),
+        client,
+    )
+
+
 async def roots_from_ctx(ctx: Any) -> tuple[list[str], RootsSource]:
     """Absolute local paths from the client's file:// roots, plus which of three states
     produced them: client | not_negotiated | probe_failed."""
@@ -240,13 +290,17 @@ async def roots_from_ctx(ctx: Any) -> tuple[list[str], RootsSource]:
     if capabilities is None or getattr(capabilities, "roots", None) is None:
         return [], "not_negotiated"
     try:
-        roots = (await session.list_roots()).roots
+        # The SDK's list_roots sends with no timeout, so a client that advertises roots
+        # and never answers would stall every call before its workspace resolves (#667).
+        with anyio.fail_after(ROOTS_PROBE_TIMEOUT_SECONDS):
+            roots = (await session.list_roots()).roots
     except NoBackChannelError:
         # A 2026-07-28 connection (or stateless HTTP) cannot carry a server-initiated
         # request at all, whatever the client advertised, so roots were never on offer
         # (issue #653).
         return [], "not_negotiated"
-    except Exception:
+    except Exception as exc:  # cancellation from outside is a BaseException: it propagates
+        _log_probe_failure(exc, client_name_from_ctx(ctx))
         return [], "probe_failed"
     paths: list[str] = []
     for root in roots:

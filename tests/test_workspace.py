@@ -3,14 +3,20 @@ server cwd only under the operator opt-in, always disclosed."""
 
 from __future__ import annotations
 
+import logging
 import os
 import subprocess
 from pathlib import Path
 from types import SimpleNamespace
 
+import anyio
+import pytest
 from fastmcp import Client, Context, FastMCP
+from mcp.shared.exceptions import MCPError, NoBackChannelError
 from mcp.types import ClientCapabilities, Implementation, InitializeRequestParams
+from mcp_types import CONNECTION_CLOSED, METHOD_NOT_FOUND, REQUEST_TIMEOUT
 
+from amicus import obs
 from amicus.orchestration import workspace as ws
 from amicus.schemas.params import WORKSPACE_REASONS, WORKSPACE_SCOPE
 
@@ -370,3 +376,112 @@ async def test_roots_probe_on_a_2026_connection_is_not_negotiated():
         assert modern.protocol_version == "2026-07-28"
         out = (await modern.call_tool("probe", {})).structured_content
         assert out == {"roots": [], "source": "not_negotiated"}
+
+
+# --- #666 / #667: the roots probe's deadline and its failure log ----------------------------
+
+_HOSTILE = "evil\n2026-01-01 WARNING amicus: forged /Users/secret"
+
+
+class _ProbeSession(_Session):
+    """Advertises roots; each list_roots call runs the next behaviour in ``plan``."""
+
+    def __init__(self, plan, name=None):
+        super().__init__(SimpleNamespace(roots=True), name=name)
+        self._plan = list(plan)
+
+    async def list_roots(self):
+        step = self._plan.pop(0)
+        if step == "hang":
+            await anyio.sleep_forever()
+        if isinstance(step, BaseException):
+            raise step
+        return SimpleNamespace(roots=[SimpleNamespace(uri=u) for u in step])
+
+
+@pytest.fixture
+def probe_log(monkeypatch):
+    """Capture the probe logger's formatted records through the production formatter."""
+    monkeypatch.setattr(ws, "_WARNED_PROBE_FAILURES", set())
+    records: list[logging.LogRecord] = []
+    handler = logging.Handler(level=logging.DEBUG)
+    handler.emit = records.append
+    logger = logging.getLogger(ws.__name__)
+    old_level = logger.level
+    logger.setLevel(logging.DEBUG)
+    logger.addHandler(handler)
+    formatter = obs.PolicyFormatter("%(levelname)s %(message)s")
+    yield lambda: [formatter.format(r) for r in records]
+    logger.removeHandler(handler)
+    logger.setLevel(old_level)
+
+
+async def test_a_failed_probe_logs_fixed_labels_and_nothing_the_peer_wrote(probe_log):
+    session = _ProbeSession([RuntimeError(_HOSTILE)], name=_HOSTILE)
+    assert await ws.roots_from_ctx(_Ctx(session)) == ([], "probe_failed")
+    (line,) = probe_log()
+    assert line.startswith("WARNING ")
+    assert "reason=exception" in line and "error_type=RuntimeError" in line
+    assert "client=unknown" in line
+    assert "evil" not in line and "forged" not in line and "/Users" not in line
+
+
+@pytest.mark.parametrize(
+    ("code", "label"),
+    [
+        (METHOD_NOT_FOUND, "method_not_found"),
+        (REQUEST_TIMEOUT, "request_timeout"),
+        (CONNECTION_CLOSED, "connection_closed"),
+        (-31999, "mcp_error"),
+    ],
+)
+async def test_an_mcp_error_logs_its_code_as_a_fixed_label(probe_log, code, label):
+    exc = MCPError(code=code, message=_HOSTILE, data={"path": "/Users/secret"})
+    session = _ProbeSession([exc], name="claude-code")
+    assert await ws.roots_from_ctx(_Ctx(session)) == ([], "probe_failed")
+    (line,) = probe_log()
+    assert f"reason={label}" in line and "client=Claude Code" in line
+    assert "evil" not in line and "secret" not in line
+
+
+async def test_a_repeated_failure_warns_once_then_logs_at_debug(probe_log):
+    session = _ProbeSession([RuntimeError("x"), RuntimeError("y")])
+    await ws.roots_from_ctx(_Ctx(session))
+    await ws.roots_from_ctx(_Ctx(session))
+    assert [line.split()[0] for line in probe_log()] == ["WARNING", "DEBUG"]
+
+
+async def test_no_capability_no_back_channel_and_empty_roots_log_nothing(probe_log):
+    assert await ws.roots_from_ctx(_Ctx(_Session(SimpleNamespace(roots=None)))) == (
+        [],
+        "not_negotiated",
+    )
+    no_channel = _ProbeSession([NoBackChannelError("roots/list")])
+    assert await ws.roots_from_ctx(_Ctx(no_channel)) == ([], "not_negotiated")
+    assert await ws.roots_from_ctx(_Ctx(_ProbeSession([[]]))) == ([], "client")
+    assert probe_log() == []
+
+
+async def test_a_peer_that_never_replies_fails_the_probe_within_the_deadline(
+    probe_log, monkeypatch
+):
+    monkeypatch.setattr(ws, "ROOTS_PROBE_TIMEOUT_SECONDS", 0.05)
+    with anyio.fail_after(5):
+        assert await ws.roots_from_ctx(_Ctx(_ProbeSession(["hang"]))) == ([], "probe_failed")
+    (line,) = probe_log()
+    assert "reason=deadline_exceeded" in line
+
+
+async def test_cancellation_from_outside_the_probe_propagates(probe_log):
+    returned = []
+    with anyio.move_on_after(0.05) as scope:
+        returned.append(await ws.roots_from_ctx(_Ctx(_ProbeSession(["hang"]))))
+    assert scope.cancelled_caught and returned == []
+    assert probe_log() == []
+
+
+async def test_a_later_probe_on_the_same_session_can_succeed(probe_log, monkeypatch):
+    monkeypatch.setattr(ws, "ROOTS_PROBE_TIMEOUT_SECONDS", 0.05)
+    session = _ProbeSession(["hang", ["file:///repo"]])
+    assert await ws.roots_from_ctx(_Ctx(session)) == ([], "probe_failed")
+    assert await ws.roots_from_ctx(_Ctx(session)) == (["/repo"], "client")
