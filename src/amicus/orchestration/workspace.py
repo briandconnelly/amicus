@@ -16,6 +16,8 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 from urllib.parse import unquote, urlparse
 
+from mcp.shared.exceptions import NoBackChannelError
+
 from amicus.schemas.params import WORKSPACE_SCOPE
 
 if TYPE_CHECKING:  # pragma: no cover
@@ -239,6 +241,11 @@ async def roots_from_ctx(ctx: Any) -> tuple[list[str], RootsSource]:
         return [], "not_negotiated"
     try:
         roots = (await session.list_roots()).roots
+    except NoBackChannelError:
+        # A 2026-07-28 connection (or stateless HTTP) cannot carry a server-initiated
+        # request at all, whatever the client advertised, so roots were never on offer
+        # (issue #653).
+        return [], "not_negotiated"
     except Exception:
         return [], "probe_failed"
     paths: list[str] = []
