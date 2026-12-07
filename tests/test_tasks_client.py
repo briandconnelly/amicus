@@ -54,6 +54,8 @@ def app(tmp_path, fake_codex, fake_claude, monkeypatch):
         "FAKE_CLAUDE_SLEEP",
         "FAKE_CLAUDE_AUTH_EXIT",
         "FAKE_CLAUDE_HELP_OMIT",
+        "FAKE_CLAUDE_PROMPT_FILE",
+        "FAKE_CLAUDE_ARGV_FILE",
     ):
         monkeypatch.delenv(key, raising=False)
     monkeypatch.setattr(lifecycle, "SYNC_POLL_INTERVAL_S", 0.02)
