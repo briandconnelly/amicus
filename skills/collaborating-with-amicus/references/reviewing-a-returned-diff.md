@@ -46,7 +46,7 @@ outside the returned diff.
 | OS sandbox | yes — codex's `workspace-write` | **none** |
 | Network egress during the run | **blocked** — amicus pins `sandbox_workspace_write.network_access=false` | **not blocked** |
 | Writes bounded to the worktree | no — the sandbox also permits the OS temp roots (`/tmp`, `$TMPDIR`) | no — the worktree sets pi's working directory, not its reach, and a shell command pi starts can outlive the run (below) |
-| Approvals | codex's own | none |
+| Approvals | **none granted** — amicus pins `approval_policy=never`, so a command that needs approval is declined | none |
 
 **So an inference from blocked egress holds for `codex` only, and only for operations that
 actually reach a network service** — a push or fetch against a remote host, an install from a

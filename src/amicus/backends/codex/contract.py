@@ -124,7 +124,8 @@ WORKSPACE_WRITE_SCOPE_FACT = (
 # zero-spend startup failure. Emitted only on runs that carry a `-c` override (the plugin
 # pins below, or an operator `-c`): at `inherit` isolation it also hard-fails on an
 # unknown key anywhere in the user's own config.toml, so an override-free run must not
-# carry it.
+# carry it. Since the approval_policy pin (#650) every model-bearing run carries one, so
+# every model-bearing run is strict.
 STRICT_CONFIG_FLAG = "--strict-config"
 
 # --- Flag classes -----------------------------------------------------------------------
@@ -159,8 +160,20 @@ MODEL_REASONING_EFFORT_CONFIG_KEY = "model_reasoning_effort"
 WORKSPACE_WRITE_NETWORK_ACCESS_CONFIG_KEY = "sandbox_workspace_write.network_access"
 WORKSPACE_WRITE_WRITABLE_ROOTS_CONFIG_KEY = "sandbox_workspace_write.writable_roots"
 DEVELOPER_INSTRUCTIONS_CONFIG_KEY = "developer_instructions"
+# Pinned on every model-bearing run (#650): through 0.172.0 `codex exec` forced `never`
+# unless the user's config named `approvals_reviewer = "auto_review"`, and from 0.174.0 it
+# honors any configured policy, so without the pin a reviewer the user configured could
+# grant an escalation the sandbox guarantees above assume never happens.
+APPROVAL_POLICY_CONFIG_KEY = "approval_policy"
+APPROVAL_POLICY_PINNED_VALUE = '"never"'
+APPROVAL_POLICY_FACT = (
+    "Every model-bearing run pins approval_policy to never, whatever the user's Codex "
+    "config or isolation option says, so no approval reviewer can widen the sandbox; a "
+    "command that would need approval is declined instead."
+)
 PLUGIN_OWNED_CONFIG_KEYS = frozenset(
     {
+        APPROVAL_POLICY_CONFIG_KEY,
         MODEL_REASONING_EFFORT_CONFIG_KEY,
         WORKSPACE_WRITE_NETWORK_ACCESS_CONFIG_KEY,
         WORKSPACE_WRITE_WRITABLE_ROOTS_CONFIG_KEY,
@@ -529,7 +542,8 @@ CONTRACT = _pc.BackendContract(
     readonly_honesty_statement=(
         "Read-only runs under codex's --sandbox read-only OS sandbox. Redaction of "
         "gathered diffs and returned output is best-effort defense-in-depth; it never "
-        f"covers supplied inputs or files Codex reads itself. {READ_SCOPE_FACT}"
+        f"covers supplied inputs or files Codex reads itself. {READ_SCOPE_FACT} "
+        f"{APPROVAL_POLICY_FACT}"
     ),
     implicit_context_disclosure=IMPLICIT_CONTEXT_DISCLOSURE,
     structured_output="argv_flag",

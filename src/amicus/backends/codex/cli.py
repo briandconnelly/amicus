@@ -60,12 +60,17 @@ def build_exec_command(
 ) -> tuple[list[str], list[str]]:
     """The `codex exec` invocation; the prompt rides stdin (trailing `-`). Returns
     (argv, dropped_help_gated_flags). Plugin-owned tokens precede operator extra args;
-    `--strict-config` rides only when a `-c` override does."""
+    `--strict-config` rides with the `-c` overrides, and the approval pin is one on every
+    run."""
     tokens = [codex_bin, *contract.EXEC_SUBCOMMAND, "--json", "--sandbox", sandbox, "--cd", cwd]
     tokens += ["--output-last-message", output_last_message_path, "--ephemeral"]
-    plugin_config_override = False
     for feature in contract.MODEL_RUN_DISABLED_FEATURES:
         tokens += [contract.DISABLE_FEATURE_FLAG, feature]
+    tokens += [
+        "-c",
+        f"{contract.APPROVAL_POLICY_CONFIG_KEY}={contract.APPROVAL_POLICY_PINNED_VALUE}",
+    ]
+    plugin_config_override = True
     if sandbox == contract.SANDBOX_WORKSPACE_WRITE:
         tokens += ["-c", f"{contract.WORKSPACE_WRITE_NETWORK_ACCESS_CONFIG_KEY}=false"]
         tokens += ["-c", f"{contract.WORKSPACE_WRITE_WRITABLE_ROOTS_CONFIG_KEY}=[]"]
@@ -109,7 +114,7 @@ def plugin_config_keys_for(
     *, sandbox: str, reasoning_effort: str | None, developer_instructions: str | None
 ) -> frozenset[str]:
     """The `-c` KEYS build_exec_command emits for a run of this shape."""
-    keys: set[str] = set()
+    keys: set[str] = {contract.APPROVAL_POLICY_CONFIG_KEY}
     if sandbox == contract.SANDBOX_WORKSPACE_WRITE:
         keys.add(contract.WORKSPACE_WRITE_NETWORK_ACCESS_CONFIG_KEY)
         keys.add(contract.WORKSPACE_WRITE_WRITABLE_ROOTS_CONFIG_KEY)
@@ -387,6 +392,13 @@ def classify_failure(
         return _strict_config_failure(strict, extra_args)
     retired = contract.parse_unsupported_config_setting(run.stderr)
     if retired is not None:
+        owned = plugin_config_keys
+        if retired.key == contract.APPROVAL_POLICY_CONFIG_KEY and retired.value.strip(
+            '"'
+        ) != contract.APPROVAL_POLICY_PINNED_VALUE.strip('"'):
+            # amicus sends approval_policy on every run, but only ever as "never": a retired
+            # value codex names is some other layer's, such as the user's own config (#650).
+            owned = owned - {contract.APPROVAL_POLICY_CONFIG_KEY}
         return _config_value_failure(
             retired.key,
             what_is_wrong=(
@@ -398,7 +410,7 @@ def classify_failure(
                 + _CONFIG_VALUE_REPAIR_TAIL
             ),
             extra=extra_args,
-            plugin_config_keys=plugin_config_keys,
+            plugin_config_keys=owned,
         )
     invalid = contract.parse_invalid_config_value(run.stderr)
     if invalid is not None:

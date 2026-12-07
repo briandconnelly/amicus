@@ -820,7 +820,7 @@ def pinned_keys() -> frozenset[str]:
 
 def _pinned_argv(binary: str, scratch: Scratch) -> list[str]:
     """The argv amicus itself builds for a workspace-write run with effort and instructions:
-    all four pins, every disable, and `--strict-config`."""
+    all five pins, every disable, and `--strict-config`."""
     argv, _dropped = codex_cli.build_exec_command(
         codex_bin=binary,
         cwd=str(scratch.work),

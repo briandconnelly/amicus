@@ -36,10 +36,11 @@ def test_disabled_features_are_ordered_and_always_send():
     assert not set(c.ALWAYS_SEND_FLAGS) & set(c.HELP_GATED_FLAGS)
 
 
-def test_plugin_owned_config_keys_are_the_four_pins():
+def test_plugin_owned_config_keys_are_the_five_pins():
     assert (
         frozenset(
             {
+                "approval_policy",
                 "model_reasoning_effort",
                 "sandbox_workspace_write.network_access",
                 "sandbox_workspace_write.writable_roots",
