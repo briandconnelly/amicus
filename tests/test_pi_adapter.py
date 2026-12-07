@@ -716,3 +716,28 @@ def test_default_effort_is_medium_only_where_the_catalog_lists_it():
     assert backend.default_effort("openrouter/not/listed") is None
     assert backend.default_effort(None) is None
     assert pf.make_backend(catalog="unreadable").default_effort(pf.MODEL) is None
+
+
+@pytest.mark.parametrize("model", ["--list-models", "@notes.md"])
+def test_default_effort_never_probes_an_argv_unsafe_model(model):
+    calls: list = []
+    assert pf.make_backend(calls=calls).default_effort(model) is None
+    assert calls == []
+
+
+def test_default_effort_follows_the_levels_the_model_advertises():
+    import dataclasses
+
+    from amicus.plugin import ModelEntry
+
+    def backend(advertised):
+        row = ModelEntry(
+            slug=pf.MODEL,
+            supported_reasoning_efforts=contract.EFFORTS,
+            advertised_reasoning_efforts=advertised,
+        )
+        return pf.make_backend(catalog=dataclasses.replace(pf.CATALOG, models=(row,)))
+
+    assert backend(("off", "low", "high", "max")).default_effort(pf.MODEL) is None
+    assert backend(("low", "medium")).default_effort(pf.MODEL) == "medium"
+    assert backend(None).default_effort(pf.MODEL) == "medium"

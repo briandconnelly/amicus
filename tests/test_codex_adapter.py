@@ -429,3 +429,16 @@ def test_an_invalid_configured_effort_does_not_fail_conformance(pinned_codex_bin
     assert refused is not None and refused.code == "invalid_reasoning_effort", "control"
     assert backend.validate_request(_req(reasoning_effort="high")) is None
     assert conformance.check_backend(plugin.contract, backend) == []
+
+
+async def test_prepare_keeps_strict_config_off_for_amicus_default_effort(pinned_codex_bin):
+    # #654: the request's implicit flag reaches the command builder.
+    from amicus.backends.codex import contract as codex_contract
+
+    _, backend = cf.make_backend()
+    implicit = _req(reasoning_effort="medium", reasoning_effort_implicit=True)
+    async with backend.prepare(implicit) as p:
+        assert 'model_reasoning_effort="medium"' in p.argv
+        assert codex_contract.STRICT_CONFIG_FLAG not in p.argv
+    async with backend.prepare(_req(reasoning_effort="medium")) as p:
+        assert codex_contract.STRICT_CONFIG_FLAG in p.argv

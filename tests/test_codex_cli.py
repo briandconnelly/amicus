@@ -536,3 +536,15 @@ def test_a_policy_checked_model_is_never_dropped_by_the_help_gate():
     assert cmd[cmd.index(contract.MODEL_FLAG) + 1] == "gpt-5.4" and dropped == []
     cmd, _ = _build(flag_support=_NO_MODEL, require_model_flag=True)
     assert contract.MODEL_FLAG not in cmd
+
+
+def test_amicus_default_effort_alone_never_turns_on_strict_config():
+    # #654: a call that set nothing must not start failing on an unknown key in the user's
+    # config.toml just because amicus filled in its own default effort.
+    effort = f'{contract.MODEL_REASONING_EFFORT_CONFIG_KEY}="medium"'
+    cmd, _ = _build(reasoning_effort="medium", effort_is_default=True)
+    assert effort in cmd and contract.STRICT_CONFIG_FLAG not in cmd
+    cmd, _ = _build(reasoning_effort="medium")
+    assert effort in cmd and contract.STRICT_CONFIG_FLAG in cmd
+    cmd, _ = _build(reasoning_effort="medium", effort_is_default=True, sandbox="workspace-write")
+    assert contract.STRICT_CONFIG_FLAG in cmd  # the write pins still need it

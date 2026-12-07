@@ -366,6 +366,7 @@ def build_request(
         sanitize_aliases=aliases,
         instructions_append=spec.instructions_append,
         require_model_flag=spec.require_model_flag,
+        reasoning_effort_implicit=spec.reasoning_effort_implicit,
     )
 
 

@@ -44,6 +44,7 @@ IDENTITY_EXCLUDE: frozenset[str] = frozenset(
         "keyed",
         "deadline_epoch",
         "require_model_flag",
+        "reasoning_effort_implicit",
     }
 )
 
@@ -91,6 +92,10 @@ class RunSpec:
     # must reach the CLI, never be dropped by a help gate (#547). Not a prompt input, nor
     # part of a keyed identity; a record written before it existed loads as False.
     require_model_flag: bool = False
+    # True when amicus's own default chose reasoning_effort (#654). That default can depend
+    # on a catalog read, so a keyed identity drops the effort it chose: a retry is the same
+    # call whatever the catalog said. Not a prompt input; an older record loads as False.
+    reasoning_effort_implicit: bool = False
     # --- inputs: never persisted, never on argv ---
     question: str | None = None
     task: str | None = None
@@ -117,6 +122,8 @@ class RunSpec:
         """The effective run inputs a keyed start is deduplicated on. Prompt text never
         enters it; only a sha256 of the canonical inputs JSON does."""
         ident = {k: v for k, v in self.public().items() if k not in IDENTITY_EXCLUDE}
+        if self.reasoning_effort_implicit:
+            ident["reasoning_effort"] = None
         digest = hashlib.sha256(idempotency.canonical_json(self.inputs()).encode("utf-8"))
         ident["inputs_digest"] = digest.hexdigest()
         return ident

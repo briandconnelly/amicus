@@ -151,6 +151,7 @@ class CodexBackend:
                 extra_args=self._config.extra_args.tokens,
                 flag_support=self._help_probe.flag_support(),
                 require_model_flag=request.require_model_flag,
+                effort_is_default=request.reasoning_effort_implicit,
             )
             yield PreparedRun(
                 argv=tuple(cmd),

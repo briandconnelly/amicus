@@ -57,10 +57,13 @@ def build_exec_command(
     extra_args: tuple[str, ...] = (),
     flag_support: FlagSupport,
     require_model_flag: bool = False,
+    effort_is_default: bool = False,
 ) -> tuple[list[str], list[str]]:
     """The `codex exec` invocation; the prompt rides stdin (trailing `-`). Returns
     (argv, dropped_help_gated_flags). Plugin-owned tokens precede operator extra args;
-    `--strict-config` rides only when a `-c` override does."""
+    `--strict-config` rides only when a `-c` override does, and amicus's own default effort
+    (`effort_is_default`, #654) does not count: it must not make an unknown key in the
+    user's config.toml fatal for a call that set nothing itself."""
     tokens = [codex_bin, *contract.EXEC_SUBCOMMAND, "--json", "--sandbox", sandbox, "--cd", cwd]
     tokens += ["--output-last-message", output_last_message_path, "--ephemeral"]
     plugin_config_override = False
@@ -85,7 +88,7 @@ def build_exec_command(
             f"{contract.MODEL_REASONING_EFFORT_CONFIG_KEY}="
             f"{json.dumps(reasoning_effort, ensure_ascii=False)}",
         ]
-        plugin_config_override = True
+        plugin_config_override = plugin_config_override or not effort_is_default
     if developer_instructions is not None:
         tokens += [
             "-c",

@@ -452,11 +452,16 @@ async def test_plugin_default_effort_fills_only_what_the_call_and_env_left_unset
     registry = _registry(default_effort=hook)
     prep = await _prep(tmp_path, registry=registry, model="m")
     assert prep.spec.reasoning_effort == "medium" and prep.meta.reasoning_effort == "medium"
-    assert seen == ["m"]
+    assert prep.spec.reasoning_effort_implicit and seen == ["m"]
+    # A keyed retry is the same call whatever the catalog said (#654).
+    assert prep.spec.identity()["reasoning_effort"] is None
     prep = await _prep(tmp_path, registry=registry, model="bare")
     assert prep.spec.reasoning_effort is None and prep.meta.reasoning_effort is None
+    assert not prep.spec.reasoning_effort_implicit
     prep = await _prep(tmp_path, registry=registry, reasoning_effort="high")
     assert prep.spec.reasoning_effort == "high" and seen == ["m", "bare"]
+    assert not prep.spec.reasoning_effort_implicit
+    assert prep.spec.identity()["reasoning_effort"] == "high"
     env_default = _registry(
         default_effort=hook,
         options=(

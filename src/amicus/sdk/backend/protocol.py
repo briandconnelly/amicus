@@ -68,6 +68,10 @@ class RunRequest:
     # a backend that help-gates its model flag sends it anyway rather than dropping it,
     # so an incompatible CLI fails loudly instead of running its own default (amicus #547).
     require_model_flag: bool = False
+    # True when no caller or operator chose ``reasoning_effort`` and amicus's own default
+    # filled it (amicus #654): a backend may then treat it as best-effort, e.g. not let it
+    # turn on stricter config validation the call would otherwise not have had.
+    reasoning_effort_implicit: bool = False
 
 
 @dataclass(frozen=True)
