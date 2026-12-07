@@ -144,11 +144,12 @@ class BackendPlugin:
     # and which carriers (argv, handshake file) hold the prompt on this backend.
     egress: str = ""
     carriers: str = ""
+    api_version: int = PLUGIN_API_VERSION
+    # Appended after api_version so positional construction keeps its meaning.
     # amicus's own effort when neither the call nor the backend's REASONING_EFFORT sets one,
     # given the resolved model (None when the harness picks it); None from the hook, or no
     # hook, sends no effort and leaves it to the harness (#654).
     default_effort: Callable[[str | None], str | None] | None = None
-    api_version: int = PLUGIN_API_VERSION
 
     @property
     def backend_id(self) -> str:

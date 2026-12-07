@@ -470,3 +470,11 @@ async def test_plugin_default_effort_fills_only_what_the_call_and_env_left_unset
     )
     prep = await _prep(tmp_path, registry=env_default)
     assert prep.spec.reasoning_effort == "low" and seen == ["m", "bare"]
+
+
+async def test_default_effort_is_asked_only_after_the_local_checks_pass(tmp_path):
+    # A backend may probe its catalog to answer, so a call refused for free never asks.
+    seen: list = []
+    registry = _registry(default_effort=lambda model: seen.append(model) or "medium")
+    out = await _prep(tmp_path, registry=registry, workspace_root=str(tmp_path / "missing"))
+    assert isinstance(out, dict) and out["ok"] is False and seen == []

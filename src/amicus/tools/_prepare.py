@@ -169,18 +169,20 @@ def _worktree_hint(workspace_root: str, roots: list[str]) -> str:
     )
 
 
-async def _resolve_effort(
-    plugin: BackendPlugin, requested: str | None, defaults: dict[str, Any], model: str | None
+async def _fill_default_effort(
+    plugin: BackendPlugin, effort: str | None, model: str | None, meta: Meta
 ) -> tuple[str | None, bool]:
-    """Per-call value, then the backend's REASONING_EFFORT, then amicus's own default for the
-    model (#654), with whether that default chose it; None leaves it to the harness."""
-    if requested is not None:
-        return requested, False
-    effort = defaults.get("reasoning_effort")
+    """`effort`, or amicus's own default when neither the caller nor the backend's
+    REASONING_EFFORT set one (#654), with whether the default chose it; meta records it.
+    Asked only once the free local checks pass, since a backend may probe its catalog to
+    answer; None leaves the effort to the harness."""
     if effort is not None or plugin.default_effort is None:
         return effort, False
-    effort = await asyncio.to_thread(plugin.default_effort, model)
-    return effort, effort is not None
+    chosen = await asyncio.to_thread(plugin.default_effort, model)
+    if chosen is None:
+        return None, False
+    meta.reasoning_effort = chosen
+    return chosen, True
 
 
 async def prepare_run(
@@ -227,7 +229,7 @@ async def prepare_run(
             options[name] = default
     model_v = model or defaults.get("model")
     effort_from_config = reasoning_effort is None
-    effort, effort_implicit = await _resolve_effort(plugin, reasoning_effort, defaults, model_v)
+    effort = reasoning_effort if reasoning_effort is not None else defaults.get("reasoning_effort")
     wait = clamp_timeout(
         timeout_seconds if timeout_seconds is not None else settings.timeout_seconds
     )
@@ -400,6 +402,7 @@ async def prepare_run(
                 plugin=plugin,
                 failing_tool=tool_name,
             )
+    effort, effort_implicit = await _fill_default_effort(plugin, effort, model_v, meta)
     spec = RunSpec(
         backend=backend,
         kind=verb,

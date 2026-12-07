@@ -129,9 +129,9 @@ class PiBackend:
     def default_effort(self, model: str | None) -> str | None:
         """amicus's effort for a call that sets none: contract.DEFAULT_EFFORT when pi's
         catalog lists it for `model`, else None (an unknown or non-thinking model keeps
-        pi's own default rather than being refused). The levels the model advertises decide
-        when the catalog reports them, since pi runs an unadvertised level at another one; a
-        model that cannot be probed safely is left to validate_request's refusal."""
+        pi's own default rather than being refused). Only a model that advertises it gets it,
+        since pi runs an unadvertised level at another one, and unknown levels are treated as
+        not advertised; a model that cannot be probed safely is left to validate_request."""
         if not model or self._argv_unsafe_model(model) is not None:
             return None
         entry = self._cached_lookup(model)
@@ -143,12 +143,7 @@ class PiBackend:
         )
         if advertised is None:
             advertised = entry.advertised_reasoning_efforts
-        allowed = (
-            advertised
-            if advertised is not None
-            else (entry.supported_reasoning_efforts or contract.EFFORTS)
-        )
-        return contract.DEFAULT_EFFORT if contract.DEFAULT_EFFORT in allowed else None
+        return contract.DEFAULT_EFFORT if contract.DEFAULT_EFFORT in (advertised or ()) else None
 
     # --- resolution the adapter and the classifier must agree on ----------------------------
     def _model(self, request: RunRequest) -> str | None:

@@ -711,7 +711,8 @@ def test_validation_never_reads_the_advertised_levels(monkeypatch):
 def test_default_effort_is_medium_only_where_the_catalog_lists_it():
     # #654: amicus's own default, applied when neither the call nor the env sets one.
     backend = pf.make_backend()
-    assert backend.default_effort(pf.MODEL) == contract.DEFAULT_EFFORT == "medium"
+    assert contract.DEFAULT_EFFORT == "medium"
+    assert backend.default_effort(pf.MODEL) is None  # levels unknown: not advertised
     assert backend.default_effort(pf.NO_THINKING) is None
     assert backend.default_effort("openrouter/not/listed") is None
     assert backend.default_effort(None) is None
@@ -740,4 +741,4 @@ def test_default_effort_follows_the_levels_the_model_advertises():
 
     assert backend(("off", "low", "high", "max")).default_effort(pf.MODEL) is None
     assert backend(("low", "medium")).default_effort(pf.MODEL) == "medium"
-    assert backend(None).default_effort(pf.MODEL) == "medium"
+    assert backend(None).default_effort(pf.MODEL) is None

@@ -32,8 +32,8 @@ per-change, as its own lead says.
   `AMICUS_<BACKEND>_REASONING_EFFORT` sets an effort, instead of leaving it to the harness's own
   configuration, which a user tunes for interactive use rather than a call another agent makes
   (#654). `meta.reasoning_effort` reports it. codex skips it for a model its catalog shows lacks
-  `medium`, and pi sends it only for a model its catalog lists with `medium`; either then falls
-  back to the harness's default. Set `AMICUS_<BACKEND>_REASONING_EFFORT` to choose another level.
+  `medium`, and pi sends it only for a model whose catalog row advertises `medium`; either then
+  falls back to the harness's default. Set `AMICUS_<BACKEND>_REASONING_EFFORT` to choose another level.
 
 ## [0.19.0] - 2026-12-06
 
