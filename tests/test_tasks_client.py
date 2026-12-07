@@ -7,11 +7,13 @@ result, the task result window and the redelivery guard."""
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import subprocess
 import time
 from datetime import timedelta
 
+import jsonschema
 import pytest
 from fastmcp import Client, FastMCP
 
@@ -27,8 +29,11 @@ TASKS = "io.modelcontextprotocol/tasks"
 
 
 @pytest.fixture
-def app(tmp_path, fake_codex, monkeypatch):
+def app(tmp_path, fake_codex, fake_claude, monkeypatch):
     monkeypatch.setenv("AMICUS_CODEX_BIN", str(fake_codex))
+    monkeypatch.setenv("AMICUS_CLAUDE_BIN", str(fake_claude))
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    monkeypatch.delenv("ANTHROPIC_AUTH_TOKEN", raising=False)
     monkeypatch.setenv("AMICUS_STATE_DIR", str(tmp_path / "state"))
     monkeypatch.setenv("FAKE_CODEX_ARGV_FILE", str(tmp_path / "argv.jsonl"))
     monkeypatch.setenv("AMICUS_HOST_NAME", "TestHost")
@@ -42,6 +47,13 @@ def app(tmp_path, fake_codex, monkeypatch):
         "FAKE_CODEX_WRITE_CONTENT",
         "FAKE_CODEX_EVENTS",
         "FAKE_CODEX_SLEEP",
+        "FAKE_CLAUDE_EXIT",
+        "FAKE_CLAUDE_STDERR",
+        "FAKE_CLAUDE_ANSWER",
+        "FAKE_CLAUDE_STDOUT",
+        "FAKE_CLAUDE_SLEEP",
+        "FAKE_CLAUDE_AUTH_EXIT",
+        "FAKE_CLAUDE_HELP_OMIT",
     ):
         monkeypatch.delenv(key, raising=False)
     monkeypatch.setattr(lifecycle, "SYNC_POLL_INTERVAL_S", 0.02)
@@ -253,3 +265,49 @@ async def test_a_live_task_outlasting_redelivery_timeout_runs_once():
         task = await call_tool_task(c, "slow", {})
         result = await task.result()
     assert result.structured_content == {"ok": True} and len(runs) == 1
+
+
+CRITIQUE = json.dumps(
+    {
+        "summary": "The plan ignores retries",
+        "verdict": "concerns",
+        "confidence": "high",
+        "findings": [],
+        "questions": [],
+        "assumptions": [],
+        "next_steps": [],
+    }
+)
+
+
+def _paid_calls(repo):
+    ws = {"workspace_root": str(repo)}
+    return {
+        "amicus_consult": {"backend": "codex", "question": "why?", **ws},
+        "amicus_review_changes": {"backend": "codex", "scope": "working_tree", **ws},
+        "amicus_adversarial_review": {"backend": "claude", "target": "Ship it.", **ws},
+        "amicus_delegate": {"backend": "codex", "task": "add b.py", **ws},
+    }
+
+
+@pytest.mark.parametrize("name", PAID_TOOLS)
+async def test_tasked_success_validates_against_the_output_schema(app, repo, monkeypatch, name):
+    """FastMCP 4.2.7 raises when a task result does not match the tool's output schema
+    (issue #659); pin every paid tool's tasked success to its declared schema."""
+    monkeypatch.setenv("FAKE_CLAUDE_ANSWER", CRITIQUE)
+    async with Client(app) as c:
+        task = await call_tool_task(c, name, _paid_calls(repo)[name])
+        result = await task.result()
+    body = result.structured_content
+    assert result.is_error is False and body["ok"] is True, body
+    jsonschema.validate(body, (await app.get_tool(name)).output_schema)
+
+
+@pytest.mark.parametrize("name", PAID_TOOLS)
+async def test_tasked_refusal_is_an_error_result_not_a_schema_failure(app, repo, name):
+    args = {k: v for k, v in _paid_calls(repo)[name].items() if k != "workspace_root"}
+    async with Client(app) as c:
+        task = await call_tool_task(c, name, args, raise_on_error=False)
+        result = await task.result()
+    assert result.is_error is True
+    assert result.structured_content["error"]["code"] == "invalid_workspace_root"
