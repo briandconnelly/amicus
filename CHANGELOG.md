@@ -27,8 +27,13 @@ per-change, as its own lead says.
   `medium` (#654). A call that omits `reasoning_effort` now runs shallower and cheaper; pass
   `reasoning_effort` or set `AMICUS_CLAUDE_REASONING_EFFORT` to restore `xhigh`. Every claude call
   also pays a fixed setup cost, mostly Claude Code's own system prompt written to the prompt cache,
-  which no effort level removes. The codex backend is unchanged: amicus sends codex no effort
-  unless asked, so codex's own configuration decides.
+  which no effort level removes.
+- The codex and pi backends now send `medium` when neither the call nor
+  `AMICUS_<BACKEND>_REASONING_EFFORT` sets an effort, instead of leaving it to the harness's own
+  configuration, which a user tunes for interactive use rather than a call another agent makes
+  (#654). `meta.reasoning_effort` reports it. codex skips it for a model its catalog shows lacks
+  `medium`, and pi sends it only for a model its catalog lists with `medium`; either then falls
+  back to the harness's default. Set `AMICUS_<BACKEND>_REASONING_EFFORT` to choose another level.
 
 ## [0.19.0] - 2026-12-06
 

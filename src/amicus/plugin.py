@@ -14,7 +14,7 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Literal, Protocol, runtime_checkable
 
 if TYPE_CHECKING:  # pragma: no cover
-    from collections.abc import Mapping
+    from collections.abc import Callable, Mapping
 
     from amicus.config.envspec import EnvNamespace
     from amicus.sdk.backend.contract import BackendContract
@@ -144,6 +144,10 @@ class BackendPlugin:
     # and which carriers (argv, handshake file) hold the prompt on this backend.
     egress: str = ""
     carriers: str = ""
+    # amicus's own effort when neither the call nor the backend's REASONING_EFFORT sets one,
+    # given the resolved model (None when the harness picks it); None from the hook, or no
+    # hook, sends no effort and leaves it to the harness (#654).
+    default_effort: Callable[[str | None], str | None] | None = None
     api_version: int = PLUGIN_API_VERSION
 
     @property

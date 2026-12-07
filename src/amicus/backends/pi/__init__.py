@@ -49,9 +49,10 @@ def plugin(environ: Mapping[str, str] | None = None) -> BackendPlugin:
         probe_cwd=lambda: pi_config.probe_cwd(cfg),
     )
     catalog = PiModels(cfg, binary)
+    backend = PiBackend(cfg, binary, help_probe, catalog)
     return BackendPlugin(
         contract=contract.CONTRACT,
-        backend=PiBackend(cfg, binary, help_probe, catalog),
+        backend=backend,
         options=options_for(cfg),
         status=PiStatus(cfg, binary, help_probe),
         models=catalog,
@@ -63,4 +64,5 @@ def plugin(environ: Mapping[str, str] | None = None) -> BackendPlugin:
         egress=EGRESS,
         carriers=CARRIERS,
         local_codes=LOCAL_CODES,
+        default_effort=backend.default_effort,
     )

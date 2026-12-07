@@ -706,3 +706,13 @@ def test_validation_never_reads_the_advertised_levels(monkeypatch):
     seen.clear()
     assert backend.validate_request(_req(reasoning_effort="medium")) is None
     assert seen.count("table") == 1 and "rpc" not in seen
+
+
+def test_default_effort_is_medium_only_where_the_catalog_lists_it():
+    # #654: amicus's own default, applied when neither the call nor the env sets one.
+    backend = pf.make_backend()
+    assert backend.default_effort(pf.MODEL) == contract.DEFAULT_EFFORT == "medium"
+    assert backend.default_effort(pf.NO_THINKING) is None
+    assert backend.default_effort("openrouter/not/listed") is None
+    assert backend.default_effort(None) is None
+    assert pf.make_backend(catalog="unreadable").default_effort(pf.MODEL) is None

@@ -46,7 +46,8 @@ ENV = EnvNamespace(
         ),
         EnvVar(
             f"{PREFIX}REASONING_EFFORT",
-            "Default reasoning effort when a call omits `reasoning_effort`.",
+            "Default reasoning effort when a call omits `reasoning_effort`. Unset: medium "
+            "when the model supports it, else the harness's own default.",
             None,
             removed=(f"{_RETIRED}REASONING_EFFORT",),
         ),

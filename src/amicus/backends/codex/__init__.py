@@ -18,7 +18,7 @@ from amicus.sdk.conventions.envelope import BackendErrorVocabulary, RepairRule
 from amicus.sdk.conventions.preflight import HelpProbe
 
 if TYPE_CHECKING:  # pragma: no cover
-    from collections.abc import Mapping
+    from collections.abc import Callable, Mapping
 
 VOCABULARY = BackendErrorVocabulary(
     backend_id="codex",
@@ -52,6 +52,18 @@ CARRIERS = (
 )
 
 
+def _default_effort(models: CodexModels) -> Callable[[str | None], str | None]:
+    def resolve(model: str | None) -> str | None:
+        if model is not None:
+            entry = next((m for m in models.read().models if m.slug == model), None)
+            supported = entry.supported_reasoning_efforts if entry is not None else None
+            if supported is not None and contract.DEFAULT_EFFORT not in supported:
+                return None
+        return contract.DEFAULT_EFFORT
+
+    return resolve
+
+
 def plugin(environ: Mapping[str, str] | None = None) -> BackendPlugin:
     cfg = codex_config.load_config(environ)
     binary = CodexBinary(cfg)
@@ -65,12 +77,13 @@ def plugin(environ: Mapping[str, str] | None = None) -> BackendPlugin:
         always_send_flags=contract.CONTRACT.always_send_flags,
         cache_ttl_seconds=contract.HELP_CACHE_TTL_SECONDS,
     )
+    models = CodexModels(cfg)
     return BackendPlugin(
         contract=contract.CONTRACT,
         backend=CodexBackend(cfg, binary, help_probe),
         options=options_for(cfg),
         status=CodexStatus(cfg, binary, help_probe),
-        models=CodexModels(cfg),
+        models=models,
         binary=binary,
         help_probe=help_probe,
         vocabulary=VOCABULARY,
@@ -79,4 +92,5 @@ def plugin(environ: Mapping[str, str] | None = None) -> BackendPlugin:
         local_codes=LOCAL_CODES,
         egress=EGRESS,
         carriers=CARRIERS,
+        default_effort=_default_effort(models),
     )

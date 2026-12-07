@@ -126,6 +126,18 @@ class PiBackend:
             self._lookup_memo[model] = (now, result)
         return result
 
+    def default_effort(self, model: str | None) -> str | None:
+        """amicus's effort for a call that sets none: contract.DEFAULT_EFFORT when pi's
+        catalog lists it for `model`, else None (an unknown or non-thinking model keeps
+        pi's own default rather than being refused)."""
+        if not model:
+            return None
+        entry = self._cached_lookup(model)
+        if entry is None or entry == "unreadable":
+            return None
+        allowed = entry.supported_reasoning_efforts or contract.EFFORTS
+        return contract.DEFAULT_EFFORT if contract.DEFAULT_EFFORT in allowed else None
+
     # --- resolution the adapter and the classifier must agree on ----------------------------
     def _model(self, request: RunRequest) -> str | None:
         return request.model or self._config.model

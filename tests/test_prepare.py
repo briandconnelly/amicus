@@ -439,3 +439,29 @@ async def test_delegate_preflight_names_a_workspace_that_vanished(tmp_path, monk
     assert out["error"]["code"] == "invalid_workspace_root"
     assert out["error"]["details"]["reason"] == "not_a_directory"
     assert "repair" not in out["error"]
+
+
+async def test_plugin_default_effort_fills_only_what_the_call_and_env_left_unset(tmp_path):
+    # #654: per-call value, then REASONING_EFFORT, then the plugin's default for the model.
+    seen: list = []
+
+    def hook(model):
+        seen.append(model)
+        return "medium" if model != "bare" else None
+
+    registry = _registry(default_effort=hook)
+    prep = await _prep(tmp_path, registry=registry, model="m")
+    assert prep.spec.reasoning_effort == "medium" and prep.meta.reasoning_effort == "medium"
+    assert seen == ["m"]
+    prep = await _prep(tmp_path, registry=registry, model="bare")
+    assert prep.spec.reasoning_effort is None and prep.meta.reasoning_effort is None
+    prep = await _prep(tmp_path, registry=registry, reasoning_effort="high")
+    assert prep.spec.reasoning_effort == "high" and seen == ["m", "bare"]
+    env_default = _registry(
+        default_effort=hook,
+        options=(
+            OptionSpec("reasoning_effort", "reasoning_effort", frozenset({"consult"}), "low"),
+        ),
+    )
+    prep = await _prep(tmp_path, registry=env_default)
+    assert prep.spec.reasoning_effort == "low" and seen == ["m", "bare"]

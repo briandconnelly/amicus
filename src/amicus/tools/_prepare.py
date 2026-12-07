@@ -169,6 +169,19 @@ def _worktree_hint(workspace_root: str, roots: list[str]) -> str:
     )
 
 
+async def _resolve_effort(
+    plugin: BackendPlugin, requested: str | None, defaults: dict[str, Any], model: str | None
+) -> str | None:
+    """Per-call value, then the backend's REASONING_EFFORT, then amicus's own default for the
+    model (#654); None leaves the effort to the harness."""
+    if requested is not None:
+        return requested
+    effort = defaults.get("reasoning_effort")
+    if effort is None and plugin.default_effort is not None:
+        effort = await asyncio.to_thread(plugin.default_effort, model)
+    return effort
+
+
 async def prepare_run(
     *,
     registry: BackendRegistry,
@@ -213,7 +226,7 @@ async def prepare_run(
             options[name] = default
     model_v = model or defaults.get("model")
     effort_from_config = reasoning_effort is None
-    effort = reasoning_effort if reasoning_effort is not None else defaults.get("reasoning_effort")
+    effort = await _resolve_effort(plugin, reasoning_effort, defaults, model_v)
     wait = clamp_timeout(
         timeout_seconds if timeout_seconds is not None else settings.timeout_seconds
     )

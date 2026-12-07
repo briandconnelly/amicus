@@ -64,6 +64,9 @@ ALWAYS_SEND_FLAGS: tuple[str, ...] = (
 
 # Reasoning effort: pi accepts these per `pi --help` and clamps one the model lacks.
 EFFORTS: tuple[str, ...] = ("off", "minimal", "low", "medium", "high", "xhigh", "max")
+# Sent when neither the call nor AMICUS_PI_REASONING_EFFORT sets an effort and pi's catalog
+# lists it for the model (#654); otherwise pi's own default applies.
+DEFAULT_EFFORT = "medium"
 
 # Free probes (no model call).
 VERSION_ARGS = ("--version",)

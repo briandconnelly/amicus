@@ -137,6 +137,7 @@ Former names, no longer read: `CODEX_IN_CLAUDE_MODEL`.
 ### `AMICUS_CODEX_REASONING_EFFORT`
 
 Default reasoning effort when a call omits `reasoning_effort`.
+Unset: medium when the model supports it, else the harness's own default.
 Unset by default.
 Former names, no longer read: `CODEX_IN_CLAUDE_REASONING_EFFORT`.
 
@@ -214,6 +215,7 @@ Unset by default.
 ### `AMICUS_PI_REASONING_EFFORT`
 
 Default reasoning effort when a call omits `reasoning_effort`.
+Unset: medium when the model supports it, else the harness's own default.
 Unset by default.
 
 ### `AMICUS_PI_MAX_BUDGET_USD`

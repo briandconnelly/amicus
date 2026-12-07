@@ -156,6 +156,10 @@ HELP_GATED_FLAGS: dict[str, bool] = {MODEL_FLAG: True}
 # channels for network egress and writable roots. developer_instructions carries the
 # caller's instructions_append as the FIRST developer-role message.
 MODEL_REASONING_EFFORT_CONFIG_KEY = "model_reasoning_effort"
+# Sent when neither the call nor AMICUS_CODEX_REASONING_EFFORT sets an effort, unless the
+# catalog shows the named model lacks it (#654): the user's own codex config is tuned for
+# interactive use, not a one-shot call another agent makes.
+DEFAULT_EFFORT = "medium"
 WORKSPACE_WRITE_NETWORK_ACCESS_CONFIG_KEY = "sandbox_workspace_write.network_access"
 WORKSPACE_WRITE_WRITABLE_ROOTS_CONFIG_KEY = "sandbox_workspace_write.writable_roots"
 DEVELOPER_INSTRUCTIONS_CONFIG_KEY = "developer_instructions"

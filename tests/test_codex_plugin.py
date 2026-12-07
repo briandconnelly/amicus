@@ -52,3 +52,29 @@ def test_egress_leaves_each_disclosure_to_its_own_field(pinned_codex_bin):
     for moved in (contract.READ_SCOPE_FACT, contract.IMPLICIT_CONTEXT_DISCLOSURE):
         assert moved not in plugin.egress
     assert contract.WORKSPACE_WRITE_SCOPE_FACT in plugin.egress
+
+
+def test_default_effort_is_medium_unless_the_catalog_says_the_model_lacks_it(
+    pinned_codex_bin, monkeypatch
+):
+    # #654: sent when neither the call nor AMICUS_CODEX_REASONING_EFFORT sets one.
+    from amicus.backends.codex.models import CodexModels
+    from amicus.plugin import ModelEntry, ModelListing
+
+    listing = ModelListing(
+        models=(
+            ModelEntry(slug="has", supported_reasoning_efforts=("low", "medium", "high")),
+            ModelEntry(slug="lacks", supported_reasoning_efforts=("high",)),
+            ModelEntry(slug="unstated"),
+        ),
+        source="cache",
+    )
+    monkeypatch.setattr(CodexModels, "read", lambda self: listing)
+    plugin = codex_pkg.plugin({"AMICUS_CODEX_BIN": "/CODEX"})
+    assert plugin.default_effort is not None
+    assert contract.DEFAULT_EFFORT == "medium"
+    assert plugin.default_effort(None) == "medium"
+    assert plugin.default_effort("has") == "medium"
+    assert plugin.default_effort("unstated") == "medium"
+    assert plugin.default_effort("not-listed") == "medium"
+    assert plugin.default_effort("lacks") is None
