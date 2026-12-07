@@ -64,6 +64,7 @@ dev = [
     "pytest>=8",
     "pytest-asyncio>=0.23",
     "pytest-cov>=7",
+    "pytest-xdist>=3.8.0",
     "ruff>=0.15.15",
     "ty>=0.0.1a7",
     "zizmor>=1.32.0",

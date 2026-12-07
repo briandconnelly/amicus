@@ -33,7 +33,7 @@ hooks = [
 [[repos]]
 repo = "local"
 hooks = [
-  { id = "pytest", name = "pytest", language = "system", entry = "uv run pytest", stages = ["pre-push"], pass_filenames = false, always_run = true },
+  { id = "pytest", name = "pytest", language = "system", entry = "uv run pytest -n auto", stages = ["pre-push"], pass_filenames = false, always_run = true },
 ]
 
 [[repos]]
