@@ -20,8 +20,6 @@ if TYPE_CHECKING:  # pragma: no cover
     from amicus.sdk.conventions.preflight import FlagSupport
     from amicus.sdk.core.runtime import CommandRun
 
-_CONFIG_OVERRIDE_FLAGS = ("-c", "--config")
-
 
 def _gate_optional(
     tokens: list[str], fs: FlagSupport, keep: frozenset[str] = frozenset()
@@ -60,16 +58,19 @@ def build_exec_command(
 ) -> tuple[list[str], list[str]]:
     """The `codex exec` invocation; the prompt rides stdin (trailing `-`). Returns
     (argv, dropped_help_gated_flags). Plugin-owned tokens precede operator extra args;
-    `--strict-config` rides only when a `-c` override does."""
+    The approval pin is a `-c` override on every run, so `--strict-config` rides on every
+    run too."""
     tokens = [codex_bin, *contract.EXEC_SUBCOMMAND, "--json", "--sandbox", sandbox, "--cd", cwd]
     tokens += ["--output-last-message", output_last_message_path, "--ephemeral"]
-    plugin_config_override = False
     for feature in contract.MODEL_RUN_DISABLED_FEATURES:
         tokens += [contract.DISABLE_FEATURE_FLAG, feature]
+    tokens += [
+        "-c",
+        f"{contract.APPROVAL_POLICY_CONFIG_KEY}={contract.APPROVAL_POLICY_PINNED_VALUE}",
+    ]
     if sandbox == contract.SANDBOX_WORKSPACE_WRITE:
         tokens += ["-c", f"{contract.WORKSPACE_WRITE_NETWORK_ACCESS_CONFIG_KEY}=false"]
         tokens += ["-c", f"{contract.WORKSPACE_WRITE_WRITABLE_ROOTS_CONFIG_KEY}=[]"]
-        plugin_config_override = True
     tokens += isolation_flags(isolation)
     if skip_git_repo_check:
         tokens += ["--skip-git-repo-check"]
@@ -85,19 +86,14 @@ def build_exec_command(
             f"{contract.MODEL_REASONING_EFFORT_CONFIG_KEY}="
             f"{json.dumps(reasoning_effort, ensure_ascii=False)}",
         ]
-        plugin_config_override = True
     if developer_instructions is not None:
         tokens += [
             "-c",
             f"{contract.DEVELOPER_INSTRUCTIONS_CONFIG_KEY}="
             + json.dumps(instructions.compose(developer_instructions), ensure_ascii=False),
         ]
-        plugin_config_override = True
-    operator_config_override = any(
-        extra_args[i] in _CONFIG_OVERRIDE_FLAGS for i in range(0, len(extra_args), 2)
-    )
-    if plugin_config_override or operator_config_override:
-        tokens += [contract.STRICT_CONFIG_FLAG]
+    # The approval pin is a `-c` on every run, so every run is strict (#650).
+    tokens += [contract.STRICT_CONFIG_FLAG]
     keep = frozenset({contract.MODEL_FLAG}) if require_model_flag and model else frozenset()
     cmd, dropped = _gate_optional(tokens, flag_support, keep)
     cmd += list(extra_args)
@@ -109,7 +105,7 @@ def plugin_config_keys_for(
     *, sandbox: str, reasoning_effort: str | None, developer_instructions: str | None
 ) -> frozenset[str]:
     """The `-c` KEYS build_exec_command emits for a run of this shape."""
-    keys: set[str] = set()
+    keys: set[str] = {contract.APPROVAL_POLICY_CONFIG_KEY}
     if sandbox == contract.SANDBOX_WORKSPACE_WRITE:
         keys.add(contract.WORKSPACE_WRITE_NETWORK_ACCESS_CONFIG_KEY)
         keys.add(contract.WORKSPACE_WRITE_WRITABLE_ROOTS_CONFIG_KEY)
@@ -387,6 +383,13 @@ def classify_failure(
         return _strict_config_failure(strict, extra_args)
     retired = contract.parse_unsupported_config_setting(run.stderr)
     if retired is not None:
+        owned = plugin_config_keys
+        if retired.key == contract.APPROVAL_POLICY_CONFIG_KEY and retired.value.strip(
+            '"'
+        ) != contract.APPROVAL_POLICY_PINNED_VALUE.strip('"'):
+            # amicus sends approval_policy on every run, but only ever as "never": a retired
+            # value codex names is some other layer's, such as the user's own config (#650).
+            owned = owned - {contract.APPROVAL_POLICY_CONFIG_KEY}
         return _config_value_failure(
             retired.key,
             what_is_wrong=(
@@ -398,7 +401,7 @@ def classify_failure(
                 + _CONFIG_VALUE_REPAIR_TAIL
             ),
             extra=extra_args,
-            plugin_config_keys=plugin_config_keys,
+            plugin_config_keys=owned,
         )
     invalid = contract.parse_invalid_config_value(run.stderr)
     if invalid is not None:

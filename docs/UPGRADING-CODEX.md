@@ -151,7 +151,7 @@ That stopping point is the expected result, and an exported key would turn it in
 macOS has no `timeout`, so bound a probe run by hand with `perl -e 'alarm 90; exec @ARGV' <command>`, where exit 142 means the alarm fired.
 
 - **Pins and disables.**
-  The four `PLUGIN_OWNED_CONFIG_KEYS` pins and every `--disable` in `MODEL_RUN_DISABLED_FEATURES`, sent together under `--strict-config`, must get past config loading on both binaries.
+  The five `PLUGIN_OWNED_CONFIG_KEYS` pins and every `--disable` in `MODEL_RUN_DISABLED_FEATURES`, sent together under `--strict-config`, must get past config loading on both binaries.
   `--strict-config` turns a renamed or removed key into a startup failure, and an unknown `--disable` name fails as `Error: Unknown feature flag`, which amicus classifies as `cli_contract_changed`.
 - **Strict-config grammar.**
   An unknown key in a `-c` override and an unknown key in the scratch `config.toml` must each still produce `STRICT_CONFIG_ERROR_PREFIX` and the unknown-field phrase, and the override form must still name `STRICT_CONFIG_OVERRIDE_ORIGIN_PHRASE`; `parse_strict_config_rejection` must parse both.
@@ -205,6 +205,13 @@ They guard the case `--strict-config` cannot see: a key that keeps its name whil
   Effort rides `-c model_reasoning_effort=…` (`MODEL_REASONING_EFFORT_CONFIG_KEY`), TOML-string-encoded, because `codex exec` has no effort flag.
   With a valid model and a bogus effort, the run must fail with both `REASONING_EFFORT_REJECTION_MARKERS` in bracketed form, which proves the key is still read.
   Also look in `exec --help` for a dedicated effort flag worth adopting.
+- **Approval-policy pin.**
+  `-c 'approval_policy="never"'` (`APPROVAL_POLICY_CONFIG_KEY`) rides every model-bearing run, so an approval policy or `approvals_reviewer` in the user's config or profile cannot grant an escalation (#650).
+  The zero-spend check above proves only that the key and value still load.
+  Whether the pin wins over a profile that sets another policy and `approvals_reviewer = "auto_review"` is a paid probe: run it under rule 5 only when the maintainer asks.
+  `codex exec --json` emits no approval-decision event, so ask for a command that needs escalation, such as a write outside the workspace and both temp roots, and judge each run by that command's `exit_code` and whether its effect exists afterward, never the model's prose.
+  Run it twice: unpinned, where the reviewer must grant the escalation (the positive control, without which a blocked pinned run proves nothing), and pinned, where it must be declined.
+  Managed requirements that disallow `never` override the pin with a startup warning (`apply_requirement_constrained_value` at `rust-v0.174.0`); re-read that path upstream, since the disclosure names this exception.
 - **Workspace-write network pin.**
   `-c sandbox_workspace_write.network_access=false` (`WORKSPACE_WRITE_NETWORK_ACCESS_CONFIG_KEY`) closes egress against a user config file or profile that opens it.
   In a subshell with a scratch `CODEX_HOME` holding a copy of `auth.json`, removed by an `EXIT` trap, set `network_access = true` in both `config.toml` and a profile, then ask codex to run `curl` against a public URL three times: with no pin, which must reach the network (the positive control), with the pin, and with the pin and the profile, which must both be blocked.

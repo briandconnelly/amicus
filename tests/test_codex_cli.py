@@ -48,7 +48,12 @@ def test_build_core_and_ordering():
     assert "--ephemeral" in cmd and cmd[cmd.index("--model") + 1] == "gpt-5.4"
     assert cmd[-1] == contract.STDIN_PROMPT and dropped == []
     assert _disabled(cmd) == ["remote_plugin", "sleep_tool", "goals"]
-    assert contract.STRICT_CONFIG_FLAG not in cmd  # no -c override rides a default consult
+    # The approval pin (#650) rides every model-bearing run, so even a default consult is
+    # strict, and it precedes any operator token.
+    pin = f"{contract.APPROVAL_POLICY_CONFIG_KEY}={contract.APPROVAL_POLICY_PINNED_VALUE}"
+    assert cmd[cmd.index(pin) - 1] == "-c" and cmd.count(pin) == 1
+    assert pin == 'approval_policy="never"'
+    assert cmd.count(contract.STRICT_CONFIG_FLAG) == 1
 
 
 @pytest.mark.parametrize("isolation", cc.VALID_ISOLATIONS)
@@ -61,7 +66,8 @@ def test_workspace_write_pins_exactly(sandbox, isolation):
     ):
         pairs = [i for i in range(len(cmd) - 1) if cmd[i] == "-c" and cmd[i + 1] == pin]
         assert len(pairs) == (1 if sandbox == "workspace-write" else 0)
-    assert (contract.STRICT_CONFIG_FLAG in cmd) == (sandbox == "workspace-write")
+    assert cmd.count(contract.STRICT_CONFIG_FLAG) == 1  # the approval pin arms it always
+    assert 'approval_policy="never"' in cmd
     assert _disabled(cmd) == ["remote_plugin", "sleep_tool", "goals"]
     if isolation == "ignore-rules":
         assert "--ignore-user-config" in cmd and "--ignore-rules" in cmd
@@ -103,14 +109,17 @@ def test_extra_args_ride_after_plugin_tokens_and_arm_strict_config():
     cmd, _ = _build(extra_args=("-c", "model_provider=x"), reasoning_effort="low")
     assert cmd.index(f'{_EFFORT_KEY}="low"') < cmd.index("model_provider=x") < cmd.index("-")
     assert all(i < cmd.index("model_provider=x") for i, t in enumerate(cmd) if t == "--disable")
-    assert contract.STRICT_CONFIG_FLAG in cmd
-    cmd, _ = _build(extra_args=("-p", "work"))
-    assert contract.STRICT_CONFIG_FLAG not in cmd
+    assert cmd.count(contract.STRICT_CONFIG_FLAG) == 1
+    assert cmd.index('approval_policy="never"') < cmd.index("model_provider=x")
 
 
-def test_strict_config_not_armed_by_a_flag_shaped_model_value():
-    cmd, _ = _build(model="-c")
-    assert contract.STRICT_CONFIG_FLAG not in cmd
+@pytest.mark.parametrize("isolation", cc.VALID_ISOLATIONS)
+def test_an_operator_profile_cannot_displace_the_approval_pin(isolation):
+    # The pin is a plugin token, so it precedes the operator's profile and rides whatever
+    # isolation the call chose (#650).
+    cmd, _ = _build(extra_args=("-p", "work"), isolation=isolation)
+    assert cmd.index('approval_policy="never"') < cmd.index("-p")
+    assert cmd.count(contract.STRICT_CONFIG_FLAG) == 1
 
 
 def test_schema_and_skip_git_repo_check():
@@ -119,12 +128,9 @@ def test_schema_and_skip_git_repo_check():
 
 
 def test_plugin_config_keys_for_mirrors_the_builder():
-    assert (
-        cli.plugin_config_keys_for(
-            sandbox="read-only", reasoning_effort=None, developer_instructions=None
-        )
-        == frozenset()
-    )
+    assert cli.plugin_config_keys_for(
+        sandbox="read-only", reasoning_effort=None, developer_instructions=None
+    ) == frozenset({contract.APPROVAL_POLICY_CONFIG_KEY})
     keys = cli.plugin_config_keys_for(
         sandbox="workspace-write", reasoning_effort="high", developer_instructions="x"
     )
@@ -204,7 +210,8 @@ def _classify(run, **kw):
         extra_args=cc.ExtraArgs(),
         reasoning_effort=None,
         sanitize=None,
-        plugin_config_keys=frozenset(),
+        # Every real run owns the approval pin (#650).
+        plugin_config_keys=frozenset({contract.APPROVAL_POLICY_CONFIG_KEY}),
     )
     base.update(kw)
     return cli.classify_failure(run, **base)
@@ -450,8 +457,16 @@ def test_classify_attributes_drift_to_operator_extra_args_when_named():
         reasoning_effort="high",
     )
     assert out.code == "cli_contract_changed"
+    # amicus sends `-c` on every run (#650), so codex rejecting `-c` itself is amicus's drift
+    # even beside an operator `-c`; only a run that owned no `-c` could blame the operator.
     out = _classify(
         CommandRun("", "error: unexpected argument '-c' found", 2, 1, False), extra_args=ea
+    )
+    assert out.code == "cli_contract_changed"
+    out = _classify(
+        CommandRun("", "error: unexpected argument '-c' found", 2, 1, False),
+        extra_args=ea,
+        plugin_config_keys=frozenset(),
     )
     assert out.code == "extra_args_rejected"
 
@@ -527,6 +542,25 @@ def test_retired_and_invalid_value_attribution():
         == "cli_contract_changed"
     )
     assert "yes" not in _classify(CommandRun("", invalid, 1, 1, False)).detail
+
+
+def test_a_rejected_approval_pin_is_amicus_drift_but_a_retired_user_value_is_not():
+    # #650: approval_policy is plugin-owned on every run, but amicus only ever sends "never".
+    pinned = cli.plugin_config_keys_for(
+        sandbox="read-only", reasoning_effort=None, developer_instructions=None
+    )
+    retired = "Error: approval_policy = untrusted is no longer supported; remove this setting\n"
+    out = _classify(CommandRun("", retired, 1, 1, False), plugin_config_keys=pinned)
+    assert out.code == "user_config_rejected" and "untrusted" in out.detail
+    ours = "Error: approval_policy = never is no longer supported; remove this setting\n"
+    out = _classify(CommandRun("", ours, 1, 1, False), plugin_config_keys=pinned)
+    assert out.code == "cli_contract_changed"
+    invalid = (
+        "Error loading config.toml: unknown variant `never`, expected one of `a`, `b`\n"
+        "in `approval_policy`\n\n"
+    )
+    out = _classify(CommandRun("", invalid, 1, 1, False), plugin_config_keys=pinned)
+    assert out.code == "cli_contract_changed"
 
 
 def test_a_policy_checked_model_is_never_dropped_by_the_help_gate():

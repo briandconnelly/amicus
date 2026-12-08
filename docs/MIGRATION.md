@@ -198,6 +198,14 @@ A `null` there means no loaded plugin declares one.
 The `amicus://backends/{backend}` resource is always the full entry.
 `amicus_capabilities(detail="contracts")` is removed: pass `include_tool_details=false` for the same rowless payload, and `detail` now selects only how much each `tool_details` row carries (`summary` is `name`, `cost`, `stability`, `backends`; `full` adds the rest, including `error_codes`).
 
+## Upgrading from 0.19.0
+
+The fingerprint moves to `amicus/0.1/schema-87`, so a fingerprint-aware client re-reads the catalog.
+Every model-bearing codex run now pins `approval_policy` to `never`, whatever your Codex config or `isolation` says (#650).
+A command that would need approval is declined, so a workflow that relied on an `approvals_reviewer` granting escalations now fails instead.
+An administrator's managed requirements that disallow `never` still override the pin, with only a codex startup warning.
+Every codex run is now `--strict-config`, so a default consult or review refuses before spending, as `user_config_rejected`, when your `config.toml` holds a key this codex version does not know; remove the key, or pass `backend_options.isolation: "ignore-config"`.
+
 ## Upgrading from 0.18.0
 
 The fingerprint moves to `amicus/0.1/schema-86`, so a fingerprint-aware client re-reads the catalog.

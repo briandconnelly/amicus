@@ -1,6 +1,7 @@
 """Differential: amicus's staged argv, prompts and developer turn == codex-in-claude's
 (captured by scripts/capture_codex_differentials.py), temp paths, the one deliberate
-host-neutral phrase and amicus's own `--disable goals` (#222, which the sibling predates) aside."""
+host-neutral phrase, amicus's own `--disable goals` (#222, which the sibling predates) and its
+`approval_policy` pin (#650, likewise) aside."""
 
 from __future__ import annotations
 
@@ -37,6 +38,24 @@ def _strip_amicus_only_disables(argv: list[str]) -> list[str]:
         i = pairs[0]
         assert out[i - 2 : i] == [contract.DISABLE_FEATURE_FLAG, contract.SLEEP_TOOL_FEATURE]
         del out[i : i + 2]
+    return out
+
+
+APPROVAL_PIN = f"{contract.APPROVAL_POLICY_CONFIG_KEY}={contract.APPROVAL_POLICY_PINNED_VALUE}"
+
+
+def _strip_approval_pin(argv: list[str]) -> list[str]:
+    """Remove the amicus-only approval pin, which must appear once straight after the
+    disables, and the `--strict-config` it alone brought: a run with no other `-c` override
+    was not strict in the sibling."""
+    out = list(argv)
+    pairs = [i for i in range(len(out) - 1) if out[i] == "-c" and out[i + 1] == APPROVAL_PIN]
+    assert len(pairs) == 1, f"the approval pin must appear exactly once: {out}"
+    i = pairs[0]
+    assert out[i - 2] == contract.DISABLE_FEATURE_FLAG, "the pin follows the disables"
+    del out[i : i + 2]
+    if "-c" not in out and "--config" not in out:
+        out.remove(contract.STRICT_CONFIG_FLAG)
     return out
 
 
@@ -81,7 +100,9 @@ async def test_staged_argv_matches_the_sibling(pinned_codex_bin, monkeypatch, ca
         instructions_append=req.get("developer_instructions"),
     )
     async with backend.prepare(request) as prepared:
-        ours, our_di = _decode_di(_strip_amicus_only_disables(cf.normalize_argv(prepared.argv)))
+        ours, our_di = _decode_di(
+            _strip_approval_pin(_strip_amicus_only_disables(cf.normalize_argv(prepared.argv)))
+        )
         assert list(prepared.dropped_flags) == entry["dropped"]
     theirs, their_di = _decode_di(entry["argv"])
     assert ours == theirs
