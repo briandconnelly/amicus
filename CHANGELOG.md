@@ -23,11 +23,14 @@ per-change, as its own lead says.
 ## [0.20.0] - 2026-12-08
 
 This release pins `approval_policy` to `never` on every model-bearing codex run, as codex 0.174
-stopped forcing it, and carries the same pin into the skill's server-down fallback; it lowers the
-claude backend's default reasoning effort to `medium`, and fixes a roots probe that could hang, a
-job worker reaped late, and the `roots_source` a 2026-07-28 client sees. It breaks: a command that
-needs approval is now declined, every codex run is `--strict-config`, so an unknown key in your
-`config.toml` refuses a default run before spending, and the fingerprint moves to
+stopped forcing it, and carries the same pin into the skill's server-down fallback; it lowers
+the claude backend's default reasoning effort to `medium`, stops a roots probe that never gets
+an answer from stalling every call, reaps finished job workers and closes backend pipes
+promptly, and reports `roots_source: "not_negotiated"` to a 2026-07-28 client. It breaks: unless
+an administrator's managed requirements override the pin, a command that needs approval is now
+declined; every model-bearing codex run is `--strict-config`, so an unknown key in your
+`config.toml` refuses a default run before spending; a keyed claude call that omitted
+`reasoning_effort` no longer replays unchanged; and the fingerprint moves to
 `amicus/0.1/schema-87`.
 
 ### Changed

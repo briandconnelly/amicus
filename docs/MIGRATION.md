@@ -206,6 +206,11 @@ A command that would need approval is declined, so a workflow that relied on an 
 An administrator's managed requirements that disallow `never` still override the pin, with only a codex startup warning.
 Every codex run is now `--strict-config`, so a default consult or review refuses before spending, as `user_config_rejected`, when your `config.toml` holds a key this codex version does not know; remove the key, or pass `backend_options.isolation: "ignore-config"`.
 
+The claude backend's default reasoning effort is now `medium`, not `xhigh` (#654).
+A call that omits `reasoning_effort` now runs shallower and cheaper; pass `reasoning_effort: "xhigh"` or set `AMICUS_CLAUDE_REASONING_EFFORT=xhigh` to restore the old default.
+A keyed claude call that omitted `reasoning_effort` before upgrading was recorded with `xhigh`, so repeating it unchanged is refused with `idempotency_conflict`; while that job is retained, repeat it with `reasoning_effort: "xhigh"` to replay it, or fetch it by id through `amicus_job_list` and `amicus_job_result`.
+A client on the 2026-07-28 protocol now sees `roots_source: "not_negotiated"` where it saw `probe_failed` (#653); `probe_failed` now means a roots request that could be sent and failed, so update any handling that branches on it.
+
 ## Upgrading from 0.18.0
 
 The fingerprint moves to `amicus/0.1/schema-86`, so a fingerprint-aware client re-reads the catalog.

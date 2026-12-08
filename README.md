@@ -177,7 +177,7 @@ settings onto the new ones.
 
 ## Status and known limits
 
-amicus 0.20.0 pins codex's `approval_policy` to `never` on every run, now that codex 0.174 honors
+amicus 0.20.0 pins codex's `approval_policy` to `never` on every model-bearing run, now that codex 0.174 honors
 a configured policy, and lowers the claude backend's default reasoning effort to `medium`. See
 [`docs/MIGRATION.md`](docs/MIGRATION.md#upgrading-from-0190) for upgrade notes and
 [`CHANGELOG.md`](CHANGELOG.md) for every user-visible change.
