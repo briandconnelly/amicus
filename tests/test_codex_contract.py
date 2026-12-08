@@ -362,3 +362,24 @@ def test_server_down_fallback_recipe_disables_every_model_run_feature():
     ]
     assert "remote_plugin" in disabled, "control: the parse finds the recipe's disables"
     assert disabled == list(c.MODEL_RUN_DISABLED_FEATURES)
+
+
+def test_server_down_fallback_recipe_carries_the_approval_pin():
+    """#673: the fallback recipe sends the same approval pin, under --strict-config, that
+    every paid codex run sends (#650), since from 0.174.0 `codex exec` no longer forces never."""
+    import itertools
+    import shlex
+    from pathlib import Path
+
+    recipe = (
+        Path(__file__).parent.parent
+        / "skills/collaborating-with-amicus/references/server-down-fallback.md"
+    ).read_text()
+    command = recipe.split("```sh", 1)[1].split("```", 1)[0]
+    tokens = shlex.split(command.replace("\\\n", " "))
+    assert "--sandbox" in tokens, "control: the parse finds the recipe's flags"
+    pin = f"{c.APPROVAL_POLICY_CONFIG_KEY}={c.APPROVAL_POLICY_PINNED_VALUE}"
+    pairs = list(itertools.pairwise(tokens))
+    assert ("-c", pin) in pairs
+    assert c.STRICT_CONFIG_FLAG in tokens
+    assert tokens[-1] == c.STDIN_PROMPT

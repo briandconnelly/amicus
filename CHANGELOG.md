@@ -36,6 +36,10 @@ per-change, as its own lead says.
   `backend_options.isolation: "ignore-config"`. The pin also overrides an `approval_policy` your
   own config sets, retired values such as `untrusted` included.
 
+- The skill's server-down codex fallback now sends the same `-c approval_policy="never"` pin and
+  `--strict-config` as every paid codex run, tells you to stop if managed requirements override
+  the pin, and records a fresh flag check and end-to-end run on codex-cli 0.174.0 (#673).
+
 - The claude backend's default reasoning effort is now `medium`, not `xhigh`, matching Claude
   Code's own default on current Claude models and Anthropic's advice to start agentic coding at
   `medium` (#654). A call that omits `reasoning_effort` now runs shallower and cheaper; pass
