@@ -121,11 +121,9 @@ WORKSPACE_WRITE_SCOPE_FACT = (
 
 # --- Strict config validation ----------------------------------------------------------
 # `--strict-config` turns codex's silent tolerance of an unknown config KEY into a
-# zero-spend startup failure. Emitted only on runs that carry a `-c` override (the plugin
-# pins below, or an operator `-c`): at `inherit` isolation it also hard-fails on an
-# unknown key anywhere in the user's own config.toml, so an override-free run must not
-# carry it. Since the approval_policy pin (#650) every model-bearing run carries one, so
-# every model-bearing run is strict.
+# zero-spend startup failure. It rides every model-bearing run, because the approval_policy
+# pin below is a `-c` override on each (#650); at `inherit` isolation it also hard-fails on
+# an unknown key anywhere in the user's own config.toml.
 STRICT_CONFIG_FLAG = "--strict-config"
 
 # --- Flag classes -----------------------------------------------------------------------

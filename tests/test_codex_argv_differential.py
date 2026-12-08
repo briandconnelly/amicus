@@ -54,7 +54,7 @@ def _strip_approval_pin(argv: list[str]) -> list[str]:
     i = pairs[0]
     assert out[i - 2] == contract.DISABLE_FEATURE_FLAG, "the pin follows the disables"
     del out[i : i + 2]
-    if "-c" not in out and not any(t in ("--config",) for t in out):
+    if "-c" not in out and "--config" not in out:
         out.remove(contract.STRICT_CONFIG_FLAG)
     return out
 

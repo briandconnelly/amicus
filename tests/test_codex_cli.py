@@ -210,7 +210,8 @@ def _classify(run, **kw):
         extra_args=cc.ExtraArgs(),
         reasoning_effort=None,
         sanitize=None,
-        plugin_config_keys=frozenset(),
+        # Every real run owns the approval pin (#650).
+        plugin_config_keys=frozenset({contract.APPROVAL_POLICY_CONFIG_KEY}),
     )
     base.update(kw)
     return cli.classify_failure(run, **base)
@@ -456,8 +457,16 @@ def test_classify_attributes_drift_to_operator_extra_args_when_named():
         reasoning_effort="high",
     )
     assert out.code == "cli_contract_changed"
+    # amicus sends `-c` on every run (#650), so codex rejecting `-c` itself is amicus's drift
+    # even beside an operator `-c`; only a run that owned no `-c` could blame the operator.
     out = _classify(
         CommandRun("", "error: unexpected argument '-c' found", 2, 1, False), extra_args=ea
+    )
+    assert out.code == "cli_contract_changed"
+    out = _classify(
+        CommandRun("", "error: unexpected argument '-c' found", 2, 1, False),
+        extra_args=ea,
+        plugin_config_keys=frozenset(),
     )
     assert out.code == "extra_args_rejected"
 

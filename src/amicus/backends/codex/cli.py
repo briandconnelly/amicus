@@ -20,8 +20,6 @@ if TYPE_CHECKING:  # pragma: no cover
     from amicus.sdk.conventions.preflight import FlagSupport
     from amicus.sdk.core.runtime import CommandRun
 
-_CONFIG_OVERRIDE_FLAGS = ("-c", "--config")
-
 
 def _gate_optional(
     tokens: list[str], fs: FlagSupport, keep: frozenset[str] = frozenset()
@@ -60,8 +58,8 @@ def build_exec_command(
 ) -> tuple[list[str], list[str]]:
     """The `codex exec` invocation; the prompt rides stdin (trailing `-`). Returns
     (argv, dropped_help_gated_flags). Plugin-owned tokens precede operator extra args;
-    `--strict-config` rides with the `-c` overrides, and the approval pin is one on every
-    run."""
+    The approval pin is a `-c` override on every run, so `--strict-config` rides on every
+    run too."""
     tokens = [codex_bin, *contract.EXEC_SUBCOMMAND, "--json", "--sandbox", sandbox, "--cd", cwd]
     tokens += ["--output-last-message", output_last_message_path, "--ephemeral"]
     for feature in contract.MODEL_RUN_DISABLED_FEATURES:
@@ -70,11 +68,9 @@ def build_exec_command(
         "-c",
         f"{contract.APPROVAL_POLICY_CONFIG_KEY}={contract.APPROVAL_POLICY_PINNED_VALUE}",
     ]
-    plugin_config_override = True
     if sandbox == contract.SANDBOX_WORKSPACE_WRITE:
         tokens += ["-c", f"{contract.WORKSPACE_WRITE_NETWORK_ACCESS_CONFIG_KEY}=false"]
         tokens += ["-c", f"{contract.WORKSPACE_WRITE_WRITABLE_ROOTS_CONFIG_KEY}=[]"]
-        plugin_config_override = True
     tokens += isolation_flags(isolation)
     if skip_git_repo_check:
         tokens += ["--skip-git-repo-check"]
@@ -90,19 +86,14 @@ def build_exec_command(
             f"{contract.MODEL_REASONING_EFFORT_CONFIG_KEY}="
             f"{json.dumps(reasoning_effort, ensure_ascii=False)}",
         ]
-        plugin_config_override = True
     if developer_instructions is not None:
         tokens += [
             "-c",
             f"{contract.DEVELOPER_INSTRUCTIONS_CONFIG_KEY}="
             + json.dumps(instructions.compose(developer_instructions), ensure_ascii=False),
         ]
-        plugin_config_override = True
-    operator_config_override = any(
-        extra_args[i] in _CONFIG_OVERRIDE_FLAGS for i in range(0, len(extra_args), 2)
-    )
-    if plugin_config_override or operator_config_override:
-        tokens += [contract.STRICT_CONFIG_FLAG]
+    # The approval pin is a `-c` on every run, so every run is strict (#650).
+    tokens += [contract.STRICT_CONFIG_FLAG]
     keep = frozenset({contract.MODEL_FLAG}) if require_model_flag and model else frozenset()
     cmd, dropped = _gate_optional(tokens, flag_support, keep)
     cmd += list(extra_args)

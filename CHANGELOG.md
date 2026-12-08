@@ -33,8 +33,8 @@ per-change, as its own lead says.
   `-c` override, every codex run is now `--strict-config`: a default consult or review, which
   carried no override before, now refuses before spending, as `user_config_rejected`, when your
   `config.toml` holds a key this codex version does not know. Remove the key, or pass
-  `backend_options.isolation: "ignore-config"`. A retired `approval_policy` value in your own
-  config is still reported as your config, not as CLI drift.
+  `backend_options.isolation: "ignore-config"`. The pin also overrides an `approval_policy` your
+  own config sets, retired values such as `untrusted` included.
 
 - The claude backend's default reasoning effort is now `medium`, not `xhigh`, matching Claude
   Code's own default on current Claude models and Anthropic's advice to start agentic coding at
