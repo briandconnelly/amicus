@@ -27,7 +27,9 @@ per-change, as its own lead says.
   longer let a reviewer grant an escalation the sandbox guarantees assume never happens (#650).
   Through codex 0.172.0 `codex exec` forced `never` unless `approvals_reviewer = "auto_review"` was
   set, and from 0.174.0 it honors any configured policy. A command that needs approval is now
-  declined, and `amicus_backends` says so in the codex read-only disclosure. Because the pin is a
+  declined, and `amicus_backends` says so in the codex read-only disclosure. One exception is
+  disclosed there too: an administrator's managed requirements that disallow `never` override the
+  pin with only a startup warning, which amicus does not yet detect. Because the pin is a
   `-c` override, every codex run is now `--strict-config`: a default consult or review, which
   carried no override before, now refuses before spending, as `user_config_rejected`, when your
   `config.toml` holds a key this codex version does not know. Remove the key, or pass

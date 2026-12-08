@@ -168,8 +168,10 @@ APPROVAL_POLICY_CONFIG_KEY = "approval_policy"
 APPROVAL_POLICY_PINNED_VALUE = '"never"'
 APPROVAL_POLICY_FACT = (
     "Every model-bearing run pins approval_policy to never, whatever the user's Codex "
-    "config or isolation option says, so no approval reviewer can widen the sandbox; a "
-    "command that would need approval is declined instead."
+    "config or isolation option says, so a command that would need approval is declined. "
+    "Managed requirements (an administrator's requirements.toml) that disallow never "
+    "override the pin with a startup warning, and then an approval reviewer they allow "
+    "can still widen the sandbox; amicus does not detect that."
 )
 PLUGIN_OWNED_CONFIG_KEYS = frozenset(
     {
