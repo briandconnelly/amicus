@@ -511,8 +511,17 @@ def test_an_owned_record_with_an_invalid_pid_reads_as_no_pid(tmp_path, monkeypat
     (jd / "meta.json").write_text(json.dumps(meta))
     probed: list[object] = []
     wait, kill = os.waitpid, os.kill
-    monkeypatch.setattr(job_store.os, "waitpid", lambda p, o: probed.append(p) or wait(p, o))
-    monkeypatch.setattr(job_store.os, "kill", lambda p, s: probed.append(p) or kill(p, s))
+    # `job_store.os` is the global module, so a supervisor thread an earlier test left
+    # polling its own worker (#658) calls the patched waitpid too; count only this
+    # thread's calls, or that worker's pid fails the assertion below (#668).
+    me = threading.get_ident()
+
+    def record(pid: object) -> None:
+        if threading.get_ident() == me:
+            probed.append(pid)
+
+    monkeypatch.setattr(job_store.os, "waitpid", lambda p, o: record(p) or wait(p, o))
+    monkeypatch.setattr(job_store.os, "kill", lambda p, s: record(p) or kill(p, s))
     assert store.status(cwd, job_id)["status"] == "failed"
     assert store.result_payload(cwd, job_id) == (store.status(cwd, job_id), None)
     assert [j["job_id"] for j in store.list_jobs(cwd)] == [job_id]
