@@ -18,6 +18,10 @@ failure, not a tool returning `ok: false`. A tool that answers is not a server t
   The operator's `AMICUS_DENY_MODELS` refused it, and a direct CLI call would bypass that policy.
 - **Never take the direct CLI route when you cannot confirm that the operator has no model
   denylist** (`model_policy` on `amicus_backends`); restore the server instead.
+- **Stop and restore the server instead if codex warns that managed requirements disallow
+  `approval_policy = "never"`.** The pin is then overridden and an approval reviewer they allow
+  can widen the sandbox. A warning seen only after the run means its answer came from such a
+  run: say so when reporting it.
 - **Never retry either route while the transport condition is unchanged.**
 - **Read [reading results](reading-results.md) → Rules before acting on a fallback's answer.**
   It has no envelope, so the field rules have nothing to read; the rules on unverified claims,
@@ -74,8 +78,8 @@ codex-cli 0.174.0, `codex exec` no longer forces `never` and honors a configured
 approval reviewer from another config layer could grant an escalation the read-only sandbox
 assumes never happens. `--strict-config` turns an unknown config key into a startup failure
 instead of a silent no-op. Managed requirements (an administrator's `requirements.toml`) that
-disallow `never` still override the pin with a startup warning; stop if you see one, because
-this route cannot then promise what the paid path discloses.
+disallow `never` still override the pin with a startup warning; the Rules block says what to do
+then.
 
 **That is not what an ordinary amicus call sends.** `ALWAYS_SEND_FLAGS` classifies flags as
 guarantee-bearing rather than help-gated; it does not mean every one is emitted every time.
@@ -91,19 +95,20 @@ the tools rather than relying on that.
 
 The two rules above govern `WORKSPACE` and when this route may be used at all.
 
-**Verification status of this command.** Each flag was checked against `codex exec --help` on
-codex-cli 0.153.4 and again on 0.169.0, and is accepted on both; a negative control confirmed
-the check can detect an absent flag. On 0.169.0 the command, then without the approval pin and
-`--strict-config`, was also executed end to end once, in an empty directory, with a one-line
-prompt of the test's own on stdin: it exited 0 and returned the answer as an `agent_message`
-item. With the pin and `--strict-config` added, every flag was checked again against
-`codex exec --help` on 0.174.0, live and in the captures under `docs/codex-help/` for every
-version from 0.155.1, with the same negative control, and the full command was executed end to
-end once more on 0.174.0 the same way, with the same outcome. What that establishes is that the combination
-runs and answers on that version, not that each flag has the isolation effect described above.
-The installed codex may be a later release: `amicus_backends` reports its version and whether
-amicus was built against it. Confirm each flag is still accepted rather than assuming; a
-rejection is CLI drift worth reporting, never a flag to drop.
+**Verification status of this command.** Before the approval pin and `--strict-config` were
+added, each of the earlier flags was checked against `codex exec --help` on codex-cli 0.153.4
+and again on 0.169.0, and is accepted on both; a negative control confirmed the check can detect
+an absent flag. On 0.169.0 that earlier command was also executed end to end once, in an empty
+directory, with a one-line prompt of the test's own on stdin: it exited 0 and returned the
+answer as an `agent_message` item. With the pin and `--strict-config` added, every flag of the
+current command was checked again against `codex exec --help` on 0.174.0, live and in the
+captures under `docs/codex-help/` for every version from 0.155.1, with the same negative
+control, and the full command was executed end to end once more on 0.174.0 the same way, with
+the same outcome. What that establishes is that the combination runs and answers on that
+version, not that each flag has the isolation effect described above. The installed codex may be
+a later release: `amicus_backends` reports its version and whether amicus was built against it.
+Confirm each flag is still accepted rather than assuming; a rejection is CLI drift worth
+reporting, never a flag to drop.
 
 ## Why there is no claude or pi fallback here
 
