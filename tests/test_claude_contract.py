@@ -176,6 +176,7 @@ def test_the_captures_under_test_include_the_newest_one():
         "2.1.332",
         "2.1.333",
         "2.1.337",
+        "2.1.341",
     ]
 
 

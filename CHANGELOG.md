@@ -20,6 +20,15 @@ per-change, as its own lead says.
 
 ## [Unreleased]
 
+### Changed
+
+- `docs/claude-help/2.1.341/` records the `--help` of Claude Code 2.1.341, which every 2.x
+  release already satisfied: it differs from the 2.1.337 capture only in a new
+  `--allow-account-switch` option and in `--teleport` now taking a session link as well as an
+  ID, and the 2.1.339 to 2.1.341 notes name no flag amicus sends. One 2.1.341 entry changes
+  `claude -p`, which now stops before continuing a session another account or API key started;
+  amicus resumes no session. No paid call was made.
+
 ## [0.20.0] - 2026-12-08
 
 This release pins `approval_policy` to `never` on every model-bearing codex run, as codex 0.174
