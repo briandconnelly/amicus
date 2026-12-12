@@ -525,6 +525,20 @@ the field names; a first draft cost 171 bytes. The matching server-instructions 
 not ride tools/list. Without it an agent following the field files a vulnerability in public.
 Measured on the wire. MEASURED and BUDGET both move up by the 69 bytes, so the budget keeps no
 headroom.
+
+The schema-90 raise (+216 bytes on every profile: all 122872 -> 123088) is #697, and all of
+it is disclosure an _async twin owed and did not carry. 72 bytes are one sentence on
+amicus_consult_async: pi may rename the workspace's .pi/commands/ to .pi/prompts/ at startup.
+amicus_consult has said so since schema-62, at the same 72 bytes, and its twin runs the same
+backend path, so a caller that read only the twin was never told. The other 144 are the
+empty-scope sentence on the two review twins (59 and 83 bytes, plus the joining space each):
+a scope that gathers nothing returns review_status=not_run with no spend. That is decided
+before any backend runs, so it is as true of the job a twin starts, and
+amicus_review_changes_async said only that starting a job commits to spend. The sync
+descriptions are byte for byte what they were. All eight are now assembled from named parts
+so that tests/test_twin_disclosures.py can compare the twins, which costs nothing on the
+wire. Measured on the wire. MEASURED and BUDGET both move up by the 216 bytes, so the budget
+keeps no headroom.
 """
 
 from __future__ import annotations
@@ -535,10 +549,10 @@ from tests.conftest import spawned_server_env
 from amicus import manifest
 
 MEASURED: dict[str, int] = {
-    "all": 122872,
-    "codex": 122880,
-    "codex-pi": 122872,
-    "claude": 122872,
+    "all": 123088,
+    "codex": 123096,
+    "codex-pi": 123088,
+    "claude": 123088,
 }
 # The budget is a literal, not MEASURED rounded up to the next kilobyte as it was until
 # 2026-09-14. The rounding left up to 1 KB of growth per bucket that no PR had to own, and
@@ -548,10 +562,10 @@ MEASURED: dict[str, int] = {
 # Any growth now fails until a PR raises BUDGET and says why; a shrink passes and shows as
 # drift against MEASURED. Raising one means re-measuring and moving both.
 BUDGET: dict[str, int] = {
-    "all": 122872,
-    "codex": 122880,
-    "codex-pi": 122872,
-    "claude": 122872,
+    "all": 123088,
+    "codex": 123096,
+    "codex-pi": 123088,
+    "claude": 123088,
 }
 
 

@@ -45,35 +45,70 @@ if TYPE_CHECKING:  # pragma: no cover
     from amicus.config import Settings
     from amicus.registry import BackendRegistry
 
-_REVIEW_DESC = (
-    f"{_resolve.PAID_MARKER} Structured review by `backend` of changes gathered from git — "
-    "working_tree, branch, or commit — with verdict, confidence and findings. Egress: "
-    "sends the bounded, secret-redacted diff plus raw extra_context and "
-    "instructions_append to the backend's provider. An empty scope returns "
-    f"review_status=not_run with no spend. Recorded as a job (meta.job_id). "
-    f"{_resolve.RECORD_RETENTION}"
+# Each description as named parts (see `_resolve.describe`), so the twins can be compared.
+# Decided before any backend runs, so it is as true of the job an `_async` twin starts as of
+# a sync call: that job delivers not_run and nothing was spent. One constant per pair.
+_REVIEW_EMPTY_SCOPE = "An empty scope returns review_status=not_run with no spend."
+_ADV_EMPTY_SCOPE = (
+    "An attached scope that gathers nothing returns review_status=not_run with no spend."
 )
-_REVIEW_ASYNC_DESC = (
-    f"{_resolve.PAID_MARKER} Async twin of amicus_review_changes: returns a job handle; "
-    "poll amicus_job_status while status is running, then read amicus_job_result. Same "
-    f"egress. Starting a job commits to spend. {_resolve.RECORD_RETENTION} Deadline: "
-    "AMICUS_JOB_MAX_SECONDS (default 1800s)."
-)
-_ADV_DESC = (
-    f"{_resolve.PAID_MARKER} A fixed adversarial critic on `backend` attacks `target` (a "
-    "plan, claim or decision) using `evidence` and an optionally attached git diff; the "
-    "critic stance is the product, so there is no instructions_append. Claude only in v1 "
-    "(feature adversarial_review); listed in every profile, backend_unavailable unless claude "
-    "is enabled. Egress: sends target, evidence, extra_context and the redacted diff raw to "
-    "the backend's provider. An attached scope that gathers nothing "
-    f"returns review_status=not_run with no spend. Recorded as a job (meta.job_id). "
-    f"{_resolve.RECORD_RETENTION}"
-)
-_ADV_ASYNC_DESC = (
-    f"{_resolve.PAID_MARKER} Async twin of amicus_adversarial_review: returns a job "
-    "handle; poll amicus_job_status while status is running, then read amicus_job_result. "
-    f"Same egress and feature gate. {_resolve.RECORD_RETENTION}"
-)
+DESCRIPTION_PARTS: dict[str, dict[str, str]] = {
+    "amicus_review_changes": {
+        "what": (
+            "Structured review by `backend` of changes gathered from git — working_tree, "
+            "branch, or commit — with verdict, confidence and findings."
+        ),
+        "egress": (
+            "Egress: sends the bounded, secret-redacted diff plus raw extra_context and "
+            "instructions_append to the backend's provider."
+        ),
+        "empty_scope": _REVIEW_EMPTY_SCOPE,
+        "job": "Recorded as a job (meta.job_id).",
+        "retention": _resolve.RECORD_RETENTION,
+    },
+    "amicus_review_changes_async": {
+        "what": (
+            "Async twin of amicus_review_changes: returns a job handle; poll "
+            "amicus_job_status while status is running, then read amicus_job_result."
+        ),
+        "egress": "Same egress.",
+        "spend": "Starting a job commits to spend.",
+        "empty_scope": _REVIEW_EMPTY_SCOPE,
+        "retention": _resolve.RECORD_RETENTION,
+        "deadline": "Deadline: AMICUS_JOB_MAX_SECONDS (default 1800s).",
+    },
+    "amicus_adversarial_review": {
+        "what": (
+            "A fixed adversarial critic on `backend` attacks `target` (a plan, claim or "
+            "decision) using `evidence` and an optionally attached git diff; the critic "
+            "stance is the product, so there is no instructions_append."
+        ),
+        "feature_gate": (
+            "Claude only in v1 (feature adversarial_review); listed in every profile, "
+            "backend_unavailable unless claude is enabled."
+        ),
+        "egress": (
+            "Egress: sends target, evidence, extra_context and the redacted diff raw to the "
+            "backend's provider."
+        ),
+        "empty_scope": _ADV_EMPTY_SCOPE,
+        "job": "Recorded as a job (meta.job_id).",
+        "retention": _resolve.RECORD_RETENTION,
+    },
+    "amicus_adversarial_review_async": {
+        "what": (
+            "Async twin of amicus_adversarial_review: returns a job handle; poll "
+            "amicus_job_status while status is running, then read amicus_job_result."
+        ),
+        "egress": "Same egress and feature gate.",
+        "empty_scope": _ADV_EMPTY_SCOPE,
+        "retention": _resolve.RECORD_RETENTION,
+    },
+}
+_REVIEW_DESC = _resolve.describe(DESCRIPTION_PARTS["amicus_review_changes"])
+_REVIEW_ASYNC_DESC = _resolve.describe(DESCRIPTION_PARTS["amicus_review_changes_async"])
+_ADV_DESC = _resolve.describe(DESCRIPTION_PARTS["amicus_adversarial_review"])
+_ADV_ASYNC_DESC = _resolve.describe(DESCRIPTION_PARTS["amicus_adversarial_review_async"])
 
 
 def register_review_changes(

@@ -11,6 +11,8 @@ from amicus.schemas.options import BackendOptions, option_violations, resolved_o
 from amicus.tools._meta import base_meta
 
 if TYPE_CHECKING:  # pragma: no cover
+    from collections.abc import Mapping
+
     from amicus.plugin import BackendPlugin
     from amicus.registry import BackendRegistry
 
@@ -25,6 +27,23 @@ RECORD_RETENTION = (
     "24h; an expired record is removed on a later job call, not by a daemon), "
     "the per-workspace cap evicts it once returned, or amicus_job_consume_result removes it."
 )
+# pi's startup side effect on the workspace it runs in. One constant, so a tool that runs
+# pi there cannot disclose it on one twin and not the other (#697).
+PI_COMMANDS_RENAME = "pi may rename the workspace's .pi/commands/ to .pi/prompts/ at startup."
+
+
+def describe(parts: Mapping[str, str]) -> str:
+    """A paid tool's description, from its named parts in order.
+
+    The parts are named so that a tool and its `_async` twin can be compared part by part
+    (`tests/test_twin_disclosures.py`): a part one twin has and the other lacks, or that
+    the two word differently, must be listed there as intended. A sentence added to one
+    twin alone therefore fails the gate until it is on both or is given a reason, which is
+    how the sync consult came to disclose pi's rename while its twin did not (#697). Every
+    description opens with the paid marker, which is not a part."""
+    return " ".join((PAID_MARKER, *parts.values()))
+
+
 FEATURE_FOR_VERB: dict[str, str] = {
     "delegate": "delegate",
     "adversarial_review": "adversarial_review",

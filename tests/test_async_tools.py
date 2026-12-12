@@ -287,3 +287,21 @@ async def test_relative_codex_home_means_nothing_to_discovery_or_a_worker_run(
     assert sync.is_error and sync.structured_content["error"]["code"] == "user_config_rejected"
     assert "codexhome" not in json.dumps(payload) + json.dumps(sync.structured_content)
     assert _argv_lines(tmp_path) == []
+
+
+async def test_an_empty_scope_review_job_delivers_not_run_without_spending(
+    app, store, repo, tmp_path
+):
+    """What both review twins' descriptions say (#697): the gather decides before any
+    backend runs, so the job a twin starts on an empty scope spends nothing."""
+    async with Client(app) as c:
+        handle = await c.call_tool(
+            "amicus_review_changes_async", {"backend": "codex", "workspace_root": str(repo)}
+        )
+        job_id = handle.structured_content["job_id"]
+        await _wait_done(store, repo, job_id)
+        res = await c.call_tool(
+            "amicus_job_result", {"job_id": job_id, "workspace_root": str(repo)}
+        )
+    assert res.structured_content["review_status"] == "not_run"
+    assert _argv_lines(tmp_path) == []  # the fake codex was never started

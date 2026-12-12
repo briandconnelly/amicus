@@ -25,7 +25,7 @@ per-change, as its own lead says.
 - **Surface:** the server instructions and `amicus_capabilities.issues_url`'s description now say
   the public tracker is for ordinary defects, and that a suspected security vulnerability goes
   through private vulnerability reporting as `SECURITY.md` describes (#692). `issues_url` is
-  unchanged. `FINGERPRINT` moves to `amicus/0.1/schema-89`.
+  unchanged.
 
 - Gathering untracked files for review (`untracked="include"`, or a named untracked path) no
   longer fails in a SHA-256 repository: the empty tree the throwaway index is diffed against is
@@ -83,6 +83,14 @@ per-change, as its own lead says.
   binary rename reads `old -> new` there. A file turned into a symlink, or the reverse, is
   omitted or withheld as one unit, never half a patch. Memory no longer grows with the number of
   changed files.
+
+- **Surface:** three `_async` tools now carry a disclosure their sync twin already made (#697).
+  `amicus_consult_async` says that pi may rename the workspace's `.pi/commands/` to
+  `.pi/prompts/` at startup, and `amicus_review_changes_async` and
+  `amicus_adversarial_review_async` say that a scope that gathers nothing returns
+  `review_status=not_run` with no spend. Each twin runs the same path as its sync tool, so a
+  caller that read only the twin was never told. No behavior changes and no sync description
+  changes. `tools/list` grows by 216 bytes. `FINGERPRINT` moves to `amicus/0.1/schema-90`.
 
 ## [0.20.0] - 2026-12-08
 
