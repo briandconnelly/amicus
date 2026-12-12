@@ -18,11 +18,14 @@ Include what you can of:
 - steps to reproduce, or a proof of concept;
 - the impact you expect.
 
-Leave out any prompt input, backend answer or credential you would not want published.
+Never include credentials.
+Prefer a minimal, sanitized reproduction to real prompts or backend answers.
 
 ## Scope
 
 In scope: amicus itself, including its MCP server, `amicus.sdk`, the plugin manifests and the release and publish workflows.
 
-Out of scope: vulnerabilities in a backend CLI (Codex, Claude Code, pi, Kimi) or in a model provider; report those to their maintainers.
-amicus does not sandbox a backend beyond what that backend's own CLI enforces, so a backend reading files the OS user can read is expected behavior, not a vulnerability.
+Also in scope: defects in how amicus configures a backend (its sandbox, approval and isolation settings), how it handles files and worktrees, and how it handles prompts and results.
+
+Out of scope: vulnerabilities in a backend CLI itself or in a model provider; report those to their maintainers.
+A backend reading files the OS user can read, under the configuration amicus intends, is documented behavior, not a vulnerability: the backends' sandboxes bound writes, not reads.
