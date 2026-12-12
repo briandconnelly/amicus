@@ -33,12 +33,14 @@ per-change, as its own lead says.
   call runs first, so one bad file hid every job in the workspace and refused every new one.
   Such a record is now recognized as corrupt when it is read: the listing skips it, a paid call
   starts while capacity remains, and a status, result, consume, cancel or export of that job
-  returns a non-temporary `internal_error` saying the record is corrupt. Nothing is deleted: the
-  record and any result beside it are kept, never expired or evicted, and the record holds a slot
-  of the per-workspace cap until an operator repairs or removes it, which a `job_cap_reached`
-  refusal now says when corrupt records hold some of its slots. A `meta.json` that is not valid
-  JSON is treated the same way; it used to read as no record, so a read of that job returned
-  `job_not_found` and the cap did not count it.
+  returns a non-temporary `internal_error` saying the record is corrupt. The cap never evicts
+  such a record, and it holds one of the cap's slots, which a `job_cap_reached` refusal now says
+  when corrupt records hold some of them. It still expires, so a result beside it is not kept
+  past the retention the tools disclose: amicus removes it once nothing in its directory has
+  changed for `AMICUS_JOB_TTL` if the job published a result, and for that plus a job's maximum
+  run time if it did not, and never while a worker holds the job's lock. A `meta.json` that is
+  not valid JSON is treated the same way; it used to read as no record, so a read of that job
+  returned `job_not_found`, the cap did not count it and nothing ever removed it.
 
 - Gathering untracked files for review (`untracked="include"`, or a named untracked path) no
   longer fails in a SHA-256 repository: the empty tree the throwaway index is diffed against is

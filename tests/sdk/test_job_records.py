@@ -1,10 +1,12 @@
 """A job record that is not one (#695): `amicus.jobs.records` tells absent, unreadable,
-corrupt and valid apart, and the store preserves a corrupt record without letting it
-break the rest of its workspace."""
+corrupt and valid apart, and the store keeps a corrupt record, without letting it break
+the rest of its workspace, until it is past the retention amicus discloses."""
 
 from __future__ import annotations
 
 import json
+import os
+import subprocess
 import sys
 import time
 from pathlib import Path
@@ -156,12 +158,170 @@ def test_a_corrupt_record_is_reported_as_such_on_its_own_reads(corrupted):
     _assert_preserved(jd, planted)
 
 
-def test_a_corrupt_record_is_never_reaped_however_old(corrupted, tmp_path):
-    _store_, cwd, _job_id, jd, planted = corrupted
-    expired = _store(tmp_path, ttl_seconds=0)
-    time.sleep(0.01)
-    assert expired.list_jobs(cwd) == []  # the healthy job expired; the corrupt one is not listed
+def _age(jd: Path, seconds: float) -> None:
+    """Backdate the directory and everything in it, as if nothing had changed since."""
+    then = time.time() - seconds
+    for path in (*jd.iterdir(), jd):
+        os.utime(path, (then, then), follow_symlinks=False)
+
+
+def test_a_corrupt_record_with_a_result_expires_on_the_ttl(corrupted):
+    """It holds an answer no call can return, so it must not outlive the retention the
+    tools disclose. Its own clocks cannot be trusted; its files' can."""
+    store, cwd, job_id, jd, planted = corrupted
+    _age(jd, store.ttl_seconds - 60)
+    assert store.list_jobs(cwd) and jd.is_dir()  # not yet: a listing reaps what is due
     _assert_preserved(jd, planted)
+    _age(jd, store.ttl_seconds + 60)
+    healthy = [row["job_id"] for row in store.list_jobs(cwd)]
+    assert not jd.exists() and job_id not in healthy and len(healthy) == 1
+    assert store.status(cwd, job_id) is None  # and reads as any expired record does
+
+
+def test_a_direct_read_expires_a_due_corrupt_record_too(corrupted):
+    store, cwd, job_id, jd, _planted = corrupted
+    _age(jd, store.ttl_seconds + 60)
+    assert store.status(cwd, job_id) is None and not jd.exists()
+
+
+def test_an_expired_corrupt_record_frees_its_slot(corrupted, tmp_path):
+    _store_, cwd, _job_id, jd, _planted = corrupted
+    full = _store(tmp_path, max_count=2)
+    healthy = next(row["job_id"] for row in full.list_jobs(cwd))
+    healthy_dir = full._job_dir(cwd, healthy)
+    (healthy_dir / "meta.json").write_bytes(b"[]")  # two corrupt records fill the cap
+    with pytest.raises(JobCapReached):
+        full.start(_factory(_WRITE_DONE), cwd, kind="k")
+    _age(jd, full.ttl_seconds + 60)
+    job_id, _ = full.start(_factory(_WRITE_DONE), cwd, kind="k")
+    assert not jd.exists() and healthy_dir.is_dir() and full._job_dir(cwd, job_id).is_dir()
+
+
+def test_one_newer_file_keeps_a_corrupt_record(corrupted):
+    """Age is the newest change to anything in the directory, not the oldest."""
+    store, cwd, _job_id, jd, planted = corrupted
+    _age(jd, store.ttl_seconds + 60)
+    os.utime(jd / "result.json")
+    store.list_jobs(cwd)
+    _assert_preserved(jd, planted)
+
+
+def test_a_corrupt_record_without_a_result_waits_out_a_whole_job_first(corrupted):
+    """Nothing says its worker stopped, and the store cannot stop it, so it is kept for
+    everything a job could take and then the TTL: the idempotency horizon."""
+    store, cwd, _job_id, jd, planted = corrupted
+    (jd / "result.json").unlink()
+    horizon = store.ttl_seconds + store.max_seconds + store.terminate_grace_seconds
+    assert horizon == store._idem_index(cwd).horizon_seconds
+    _age(jd, horizon - 30)  # well past the TTL alone
+    store.list_jobs(cwd)
+    assert (jd / "meta.json").read_bytes() == planted
+    _age(jd, horizon + 30)
+    store.list_jobs(cwd)
+    assert not jd.exists()
+
+
+@pytest.mark.parametrize("lock", ["worker.lock", "terminate.lock"])
+def test_a_corrupt_record_is_never_removed_while_a_lock_on_it_is_held(corrupted, lock, tmp_path):
+    """A live worker holds worker.lock for its whole life, and a claimant terminating one
+    holds terminate.lock. Here a real second process holds it; however old everything
+    looks, the directory stays, on a listing, a direct read and a start at a full cap."""
+    store, cwd, job_id, jd, planted = corrupted
+    holder = subprocess.Popen(
+        [
+            sys.executable,
+            "-c",
+            "import fcntl, os, sys\n"
+            "fd = os.open(sys.argv[1], os.O_CREAT | os.O_RDWR, 0o600)\n"
+            "fcntl.flock(fd, fcntl.LOCK_EX)\n"
+            "print('held', flush=True)\n"
+            "sys.stdin.read()\n",
+            str(jd / lock),
+        ],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        text=True,
+    )
+    try:
+        assert holder.stdout is not None and holder.stdout.readline().strip() == "held"
+        _age(jd, 10 * (store.ttl_seconds + store.max_seconds))
+        full = _store(tmp_path, max_count=1)
+        full.list_jobs(cwd)
+        with pytest.raises(MetaCorrupt):
+            full.status(cwd, job_id)
+        with pytest.raises(JobCapReached):
+            full.start(_factory(_WRITE_DONE), cwd, kind="k")
+        _assert_preserved(jd, planted)
+        assert holder.poll() is None
+    finally:
+        holder.communicate("")
+    # Released, and still as old: the same listing now removes it.
+    _age(jd, 10 * (store.ttl_seconds + store.max_seconds))
+    store.list_jobs(cwd)
+    assert not jd.exists()
+
+
+def test_a_corrupt_record_dated_in_the_future_is_kept(corrupted):
+    store, cwd, _job_id, jd, planted = corrupted
+    _age(jd, -3600)
+    store.list_jobs(cwd)
+    _assert_preserved(jd, planted)
+
+
+def test_only_a_plain_job_directory_is_ever_removed_as_corrupt(tmp_path):
+    """Removal reaches a directory amicus has never been able to interpret, so it is held
+    to what a job directory is: named as a job id, not a symlink, holding regular files."""
+    store = _store(tmp_path)
+    cwd = str(tmp_path)
+    _job_id, real = _done_job(store, cwd)
+    ws = real.parent
+    odd = ws / "not-a-job-id"
+    nested = ws / ("a" * 32)
+    target = tmp_path / "elsewhere"
+    link = ws / ("b" * 32)
+    for directory in (odd, nested, target):
+        directory.mkdir()
+        (directory / "meta.json").write_bytes(b"[]")
+        (directory / "result.json").write_text("{}")
+    (nested / "sub").mkdir()
+    link.symlink_to(target, target_is_directory=True)
+    for directory in (odd, nested, target):
+        _age(directory, store.ttl_seconds + 60)
+    os.utime(link, (0, 0), follow_symlinks=False)
+    # Asked directly as well as through a listing: removing any of these would fail part
+    # way and be rolled back, which would hide a guard that had stopped refusing them.
+    assert store._corrupt_expired(real) is False  # still fresh
+    _age(real, store.ttl_seconds + 60)
+    assert store._corrupt_expired(real) is True  # the control: a plain job directory is due
+    assert [store._corrupt_expired(d) for d in (odd, nested, link)] == [False, False, False]
+    (real / "meta.json").write_bytes(b"[]")
+    _age(real, store.ttl_seconds + 60)  # the write above made it new again
+    store.list_jobs(cwd)
+    assert not real.exists()
+    assert (odd / "meta.json").exists() and (nested / "meta.json").exists()
+    assert link.is_symlink() and (target / "result.json").exists()
+
+
+def test_a_transiently_unreadable_record_is_still_never_reaped(tmp_path, monkeypatch):
+    """Only a record that was read and is not one expires this way. One that could not be
+    read may be intact, so its age stays unknowable, as before (#530)."""
+    store = _store(tmp_path)
+    cwd = str(tmp_path)
+    _job_id, jd = _done_job(store, cwd)
+    _age(jd, 10 * store.ttl_seconds)
+    real = Path.read_text
+
+    def deny(self, *a, **kw):
+        if self.name == "meta.json":
+            raise PermissionError(13, "denied")
+        return real(self, *a, **kw)
+
+    monkeypatch.setattr(Path, "read_text", deny)
+    with pytest.raises(MetaUnreadable):
+        store.list_jobs(cwd)
+    with pytest.raises(JobCapReached):
+        _store(tmp_path, max_count=1).start(_factory(_WRITE_DONE), cwd, kind="k")
+    assert (jd / "meta.json").exists() and (jd / "result.json").exists()
 
 
 def test_a_corrupt_record_holds_its_slot_and_is_never_evicted(corrupted, tmp_path):

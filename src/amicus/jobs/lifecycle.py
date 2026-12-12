@@ -234,7 +234,8 @@ def _corrupt_held(exc: JobCapReached) -> tuple[str, str | None]:
     (a sentence for the message, the repair's alternative or None to keep the table's).
     The listing the repair names does not show them and nothing a caller can call frees
     one, so the table's advice (fetch, consume, cancel) is incomplete when some slots are
-    corrupt and impossible when all of them are."""
+    corrupt and impossible when all of them are. Each does expire, but on the store's
+    clock (``JobStore._corrupt_expired``), which is at least AMICUS_JOB_TTL away."""
     if not exc.corrupt:
         return "", None
     these = (
@@ -243,23 +244,24 @@ def _corrupt_held(exc: JobCapReached) -> tuple[str, str | None]:
         else f"{exc.corrupt} of these are corrupt job records"
     )
     operator = (
-        "an operator must repair or remove them under AMICUS_STATE_DIR, or raise "
-        "AMICUS_JOB_MAX_COUNT"
+        "amicus removes each once it has gone unchanged for AMICUS_JOB_TTL (longer by a "
+        "job's maximum run time if it published no result), and until then an operator can "
+        "repair or remove them under AMICUS_STATE_DIR, or raise AMICUS_JOB_MAX_COUNT"
     )
     message = (
-        f" {these} that amicus_job_list does not show and that no fetch, consume or expiry "
-        f"frees: {operator}."
+        f" {these} that amicus_job_list does not show and that no fetch or consume frees: "
+        f"{operator}."
     )
     if exc.corrupt >= exc.held:
         return message, (
             "Every record holding this workspace's cap is corrupt, so amicus_job_list shows "
             "none of them and no fetch, consume or cancel frees a slot. Nothing was spent. "
-            f"Retrying does not help until {operator}."
+            f"Retrying soon does not help: {operator}."
         )
     return message, (
         "Fetch a finished result (amicus_job_result, or amicus_job_consume_result to delete "
         "it) or cancel a running job, then retry. Nothing was spent. That frees only the "
-        f"slots amicus_job_list shows; for the corrupt records, {operator}."
+        f"slots amicus_job_list shows. For the corrupt records: {operator}."
     )
 
 

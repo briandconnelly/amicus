@@ -206,8 +206,9 @@ A delegate's binary changes are no longer returned as a stub that does not apply
 A `scope="commit"` review of a merge now reviews the merge against its first parent (#682), and a review whose summary counts changes but whose patch is empty returns `not_run` when the cause is known (a byte cut or files withheld) and is refused before spending as `git_unavailable` otherwise.
 From a nested `workspace_root`, review gathering now uses the whole repository as its boundary (#684): `untracked="include"` also gathers and sends untracked files outside the workspace subdirectory.
 The server instructions and `issues_url`'s description now send a suspected vulnerability to private reporting per `SECURITY.md` rather than the public tracker (#692); `issues_url` itself is unchanged.
-A job record whose `meta.json` is not a job record is now reported as corrupt rather than raising out of every listing and paid call in its workspace (#695): the listing skips it, a read of that job returns a non-temporary `internal_error`, and the record is kept and holds a slot of the per-workspace cap until an operator repairs or removes it.
-A `meta.json` that is not valid JSON is treated the same way, where it used to read as no record: that job's reads returned `job_not_found` and the cap did not count it.
+A job record whose `meta.json` is not a job record is now reported as corrupt rather than raising out of every listing and paid call in its workspace (#695): the listing skips it, a read of that job returns a non-temporary `internal_error`, and the record holds a slot of the per-workspace cap until it expires or an operator repairs or removes it.
+A corrupt record expires once nothing in its directory has changed for `AMICUS_JOB_TTL` if the job published a result, and for that plus a job's maximum run time if it did not; it is never removed while a worker holds the job's lock.
+A `meta.json` that is not valid JSON is treated the same way, where it used to read as no record: that job's reads returned `job_not_found`, the cap did not count it and nothing ever removed it.
 
 ## Upgrading from 0.19.0
 

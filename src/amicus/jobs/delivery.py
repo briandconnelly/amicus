@@ -132,11 +132,12 @@ def _corrupt_record(
     """The envelope for ``MetaCorrupt`` (#695): a job record that was read and is not
     one. Never temporary and with no call to repeat, since meta.json is published
     atomically and this one was read whole, so every read returns this until the file is
-    repaired. Not ``_corrupt`` either: that reports a result amicus could not return and
-    says to start a new job, which this must not, because the result may be intact beside
-    a record amicus cannot interpret. Says nothing about what the file holds, and, for a
-    cancel that reached no worker, nothing about whether one was signalled: the read
-    before the cancel can itself have stopped an overrun whose record then read corrupt."""
+    repaired or the record expires (``JobStore._corrupt_expired``). Not ``_corrupt``
+    either: that reports a result amicus could not return and says to start a new job,
+    which this must not, because the result may be intact beside a record amicus cannot
+    interpret. Says nothing about what the file holds, and, for a cancel that reached no
+    worker, nothing about whether one was signalled: the read before the cancel can itself
+    have stopped an overrun whose record then read corrupt."""
     worker = (
         " The worker was stopped before the record was found corrupt."
         if signalled
@@ -156,12 +157,15 @@ def _corrupt_record(
         temporary=False,
         repair_tool=None,
         repair_alternative=(
-            "Repeating this call returns this same error until the record is repaired: it "
-            "is not a transient read failure. Nothing was deleted, and a result the job "
-            "produced may still be on disk beside the record, so this is not evidence that "
-            "the job failed. The record is never expired or evicted and holds a slot of the "
-            "per-workspace job cap until an operator repairs or removes its directory under "
-            "AMICUS_STATE_DIR. If amicus wrote that record, report a bug."
+            "Repeating this call returns this same error until the record is repaired or "
+            "expires: it is not a transient read failure. Nothing was deleted, and a result "
+            "the job produced may still be on disk beside the record, so this is not evidence that "
+            "the job failed. The cap never evicts the record, which holds one of the "
+            "per-workspace job cap's slots until amicus removes it: AMICUS_JOB_TTL after "
+            "its files last changed if the job published a result, and a job's maximum "
+            "run time later still if it did not. An operator can repair it, or remove its "
+            "directory under AMICUS_STATE_DIR, sooner. If amicus wrote that record, report "
+            "a bug."
         ),
     )
 

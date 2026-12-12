@@ -73,6 +73,7 @@ import os
 import re
 import shutil
 import signal
+import stat
 import subprocess
 import threading
 import time
@@ -185,7 +186,7 @@ class JobCapReached(Exception):
         self.max_count = max_count
         self.held = held
         # How many of ``held`` are corrupt records (#695), which no listing shows and no
-        # fetch, consume or expiry frees.
+        # fetch or consume frees: only their expiry does (``JobStore._corrupt_expired``).
         self.corrupt = corrupt
 
 
@@ -1407,6 +1408,51 @@ class JobStore:
         }
 
     # ----------------------------------------------------------- maintenance
+    def _corrupt_expired(self, jd: Path) -> bool:
+        """Whether a corrupt record (#695) is past the retention the tool surface discloses
+        and may be removed. Its own clocks are the thing that cannot be trusted, so its age
+        is the time since anything in its directory last changed, and what else must hold
+        depends on whether the worker published a result:
+
+        - With ``result.json``: the worker writes that last, so it is done, and the record
+          ages like any finished one, for the TTL. It holds a backend's answer that no
+          call can return, and keeping it longer would outlast every bound amicus states.
+        - Without one: nothing says the worker stopped, and the store cannot stop it,
+          since the pid is in the record it cannot read. It is kept for a job's whole
+          possible life and then the TTL (the idempotency horizon, so a key pointing at
+          it is not reclaimed before it is removed), after which there is no answer to
+          lose and no reader that could be served.
+
+        Never while a worker or a claimant holds one of its locks, or this process is
+        terminating it; never a symlink, a directory not named as a job id, or one
+        holding anything but regular files; and never when any of that cannot be
+        established. Reads nothing from the corrupt
+        record, so it follows no path that file names."""
+        if jd in _TERMINATING or not _is_job_id(jd.name):
+            return False
+        try:
+            info = jd.lstat()
+            if not stat.S_ISDIR(info.st_mode):
+                return False
+            newest = info.st_mtime
+            has_result = False
+            with os.scandir(jd) as entries:
+                for entry in entries:
+                    entry_info = entry.stat(follow_symlinks=False)
+                    if not stat.S_ISREG(entry_info.st_mode):
+                        return False
+                    newest = max(newest, entry_info.st_mtime)
+                    has_result = has_result or entry.name == "result.json"
+        except OSError:
+            return False
+        for lock in ("worker.lock", _TERMINATE_LOCK_NAME):
+            if _worker_lock_held(jd / lock) is True:
+                return False
+        bound = self.ttl_seconds
+        if not has_result:
+            bound += self.max_seconds + self.terminate_grace_seconds
+        return time.time() - newest > bound  # a timestamp in the future is never past it
+
     def _read_live_job(self, cwd: str, job_id: str) -> tuple[Path, dict, str] | None:
         """Read + refresh a single record; drop it if terminal and expired."""
         live, _left = self._read_or_expire(cwd, job_id)
@@ -1422,7 +1468,16 @@ class JobStore:
             # The public callers check it before taking the record lock, which would.
             return None, False
         jd = self._job_dir(cwd, job_id)
-        meta = self._read_meta(jd)
+        try:
+            meta = self._read_meta(jd)
+        except MetaCorrupt:
+            # Reported as corrupt until its retention bound, then removed like any expired
+            # record: the reaper would remove it on the next listing or start anyway, and
+            # one rule for both keeps a direct read from raising on a record that is due.
+            if self._corrupt_expired(jd):
+                self._rmtree(jd)
+                return None, not self._gone(jd)
+            raise
         if meta is None:
             return None, False
         try:
@@ -1448,6 +1503,10 @@ class JobStore:
         for jd in self._job_dirs(ws):
             try:
                 meta = self._read_meta(jd)
+            except MetaCorrupt:
+                if self._corrupt_expired(jd):
+                    self._rmtree(jd)
+                continue
             except ResultUnreadable:
                 continue  # its age is unknowable, so it is never reaped on this read
             if meta is None:
@@ -1502,7 +1561,8 @@ class JobStore:
             except ResultUnreadable as exc:
                 # A meta.json that exists but cannot be read is a record (#530), and so
                 # is one that is not a job record (#695): counted as held and never
-                # evicted, like an unreadable result below.
+                # evicted, like an unreadable result below. The reap above has already
+                # removed any corrupt one that was past its retention bound.
                 held_records.append((jd, {}, None))
                 corrupt += isinstance(exc, MetaCorrupt)
                 continue
