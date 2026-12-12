@@ -215,6 +215,32 @@ def _git(
     return proc.stdout
 
 
+def _review_root(cwd: str, timeout: float) -> str:
+    """The directory every git call of a review runs from (#684): the work tree's top level,
+    or ``cwd`` itself where there is no work tree (a bare repository, which commit and branch
+    review read objects from). The path is read as bytes and loses exactly the one newline git
+    ends it with, so a directory name with a CR, or ending in a newline, comes back intact."""
+    if _git(cwd, ["rev-parse", "--is-inside-work-tree"], timeout).strip() != "true":
+        return cwd
+    env = _base_git_env()
+    try:
+        proc = subprocess.run(
+            ["git", *_GIT_HARDENING_FLAGS, "rev-parse", "--show-toplevel"],
+            cwd=cwd,
+            capture_output=True,
+            timeout=timeout,
+            check=False,
+            env=env,
+        )
+    except (FileNotFoundError, NotADirectoryError) as exc:
+        raise _spawn_failure(cwd) from exc
+    except subprocess.TimeoutExpired as exc:
+        raise RuntimeError(f"git rev-parse timed out after {timeout}s") from exc
+    if proc.returncode != 0:
+        raise RuntimeError(proc.stderr.decode("utf-8", "replace").strip() or "git failed")
+    return os.fsdecode(proc.stdout.removesuffix(b"\n"))
+
+
 # Generous per-record cap (UTF-8 BYTES) for EVERY git stream this module reads through
 # `_run_git_lines` — both untracked listings, both numstats, and the working-tree state token.
 # A single path or numstat record far larger than any real one (a genuine path is < PATH_MAX)
@@ -1054,7 +1080,7 @@ def count_untracked(cwd: str, paths: list[str] | None, timeout: int) -> int:
     # #684: count from the repository's top level, as `gather_diff` gathers, so a nested
     # directory's count (the delegate preview passes one) uses the same boundary and
     # root-relative `paths`.
-    cwd = _git(cwd, ["rev-parse", "--show-toplevel"], timeout).rstrip("\n")
+    cwd = _review_root(cwd, timeout)
     excludes = _global_excludes_flags(cwd, timeout)
     args = ["ls-files", "--others", "--exclude-standard", "-z"]
     if norm_paths:
@@ -1185,7 +1211,7 @@ def gather_diff(
     # work tree's top level, so the tracked diff (already repository-wide), the state token, the
     # untracked enumeration and the throwaway index all describe the same file set whether the
     # workspace is the root or a subdirectory, and `paths` are root-relative pathspecs.
-    cwd = _git(cwd, ["rev-parse", "--show-toplevel"], timeout).rstrip("\n")
+    cwd = _review_root(cwd, timeout)
     # #355: `_diff_args` resolves every ref (HEAD, base, commit) to an immutable object ID here,
     # once, so the summary and the transmitted diff below cannot describe different objects under
     # a concurrent ref move. It also raises InvalidBaseError/InvalidCommitError for an

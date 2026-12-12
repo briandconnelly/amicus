@@ -2455,3 +2455,50 @@ def test_an_lf_line_with_a_cr_mark_changed_to_escape_text_stays_visible(repo):
     text = _gather(repo).text
     assert f"-x{gitdiff.CR_MARK_ESCAPE}{gitdiff.CR_MARK}\n" in text
     assert "+x\\u240d" in text
+
+
+@pytest.fixture
+def bare(repo, tmp_path_factory):
+    (repo / "calc.py").write_text("def add(a, b):\n    return a + b + 1\n")
+    _git(repo, "commit", "-qam", "tweak")
+    _git(repo, "branch", "old", "HEAD~1")
+    target = tmp_path_factory.mktemp("bare") / "r.git"
+    subprocess.run(
+        ["git", "clone", "-q", "--bare", str(repo), str(target)], check=True, capture_output=True
+    )
+    return target
+
+
+def test_commit_scope_reviews_a_bare_repository(bare):
+    res = gitdiff.gather_diff(str(bare), "commit", commit="HEAD", timeout=30, max_bytes=200_000)
+    assert "a + b + 1" in res.text
+
+
+def test_branch_scope_reviews_a_bare_repository(bare):
+    res = gitdiff.gather_diff(str(bare), "branch", base="old", timeout=30, max_bytes=200_000)
+    assert "a + b + 1" in res.text
+
+
+@pytest.fixture(params=["re\rpo", "repo\n", "re\npo\n\n"])
+def odd_named_repo(request, tmp_path):
+    root = tmp_path / request.param
+    root.mkdir()
+    run_git(root, "init", "-q")
+    run_git(root, "config", "user.email", "t@t.co")
+    run_git(root, "config", "user.name", "t")
+    (root / "sub").mkdir()
+    (root / "a.py").write_text("x = 1\n")
+    run_git(root, "add", "-A")
+    run_git(root, "commit", "-qm", "init")
+    (root / "sub" / "n.py").write_text("n = 1\n")
+    return root
+
+
+def test_gather_from_a_directory_whose_name_has_a_cr_or_trailing_newline(odd_named_repo):
+    kwargs = dict(untracked="include", timeout=30, max_bytes=200_000)
+    from_sub = gitdiff.gather_diff(str(odd_named_repo / "sub"), "working_tree", **kwargs)
+    assert "b/sub/n.py" in from_sub.text
+
+
+def test_count_untracked_from_a_directory_whose_name_has_a_cr_or_trailing_newline(odd_named_repo):
+    assert gitdiff.count_untracked(str(odd_named_repo / "sub"), None, 30) == 1
