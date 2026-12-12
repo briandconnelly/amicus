@@ -23,7 +23,7 @@ _TRUNCATED = Coverage(status="partial", omission_reasons=["truncated"])
 
 def _captured(diff: str, cap: int | None = None) -> Capture:
     """What capture makes of a git diff: redacted, then cut to ``cap`` on a whole line."""
-    acc = PatchAccumulator(entries=[], max_bytes=cap, ceiling=1 << 20)
+    acc = PatchAccumulator(max_bytes=cap, ceiling=1 << 20)
     parts = diff.split("\n")
     for line in [*(p + "\n" for p in parts[:-1]), *([parts[-1]] if parts[-1] else [])]:
         acc.feed(line)

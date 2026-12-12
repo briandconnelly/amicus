@@ -174,7 +174,7 @@ def test_an_unterminated_last_line_is_kept_unterminated(repo):
     # git always ends a diff with a newline, so feed the accumulator directly.
     from amicus.orchestration import patchstream
 
-    acc = patchstream.PatchAccumulator(entries=[], max_bytes=None, ceiling=_MIB)
+    acc = patchstream.PatchAccumulator(max_bytes=None, ceiling=_MIB)
     for line in ("diff --git a/f b/f\n", "+a\r\n", "+b"):
         acc.feed(line)
     assert acc.finish().diff == "diff --git a/f b/f\n+a\r\n+b"
@@ -208,3 +208,124 @@ def test_binary_sections_are_still_omitted_after_the_cap_is_reached(repo):
 def test_a_non_utf8_line_is_still_a_decode_error(repo):
     with pytest.raises(worktree.GitOutputDecodeError, match="not valid UTF-8"):
         _capture(repo, lambda root: (root / "a.py").write_bytes(b"x = '\xe9'\n"), cap=_MIB)
+
+
+# --- review findings (Codex review of the branch) --------------------------------------------
+
+
+def test_a_dropped_binary_section_does_not_use_up_the_budget(repo):
+    """The binary stub's header bytes are never emitted, so they cannot cap the patch."""
+
+    def edit(root):
+        (root / ("a" + "n" * 80 + ".bin")).write_bytes(b"\x00\x01\x02")
+        (root / "b.py").write_text("b = 1\n")
+
+    full = _capture(repo, edit)
+    text_only = full.diff
+    assert len(full.omitted_paths) == 1 and "b.py" in text_only
+    captured = _capture(repo, edit, cap=len(text_only.encode()) + 20)
+    assert captured.diff == text_only and not captured.truncated
+
+
+def test_a_record_over_the_ceiling_is_withheld_after_the_cap_is_reached(repo):
+    long_line = "x" * 70_000
+
+    def edit(root):
+        (root / "a.py").write_text("v = 1\n" * 500)
+        (root / "z.js").write_text(long_line + "\n")
+
+    captured = _capture(repo, edit, cap=2000)
+    assert captured.withheld_paths == ("z.js",)
+    assert "z.js" not in captured.diff and "xxxx" not in captured.diff
+    assert captured.truncated
+
+
+def test_a_record_over_the_ceiling_rolls_back_the_retained_prefix_of_its_file(repo):
+    def edit(root):
+        (root / "a.js").write_text("v = 1\n" * 50 + "x" * 70_000 + "\n")
+
+    captured = _capture(repo, edit, cap=2000)
+    assert captured.withheld_paths == ("a.js",)
+    assert captured.diff == "" and "v = 1" not in captured.diff
+    assert not captured.truncated
+
+
+def test_a_legitimate_line_ending_like_the_truncation_marker_is_kept(repo):
+    ceiling = 4 * _MIB
+    n = ceiling - 5 - 21  # the whole record, "+" ... marker text ... "\n", is ceiling - 5 bytes
+    line = "x" * n + "…[line truncated]"
+
+    def edit(root):
+        (root / "m.txt").write_text(line + "\n")
+
+    captured = _capture(repo, edit)
+    assert captured.withheld_paths == () and "…[line truncated]\n" in captured.diff
+
+
+def _delegate_summary(captured, cap):
+    meta = Meta()
+    out = fz.delegate_result(
+        ExecResult(answer="done"),
+        meta,
+        captured=captured,
+        aliases=(),
+        max_diff_bytes=cap,
+        baseline=_BASELINE,
+    )
+    return out
+
+
+def test_a_text_change_withheld_for_a_long_line_is_not_called_binary_or_over_budget(repo):
+    def edit(root):
+        (root / "wide.js").write_text("x" * 80_000 + "\n")
+
+    captured = _capture(repo, edit, cap=70_000)
+    out = _delegate_summary(captured, 70_000)
+    assert out["summary"].startswith("The backend changed files, but none is in the diff")
+    assert "binary" not in out["summary"]
+    assert out["meta"]["truncated"] is True
+    hint = out["meta"]["truncation_hint"]
+    assert "AMICUS_MAX_DELEGATE_DIFF_BYTES" not in hint and "exceeded" not in hint
+    assert "withheld whole" in hint
+
+
+def test_a_text_change_cut_to_nothing_by_the_budget_is_not_called_binary(repo):
+    captured = _capture(repo, lambda root: (root / "a.py").write_text("x = 2\n"), cap=10)
+    out = _delegate_summary(captured, 10)
+    assert "binary" not in out["summary"]
+    assert "10 bytes" in out["meta"]["truncation_hint"]
+
+
+def test_a_binary_only_change_still_says_so(repo):
+    captured = _capture(repo, lambda root: (root / "z.bin").write_bytes(b"\x00\x01"), cap=_MIB)
+    out = _delegate_summary(captured, _MIB)
+    assert out["summary"].startswith("The backend changed only binary files")
+
+
+def test_a_non_utf8_omitted_path_serializes_on_both_paths():
+    captured = worktree.Capture(
+        diff="",
+        omitted_paths=("caf\udce9.bin",),
+        stat=fz.ContextSummary(files_changed=1, lines_added=0, lines_removed=0),
+    )
+    out = _delegate_summary(captured, _MIB)
+    assert out["meta"]["omitted_paths"] == ["caf\\xe9.bin"]
+    stopped = fz.with_partial_work(
+        error_envelope("timeout", "stopped", Meta()), captured, _MIB, baseline=_BASELINE
+    )
+    assert stopped["meta"]["omitted_paths"] == ["caf\\xe9.bin"]
+
+
+def test_many_small_files_do_not_grow_capture_memory_with_their_number(repo):
+    count = 8000
+
+    def edit(root):
+        (root / "d").mkdir()
+        for i in range(count):
+            (root / "d" / f"file-with-a-longish-name-{i:05d}.bin").write_bytes(b"\x00" + b"%d" % i)
+
+    captured, peak = _peak_of(lambda: _capture(repo, edit, cap=_MIB))
+    print(f"tracemalloc peak: {peak}")
+    assert captured.stat is not None and captured.stat.files_changed == count
+    assert len(captured.omitted_paths) <= 100 and captured.omitted_count == count
+    assert peak < _MIB

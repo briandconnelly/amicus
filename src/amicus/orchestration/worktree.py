@@ -986,7 +986,9 @@ class Capture:
     ``diff`` is the patch vs the baseline tree, already redacted and cut to the byte budget
     (``redacted_paths`` names what redaction touched, ``truncated`` says the budget ended it),
     without the sections of changes it cannot carry: binary ones (``omitted_paths``, #683) and
-    files withheld whole for a line over the record ceiling (``withheld_paths``). ``stat``
+    files withheld whole for a line over the record ceiling (``withheld_paths``). Both path
+    lists are samples of the first ``patchstream.SAMPLE``; ``omitted_count`` and
+    ``withheld_count`` are the exact totals. ``stat``
     counts the whole change, those included; None means only ``diff`` is known, and its own
     sections are counted. ``hidden`` lists new paths left out because an ignore rule the
     baseline did not carry matches them (#622)."""
@@ -995,6 +997,8 @@ class Capture:
     hidden: tuple[str, ...] = ()
     omitted_paths: tuple[str, ...] = ()
     withheld_paths: tuple[str, ...] = ()
+    omitted_count: int = 0
+    withheld_count: int = 0
     redacted_paths: tuple[str, ...] = ()
     truncated: bool = False
     stat: ContextSummary | None = None
@@ -1156,15 +1160,18 @@ def capture(
                 sep=sep,
             )
 
-        entries = stream(
-            "counting the worktree diff",
-            [*diff_args, "--numstat", "-z", tree, "--", *pathspec],
-            lambda records: patchstream.parse_numstat(r.rstrip("\0") for r in records),
-            sep="\0",
-        )
-        acc = patchstream.PatchAccumulator(
-            entries=entries, max_bytes=max_diff_bytes, ceiling=ceiling
-        )
+        numstat_args = [*diff_args, "--numstat", "-z", tree, "--", *pathspec]
+
+        def numstat(consume):
+            return stream(
+                "counting the worktree diff",
+                numstat_args,
+                lambda records: consume(r.rstrip("\0") for r in records),
+                sep="\0",
+            )
+
+        totals = numstat(patchstream.sum_numstat)
+        acc = patchstream.PatchAccumulator(max_bytes=max_diff_bytes, ceiling=ceiling)
 
         def take(lines: Iterator[str]) -> patchstream.PatchResult:
             try:
@@ -1175,18 +1182,34 @@ def capture(
             return acc.finish()
 
         patch = stream("capturing the worktree diff", [*diff_args, tree, "--", *pathspec], take)
+        omitted: tuple[str, ...] = ()
+        withheld: tuple[str, ...] = ()
+        if patch.omitted_sections or patch.withheld_sections:
+            # Git printed the diff and its numstat from one queue, so section N is entry N;
+            # if the counts ever disagreed, name every binary entry rather than risk hiding one.
+            if patch.sections == totals.files:
+                named = numstat(
+                    lambda tokens: patchstream.numstat_paths(
+                        tokens, {*patch.omitted_sections, *patch.withheld_sections}
+                    )
+                )
+                omitted = tuple(named[i] for i in patch.omitted_sections if i in named)
+                withheld = tuple(named[i] for i in patch.withheld_sections if i in named)
+            else:
+                omitted = tuple(numstat(patchstream.binary_paths))
+                withheld = ()
         hidden = _hidden_by_ignore_rules(run, wt, baseline, pathspec, aliases)
     return Capture(
         diff=patch.diff,
         hidden=hidden,
-        omitted_paths=patch.omitted_paths,
-        withheld_paths=patch.withheld_paths,
+        omitted_paths=omitted,
+        withheld_paths=withheld,
+        omitted_count=patch.omitted_count,
+        withheld_count=patch.withheld_count,
         redacted_paths=patch.redacted_paths,
         truncated=patch.truncated,
         stat=ContextSummary(
-            files_changed=len(entries),
-            lines_added=sum(e.added for e in entries),
-            lines_removed=sum(e.removed for e in entries),
+            files_changed=totals.files, lines_added=totals.added, lines_removed=totals.removed
         ),
     )
 

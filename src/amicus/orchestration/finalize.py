@@ -594,29 +594,39 @@ def _bound_hint(max_bytes: int) -> str:
     )
 
 
+def _json_safe(path: str) -> str:
+    """A path as text any JSON writer can carry: git's own bytes that are not UTF-8 reach
+    here as lone surrogates, which no encoder accepts; they become ``\\xNN`` escapes."""
+    try:
+        path.encode("utf-8")
+    except UnicodeEncodeError:
+        return path.encode("utf-8", "surrogateescape").decode("utf-8", "backslashreplace")
+    return path
+
+
 def _note_omitted(captured: Capture, meta: Meta) -> None:
     """Disclose the changes the patch leaves out, binary ones (#683) and files withheld whole
     for a line too long to carry (#686): their paths, and a truncation that says the patch is
-    incomplete, so no consumer reads it as the whole change."""
-    paths = [*captured.omitted_paths, *captured.withheld_paths]
-    if not paths:
+    incomplete, so no consumer reads it as the whole change. The byte budget is reported
+    apart, by ``present_diff``, so a hint never blames the budget for what it did not cause."""
+    omitted = max(captured.omitted_count, len(captured.omitted_paths))
+    withheld = max(captured.withheld_count, len(captured.withheld_paths))
+    if not omitted and not withheld:
         return
+    paths = [_json_safe(p) for p in (*captured.omitted_paths, *captured.withheld_paths)]
     meta.omitted_paths = paths[:_MAX_OMITTED_PATHS]
     plural = lambda n, word: f"{n} {word}{'' if n == 1 else 's'}"  # noqa: E731
     parts = []
-    if captured.omitted_paths:
+    if omitted:
+        parts.append(f"{plural(omitted, 'binary change')} cannot be carried in it")
+    if withheld:
         parts.append(
-            f"{plural(len(captured.omitted_paths), 'binary change')} cannot be carried in it"
-        )
-    if captured.withheld_paths:
-        n = len(captured.withheld_paths)
-        parts.append(
-            f"{plural(n, 'file')} with a line over the length limit "
-            f"{'was' if n == 1 else 'were'} withheld whole"
+            f"{plural(withheld, 'file')} with a line over the length limit "
+            f"{'was' if withheld == 1 else 'were'} withheld whole"
         )
     named = (
         "meta.omitted_paths names them"
-        if len(paths) <= _MAX_OMITTED_PATHS
+        if omitted + withheld <= _MAX_OMITTED_PATHS
         else f"meta.omitted_paths names the first {_MAX_OMITTED_PATHS}"
     )
     hint = f"the patch is incomplete: {' and '.join(parts)} ({named}); recreate those files by hand"
@@ -688,7 +698,18 @@ def delegate_result(
     if not captured.changed:
         summary = f"The backend made no changes. {summary}"
     elif not bounded:
-        summary = f"The backend changed only binary files, and none is in the diff. {summary}"
+        if captured.omitted_count or captured.omitted_paths:
+            only_binary = not (
+                captured.withheld_count or captured.withheld_paths or captured.truncated
+            )
+        else:
+            only_binary = False
+        what = (
+            "changed only binary files, and none is in the diff"
+            if only_binary
+            else "changed files, but none is in the diff (meta.truncation_hint says why)"
+        )
+        summary = f"The backend {what}. {summary}"
     return dump_success(
         DelegateResult(
             summary=summary,
