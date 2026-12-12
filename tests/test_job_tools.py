@@ -16,7 +16,7 @@ import pytest
 from fastmcp import Client
 from jsonschema import Draft202012Validator
 
-from amicus import config, server
+from amicus import config, errors, server
 from amicus.jobs import delivery, lifecycle, lookup
 from amicus.jobs import store as job_store_mod
 from amicus.jobs.store import DiscardOutcome, JobStore, ResultUnreadable
@@ -1545,40 +1545,94 @@ async def test_job_tools_report_a_corrupt_job_record_as_permanent(app, store, tm
         cancel = (
             await c.call_tool("amicus_job_cancel", calls["amicus_job_cancel"], raise_on_error=False)
         ).structured_content["error"]["message"]
-        assert "was not signalled" in cancel and "cannot cancel" in cancel
+        # No claim about a signal: the read before a cancel can have stopped an overrun.
+        assert "cannot cancel" in cancel and "signalled" not in cancel
         listed = (await c.call_tool("amicus_job_list", ws)).structured_content
         assert [j["job_id"] for j in listed["jobs"]] == [healthy]
         assert (jd / "meta.json").read_bytes() == b"[]"
         assert (jd / "result.json").exists() and not (tmp_path / "out.diff").exists()
 
 
+@pytest.mark.parametrize("tool", ["amicus_consult_async", "amicus_consult"])
+async def test_a_replayed_key_whose_job_record_is_corrupt_spawns_nothing(
+    app, store, tmp_path, tool
+):
+    """#695: a key whose backing record is corrupt keeps naming that job. The replay
+    reports the corruption against it, non-temporary, and never reclaims the key for a
+    new paid run; repaired, the same key replays the result it always named."""
+    cwd = str(tmp_path)
+    call = {"backend": "codex", "question": "why?", "workspace_root": cwd, "idempotency_key": "k"}
+    async with Client(app) as c:
+        first = (await c.call_tool(tool, call)).structured_content
+        job_id = first["job_id"] if tool.endswith("_async") else first["meta"]["job_id"]
+        await _wait_done(store, tmp_path, job_id)
+        jd = store._job_dir(cwd, job_id)
+        good = (jd / "meta.json").read_bytes()
+        (jd / "meta.json").write_bytes(b"[]")
+        for _ in range(2):
+            res = await c.call_tool(tool, call, raise_on_error=False)
+            assert res.is_error
+            err = res.structured_content["error"]
+            assert err["code"] == "internal_error" and err["temporary"] is False
+            assert "its job record exists but is corrupt" in err["message"]
+            assert res.structured_content["meta"]["job_id"] == job_id
+        assert len(store._job_dirs(store._ws_dir(cwd))) == 1, "nothing new was spawned"
+        (jd / "meta.json").write_bytes(good)
+        again = (await c.call_tool(tool, call)).structured_content
+        assert again["ok"] is True
+        assert (again.get("job_id") or again["meta"]["job_id"]) == job_id
+
+
 async def test_a_cap_refusal_counts_the_corrupt_records_holding_it(
     tmp_path, fake_codex, monkeypatch
 ):
     """#695: a corrupt record holds a slot that the listing in the refusal's repair does
-    not show, so the refusal says how many there are and that only an operator frees one;
-    with none, the message is what it was."""
-    app = _make_app(tmp_path, fake_codex, monkeypatch, AMICUS_JOB_MAX_COUNT="1")
+    not show, so the refusal says how many there are and its repair says what frees one:
+    the table's fetch-or-cancel advice is incomplete when some slots are corrupt and
+    impossible when all are. With none, the refusal is what it was."""
+    app = _make_app(tmp_path, fake_codex, monkeypatch, AMICUS_JOB_MAX_COUNT="2")
     store = lifecycle.job_store(server.state_of(app).settings)
     cwd = str(tmp_path)
     start = {"backend": "codex", "question": "why?", "workspace_root": cwd}
+
+    async def refused(c, tool="amicus_consult_async"):
+        res = await c.call_tool(tool, start, raise_on_error=False)
+        err = res.structured_content["error"]
+        assert err["code"] == "job_cap_reached", tool
+        assert err["repair"]["tool"] == "amicus_job_list", tool
+        return err
+
     async with Client(app) as c:
-        job_id = await _start(c, tmp_path)
-        await _wait_done(store, tmp_path, job_id)
-        plain = await c.call_tool("amicus_consult_async", start, raise_on_error=False)
-        assert plain.structured_content["error"]["code"] == "job_cap_reached"
-        assert "corrupt" not in plain.structured_content["error"]["message"]
-        jd = store._job_dir(cwd, job_id)
-        (jd / "meta.json").write_bytes(b"{}")
+        first = await _start(c, tmp_path)
+        second = await _start(c, tmp_path)
+        await _wait_done(store, tmp_path, first)
+        await _wait_done(store, tmp_path, second)
+        plain = await refused(c)
+        table = errors.repair_table()["job_cap_reached"].alternative
+        assert "corrupt" not in plain["message"] and plain["repair"]["alternative"] == table
+
+        (store._job_dir(cwd, first) / "meta.json").write_bytes(b"{}")
         for tool in ("amicus_consult_async", "amicus_consult"):
-            res = await c.call_tool(tool, start, raise_on_error=False)
-            err = res.structured_content["error"]
-            assert err["code"] == "job_cap_reached", tool
+            mixed = await refused(c, tool)
             assert (
                 "1 of these is a corrupt job record that amicus_job_list does not show"
-                in (err["message"])
+                in (mixed["message"])
             ), tool
-        assert (jd / "meta.json").read_bytes() == b"{}"
+            alternative = mixed["repair"]["alternative"]
+            assert "Fetch a finished result" in alternative, tool
+            assert "frees only the slots amicus_job_list shows" in alternative, tool
+
+        (store._job_dir(cwd, second) / "meta.json").write_bytes(b"[]")
+        every = await refused(c)
+        assert "2 of these are corrupt job records" in every["message"]
+        alternative = every["repair"]["alternative"]
+        assert "Every record holding this workspace's cap is corrupt" in alternative
+        assert "Fetch a finished result" not in alternative
+        assert "AMICUS_STATE_DIR" in alternative and "AMICUS_JOB_MAX_COUNT" in alternative
+        listed = (await c.call_tool("amicus_job_list", {"workspace_root": cwd})).structured_content
+        assert listed["jobs"] == []
+        assert (store._job_dir(cwd, first) / "meta.json").read_bytes() == b"{}"
+        assert (store._job_dir(cwd, second) / "meta.json").read_bytes() == b"[]"
 
 
 # --- amicus_job_export_diff (#556, ADR 0054) ---------------------------------------------

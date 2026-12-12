@@ -229,34 +229,53 @@ def _spawn_failure(exc: Exception, meta: Meta, plugin: BackendPlugin) -> dict[st
     )
 
 
-def _corrupt_held(count: int) -> str:
-    """What a cap refusal adds when corrupt records hold some of its slots (#695): the
-    listing its repair names does not show them, and nothing a caller can call frees one."""
-    if not count:
-        return ""
+def _corrupt_held(exc: JobCapReached) -> tuple[str, str | None]:
+    """What a cap refusal adds when corrupt records hold some of its slots (#695), as
+    (a sentence for the message, the repair's alternative or None to keep the table's).
+    The listing the repair names does not show them and nothing a caller can call frees
+    one, so the table's advice (fetch, consume, cancel) is incomplete when some slots are
+    corrupt and impossible when all of them are."""
+    if not exc.corrupt:
+        return "", None
     these = (
         "1 of these is a corrupt job record"
-        if count == 1
-        else (f"{count} of these are corrupt job records")
+        if exc.corrupt == 1
+        else f"{exc.corrupt} of these are corrupt job records"
     )
-    return (
+    operator = (
+        "an operator must repair or remove them under AMICUS_STATE_DIR, or raise "
+        "AMICUS_JOB_MAX_COUNT"
+    )
+    message = (
         f" {these} that amicus_job_list does not show and that no fetch, consume or expiry "
-        "frees: an operator must repair or remove them under AMICUS_STATE_DIR."
+        f"frees: {operator}."
+    )
+    if exc.corrupt >= exc.held:
+        return message, (
+            "Every record holding this workspace's cap is corrupt, so amicus_job_list shows "
+            "none of them and no fetch, consume or cancel frees a slot. Nothing was spent. "
+            f"Retrying does not help until {operator}."
+        )
+    return message, (
+        "Fetch a finished result (amicus_job_result, or amicus_job_consume_result to delete "
+        "it) or cancel a running job, then retry. Nothing was spent. That frees only the "
+        f"slots amicus_job_list shows; for the corrupt records, {operator}."
     )
 
 
 def _cap_reached(exc: JobCapReached, meta: Meta, plugin: BackendPlugin, cwd: str) -> dict[str, Any]:
     """The pre-spend refusal for a full per-workspace cap (#244). Its repair lists this
     workspace's jobs, where the running ones and the finished results to fetch are."""
+    corrupt_message, alternative = _corrupt_held(exc)
     return error_envelope(
         "job_cap_reached",
         f"this workspace holds {exc.held} job records and AMICUS_JOB_MAX_COUNT is "
         f"{exc.max_count}; none can be evicted without losing a running job or a result "
-        "not yet returned, so this call was refused before anything was spent."
-        + _corrupt_held(exc.corrupt),
+        "not yet returned, so this call was refused before anything was spent." + corrupt_message,
         meta,
         plugin=plugin,
         repair_arguments={"workspace_root": cwd},
+        repair_alternative=alternative,
     )
 
 

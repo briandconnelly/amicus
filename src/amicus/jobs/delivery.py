@@ -134,13 +134,15 @@ def _corrupt_record(
     atomically and this one was read whole, so every read returns this until the file is
     repaired. Not ``_corrupt`` either: that reports a result amicus could not return and
     says to start a new job, which this must not, because the result may be intact beside
-    a record amicus cannot interpret. Says nothing about what the file holds."""
+    a record amicus cannot interpret. Says nothing about what the file holds, and, for a
+    cancel that reached no worker, nothing about whether one was signalled: the read
+    before the cancel can itself have stopped an overrun whose record then read corrupt."""
     worker = (
         " The worker was stopped before the record was found corrupt."
         if signalled
         else (
-            " The worker's state is unknown and it was not signalled: amicus cannot cancel "
-            "a job whose record it cannot interpret."
+            " The worker's state is unknown: amicus cannot cancel a job whose record it "
+            "cannot interpret."
             if unsent_cancel
             else ""
         )
