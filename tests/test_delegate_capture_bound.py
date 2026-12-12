@@ -393,6 +393,23 @@ def test_a_regular_file_turned_symlink_is_withheld_as_one_unit(repo):
     assert meta.omitted_paths == ["link.txt"]
 
 
+def test_an_omitted_unit_that_met_the_cap_frees_it_for_later_sections(repo):
+    """A symlink turned binary file: the deletion half meets the cap, then the binary half
+    omits the whole unit; the room it held must be free for a later text change (#691)."""
+    (repo / "a_link").symlink_to("t" * 800)
+    _commit(repo, "z.txt", b"old\n")
+
+    def edit(root):
+        (root / "a_link").unlink()
+        (root / "a_link").write_bytes(b"\x00" + bytes(range(1, 200)))
+        (root / "z.txt").write_bytes(b"new\n")
+
+    captured = _capture(repo, edit, cap=300)
+    assert captured.omitted_count == 1
+    assert "z.txt" in captured.diff and "+new" in captured.diff
+    assert not captured.truncated
+
+
 def test_a_modified_binary_rename_names_both_endpoints(repo):
     _commit(repo, "old.bin", b"\x00" + bytes(range(1, 200)))
 

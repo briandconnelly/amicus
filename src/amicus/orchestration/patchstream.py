@@ -202,6 +202,11 @@ class PatchAccumulator:
         self._header = []
         self._in_header = False
         self._dropping = True
+        if self._capped and self._cap_section == self._section:
+            # What met the budget is gone, whether withheld or omitted, so its room is free
+            # for the sections after it.
+            self._capped = False
+            self._truncated = False
 
     def _omit_section(self) -> None:
         self._omitted += 1
@@ -214,10 +219,6 @@ class PatchAccumulator:
         if len(self._withheld_at) < SAMPLE:
             self._withheld_at.append(self._section)
         self._drop_section()
-        if self._capped and self._cap_section == self._section:
-            # What met the budget is gone, so its room is free for the sections after it.
-            self._capped = False
-            self._truncated = False
 
     def _emit(self, raw: str, body: str) -> None:
         cr = "\r" if body.endswith("\r") else ""
