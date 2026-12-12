@@ -584,51 +584,60 @@ def _stat_of(captured: Capture) -> ContextSummary:
     return captured.stat if captured.stat is not None else _diffstat(captured.diff)
 
 
-def _bound_diff(diff: str, meta: Meta, max_bytes: int) -> str:
-    encoded = diff.encode("utf-8", "replace")
-    if len(encoded) <= max_bytes:
-        return diff
-    meta.truncated = True
-    meta.truncation_hint = (
-        f"diff exceeded {max_bytes} bytes and was truncated; narrow the task to a smaller "
-        "change, or raise AMICUS_MAX_DELEGATE_DIFF_BYTES to receive it whole"
-    )
-    return encoded[:max_bytes].decode("utf-8", "ignore")
-
-
 _MAX_OMITTED_PATHS = 100
 
 
-def _note_omitted(captured: Capture, meta: Meta) -> None:
-    """Disclose the binary changes the patch leaves out (#683): their paths, and a truncation
-    that says the patch is incomplete, so no consumer reads it as the whole change."""
-    omitted = captured.omitted_paths
-    if not omitted:
-        return
-    meta.omitted_paths = list(omitted[:_MAX_OMITTED_PATHS])
-    count = len(omitted)
-    named = "" if count <= _MAX_OMITTED_PATHS else f", the first {_MAX_OMITTED_PATHS} of them named"
-    hint = (
-        f"the patch is incomplete: {count} binary change{'' if count == 1 else 's'} "
-        f"cannot be carried in it (meta.omitted_paths{named}); recreate those files by hand"
+def _bound_hint(max_bytes: int) -> str:
+    return (
+        f"diff exceeded {max_bytes} bytes and was truncated; narrow the task to a smaller "
+        "change, or raise AMICUS_MAX_DELEGATE_DIFF_BYTES to receive it whole"
     )
+
+
+def _note_omitted(captured: Capture, meta: Meta) -> None:
+    """Disclose the changes the patch leaves out, binary ones (#683) and files withheld whole
+    for a line too long to carry (#686): their paths, and a truncation that says the patch is
+    incomplete, so no consumer reads it as the whole change."""
+    paths = [*captured.omitted_paths, *captured.withheld_paths]
+    if not paths:
+        return
+    meta.omitted_paths = paths[:_MAX_OMITTED_PATHS]
+    plural = lambda n, word: f"{n} {word}{'' if n == 1 else 's'}"  # noqa: E731
+    parts = []
+    if captured.omitted_paths:
+        parts.append(
+            f"{plural(len(captured.omitted_paths), 'binary change')} cannot be carried in it"
+        )
+    if captured.withheld_paths:
+        n = len(captured.withheld_paths)
+        parts.append(
+            f"{plural(n, 'file')} with a line over the length limit "
+            f"{'was' if n == 1 else 'were'} withheld whole"
+        )
+    named = (
+        "meta.omitted_paths names them"
+        if len(paths) <= _MAX_OMITTED_PATHS
+        else f"meta.omitted_paths names the first {_MAX_OMITTED_PATHS}"
+    )
+    hint = f"the patch is incomplete: {' and '.join(parts)} ({named}); recreate those files by hand"
     meta.truncated = True
     meta.truncation_hint = f"{meta.truncation_hint}; {hint}" if meta.truncation_hint else hint
 
 
 def present_diff(captured: Capture, meta: Meta, max_bytes: int) -> tuple[str, str | None]:
-    """A captured worktree diff as a delegate result carries it: redacted, bounded, and with
-    its one-line diffstat; ("", None) for a worktree that changed nothing. A change that is
-    all binary has no text but still a diffstat and its omission. One path for a finished
-    delegate and for a timed-out one's partial work (#508), so the two cannot be presented
-    differently."""
+    """A captured worktree diff as a delegate result carries it, with its one-line diffstat;
+    ("", None) for a worktree that changed nothing. Capture has already redacted the patch
+    and cut it to the byte budget, so this only reports what that did: a change that is all
+    binary, or whose retained prefix is empty, still has a diffstat and its disclosure. One
+    path for a finished delegate and for a timed-out one's partial work (#508), so the two
+    cannot be presented differently."""
     if not captured.changed:
         return "", None
     stat = _stat_of(captured)
-    bounded = ""
-    if captured.diff.strip():
-        redacted, meta.redacted_paths = redaction.redact(captured.diff)
-        bounded = _bound_diff(redacted, meta, max_bytes)
+    meta.redacted_paths = list(captured.redacted_paths)
+    if captured.truncated:
+        meta.truncated = True
+        meta.truncation_hint = _bound_hint(max_bytes)
     _note_omitted(captured, meta)
     plural = lambda n, word: f"{n} {word}{'' if n == 1 else 's'}"  # noqa: E731
     diffstat = (
@@ -636,7 +645,7 @@ def present_diff(captured: Capture, meta: Meta, max_bytes: int) -> tuple[str, st
         f"{plural(stat.lines_added, 'insertion')}(+), "
         f"{plural(stat.lines_removed, 'deletion')}(-)"
     )
-    return bounded, diffstat
+    return captured.diff, diffstat
 
 
 def with_partial_work(

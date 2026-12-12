@@ -836,14 +836,23 @@ def test_capture_diff_add_failure_sanitizes_worktree_path(repo, monkeypatch):
 
 
 def test_capture_diff_diff_failure_sanitizes_worktree_path(repo, monkeypatch):
+    # The diff is streamed rather than run through `_git`, so the failure arrives from the
+    # bounded runner with git's stderr, which names the worktree.
     wt = worktree.create(str(repo), timeout=30)
+    real = gitproc.run_lines
+
+    def fake(argv, **kwargs):
+        if "diff" in argv and "--numstat" not in argv:
+            raise gitproc.GitStreamFailed(1, f"fatal: could not do it in {wt.path}")
+        return real(argv, **kwargs)
+
+    monkeypatch.setattr(gitproc, "run_lines", fake)
     try:
-        _fail_git_on_with_path(monkeypatch, lambda args: "diff" in args[:2])
         with pytest.raises(worktree.WorktreeError) as ei:
             worktree.capture_diff(
                 wt.path, timeout=30, baseline=wt.baseline, capture_dir=wt.capture_dir
             )
-        assert wt.path not in str(ei.value)
+        assert wt.path not in str(ei.value) and "could not do it" in str(ei.value)
     finally:
         worktree.remove(str(repo), wt, timeout=30)
 

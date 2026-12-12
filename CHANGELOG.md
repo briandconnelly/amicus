@@ -60,6 +60,17 @@ per-change, as its own lead says.
   `meta.omitted_paths`, which a 0.20.0 reader's closed `Meta` rejects; fetch or consume results a
   0.20.0 server stored before upgrading.
 
+- A delegate's diff is no longer read whole before `AMICUS_MAX_DELEGATE_DIFF_BYTES` applies (#686).
+  Capture streams `git diff` through the bounded runner, redacts each line before it counts
+  against the cap, and drops the rest once the cap is reached, on a finished run and on a stopped
+  run's `partial` alike, so a 64 MiB change with a 1 MiB limit peaks near 2.5 MiB of Python memory
+  where it held 128 MiB. The retained patch now ends on a whole line instead of mid-line, so a
+  credential can no longer be split by the cap, and `diffstat` and `meta.context_summary` still
+  count the whole change. A file with a single line over a ceiling that follows the limit (never under
+  64 KiB or over 4 MiB) is withheld whole rather than cut mid-line: its path joins `meta.omitted_paths` and the
+  result is marked incomplete in `meta.truncation_hint`. A change whose retained prefix is empty
+  is reported as truncated, not as "made no changes".
+
 ## [0.20.0] - 2026-12-08
 
 This release pins `approval_policy` to `never` on every model-bearing codex run, as codex 0.174

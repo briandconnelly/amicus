@@ -9,6 +9,7 @@ import pytest
 from tests.support import fakeplugin
 
 from amicus.orchestration import finalize as fz
+from amicus.orchestration.patchstream import PatchAccumulator
 from amicus.orchestration.worktree import Capture
 from amicus.schemas.envelope import DelegateBaseline, Meta
 from amicus.schemas.results import Coverage
@@ -18,6 +19,19 @@ from amicus.sdk.core.runtime import CommandRun
 
 _COMPLETE = Coverage(status="complete")
 _TRUNCATED = Coverage(status="partial", omission_reasons=["truncated"])
+
+
+def _captured(diff: str, cap: int | None = None) -> Capture:
+    """What capture makes of a git diff: redacted, then cut to ``cap`` on a whole line."""
+    acc = PatchAccumulator(entries=[], max_bytes=cap, ceiling=1 << 20)
+    parts = diff.split("\n")
+    for line in [*(p + "\n" for p in parts[:-1]), *([parts[-1]] if parts[-1] else [])]:
+        acc.feed(line)
+    result = acc.finish()
+    return Capture(
+        diff=result.diff, redacted_paths=result.redacted_paths, truncated=result.truncated
+    )
+
 
 _BASELINE = DelegateBaseline(source_commit="1" * 40, tree="2" * 40, seed="seeded")
 
@@ -284,7 +298,7 @@ def test_delegate_relativizes_redacts_and_bounds(tmp_path):
     redacted = fz.delegate_result(
         ExecResult(answer="ok"),
         meta,
-        captured=Capture(diff=secret_diff),
+        captured=_captured(secret_diff),
         aliases=(),
         max_diff_bytes=10_000,
         baseline=_BASELINE,
@@ -296,7 +310,7 @@ def test_delegate_relativizes_redacts_and_bounds(tmp_path):
     bounded = fz.delegate_result(
         ExecResult(answer="ok"),
         meta,
-        captured=Capture(diff=big),
+        captured=_captured(big, 100),
         aliases=(),
         max_diff_bytes=100,
         baseline=_BASELINE,
@@ -326,7 +340,7 @@ def test_delegate_redacts_before_bounding_a_diff_that_still_exceeds_the_budget()
     out = fz.delegate_result(
         ExecResult(answer="ok"),
         meta,
-        captured=Capture(diff=diff),
+        captured=_captured(diff, cap),
         aliases=(),
         max_diff_bytes=cap,
         baseline=_BASELINE,

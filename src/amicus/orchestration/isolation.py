@@ -128,12 +128,14 @@ class WorktreeSite:
         on_parent: Callable[[str], None] | None = None,
         private_root: str | None = None,
         capture: bool = True,
+        max_diff_bytes: int | None = None,
     ) -> None:
         self._repo = repo
         self._timeout = git_timeout
         self._on_parent = on_parent
         self._private_root = private_root
         self._capture = capture
+        self._max_diff_bytes = max_diff_bytes
         self._wt: worktree.Worktree | None = None
         self.cwd = repo
         self.aliases: tuple[str, ...] = ()
@@ -205,6 +207,7 @@ class WorktreeSite:
                 baseline=self._wt.baseline,
                 capture_dir=self._wt.capture_dir,
                 config=WORKTREE_CONFIG,
+                max_diff_bytes=self._max_diff_bytes,
             )
         except worktree.WorktreeError as exc:
             raise SiteError(
@@ -243,4 +246,5 @@ def select_site(
         on_parent=on_parent,
         private_root=private_root,
         capture=spec.kind == "delegate",
+        max_diff_bytes=spec.max_diff_bytes,
     )

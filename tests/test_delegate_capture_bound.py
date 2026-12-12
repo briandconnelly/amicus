@@ -1,0 +1,210 @@
+"""Delegate capture is bounded and redact-first (#686)."""
+
+from __future__ import annotations
+
+import subprocess
+import tracemalloc
+from pathlib import Path
+
+import pytest
+from tests.sdk.conftest import run_git
+
+from amicus.errors import error_envelope
+from amicus.orchestration import finalize as fz
+from amicus.orchestration import isolation, worktree
+from amicus.schemas.envelope import DelegateBaseline, Meta
+from amicus.sdk.backend.protocol import ExecResult
+
+_BASELINE = DelegateBaseline(source_commit="1" * 40, tree="2" * 40, seed="seeded")
+_MIB = 1024 * 1024
+
+
+@pytest.fixture
+def repo(tmp_path):
+    run_git(tmp_path, "init", "-q")
+    run_git(tmp_path, "config", "user.email", "t@t.co")
+    run_git(tmp_path, "config", "user.name", "t")
+    (tmp_path / "a.py").write_text("x = 1\n")
+    run_git(tmp_path, "add", "-A")
+    run_git(tmp_path, "commit", "-qm", "init")
+    return tmp_path
+
+
+def _capture(repo, edit, *, cap: int | None = None, timeout: int = 60) -> worktree.Capture:
+    wt = worktree.create(str(repo), timeout=30)
+    try:
+        edit(Path(wt.path))
+        return worktree.capture(
+            wt.path,
+            timeout=timeout,
+            baseline=wt.baseline,
+            capture_dir=wt.capture_dir,
+            max_diff_bytes=cap,
+        )
+    finally:
+        worktree.remove(str(repo), wt, timeout=30)
+
+
+def _write_big(root: Path, size: int = 64 * _MIB) -> None:
+    line = ("0123456789abcdef" * 64 + "\n").encode()  # 1025 bytes
+    with (root / "big.txt").open("wb") as fh:
+        for _ in range(size // len(line)):
+            fh.write(line)
+
+
+def _peak_of(fn):
+    tracemalloc.start()
+    try:
+        result = fn()
+        return result, tracemalloc.get_traced_memory()[1]
+    finally:
+        tracemalloc.stop()
+
+
+def test_a_64_mib_change_with_a_1_mib_limit_stays_under_8_mib_on_both_paths(repo):
+    """The success path and the stopped-run path share ``capture_diff``; each is measured
+    through its own presentation, so no step re-materializes the patch."""
+    cap = _MIB
+    with isolation.WorktreeSite(str(repo), git_timeout=120, max_diff_bytes=cap) as site:
+        _write_big(Path(site.cwd))
+
+        def success():
+            captured = site.capture_diff()
+            return captured, fz.delegate_result(
+                ExecResult(answer="ok"),
+                Meta(),
+                captured=captured,
+                aliases=(),
+                max_diff_bytes=cap,
+                baseline=_BASELINE,
+            )
+
+        def stopped():
+            captured = site.capture_diff()
+            return captured, fz.with_partial_work(
+                error_envelope("timeout", "stopped", Meta()), captured, cap, baseline=_BASELINE
+            )
+
+        (captured, ok), ok_peak = _peak_of(success)
+        (_c, partial), stop_peak = _peak_of(stopped)
+    print(f"tracemalloc peak: success={ok_peak} stopped={stop_peak}")
+    assert ok_peak < 8 * _MIB and stop_peak < 8 * _MIB
+    assert len(ok["diff"].encode()) <= cap and ok["meta"]["truncated"] is True
+    assert "AMICUS_MAX_DELEGATE_DIFF_BYTES" in ok["meta"]["truncation_hint"]
+    assert len(partial["partial"]["diff"].encode()) <= cap
+    # The summary counts the whole change, not the retained prefix.
+    assert captured.stat is not None and captured.stat.lines_added == 64 * _MIB // 1025
+
+
+def test_a_credential_straddling_the_cap_is_never_partly_sent(repo):
+    secret = "sk-" + "e" * 40
+    filler = "".join(f"line {i:04d} padding padding padding\n" for i in range(60))
+    body = filler + f'TOKEN = "{secret}"\n' + "tail = 1\n" * 20
+
+    def edit(root):
+        (root / "conf.txt").write_text(body)
+
+    full = _capture(repo, edit)
+    assert secret not in full.diff and full.redacted_paths == ("conf.txt",)
+    secret_at = full.diff.index("[redacted")
+    for cap in range(secret_at - 30, secret_at + 60, 7):
+        captured = _capture(repo, edit, cap=cap)
+        assert len(captured.diff.encode()) <= cap
+        assert "sk-e" not in captured.diff, cap
+        assert captured.truncated
+
+
+def test_a_multi_line_private_key_is_redacted_before_the_cap(repo):
+    key = (
+        "-----BEGIN " + "PRIVATE KEY-----\n"
+        "MIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQC7\n"
+        "abcdefghijklmnop\n"
+        "-----END " + "PRIVATE KEY-----\n"
+    )
+
+    def edit(root):
+        (root / "k.txt").write_text(key + "x = 1\n" * 10)
+
+    captured = _capture(repo, edit, cap=400)
+    assert "MIIEvQIBADANBg" not in captured.diff and "abcdefghijklmnop" not in captured.diff
+    assert captured.redacted_paths == ("k.txt",)
+
+
+def test_a_line_over_the_ceiling_withholds_its_whole_file_section(repo):
+    secret = "sk-" + "e" * 40
+    cap = 100_000
+    long_line = "x" * (cap - 10) + secret + "y" * 200
+
+    def edit(root):
+        (root / "wide.js").write_text(long_line + "\n")
+        (root / "ok.py").write_text("ok = 1\n")
+
+    captured = _capture(repo, edit, cap=cap)
+    assert "sk-e" not in captured.diff and "wide.js" not in captured.diff
+    assert "+ok = 1" in captured.diff
+    assert captured.omitted_paths == () and captured.withheld_paths == ("wide.js",)
+    meta = Meta()
+    fz.present_diff(captured, meta, cap)
+    assert meta.omitted_paths == ["wide.js"] and meta.truncated is True
+    assert "line" in (meta.truncation_hint or "")
+
+
+def test_crlf_and_a_missing_final_newline_round_trip_under_the_cap(repo):
+    (repo / "c.txt").write_bytes(b"x\r\ny\r\nz")
+    run_git(repo, "add", "-A")
+    run_git(repo, "commit", "-qm", "crlf")
+
+    def edit(root):
+        (root / "c.txt").write_bytes(b"x\r\nY\r\nz!")
+
+    captured = _capture(repo, edit, cap=_MIB)
+    assert " x\r\n-y\r\n" in captured.diff and "+Y\r\n+z!\n\\ No newline" in captured.diff
+    done = subprocess.run(
+        ["git", "apply", "-"],
+        cwd=repo,
+        input=captured.diff.encode(),
+        capture_output=True,
+        check=False,
+    )
+    assert done.returncode == 0, done.stderr
+    assert (repo / "c.txt").read_bytes() == b"x\r\nY\r\nz!"
+
+
+def test_an_unterminated_last_line_is_kept_unterminated(repo):
+    # git always ends a diff with a newline, so feed the accumulator directly.
+    from amicus.orchestration import patchstream
+
+    acc = patchstream.PatchAccumulator(entries=[], max_bytes=None, ceiling=_MIB)
+    for line in ("diff --git a/f b/f\n", "+a\r\n", "+b"):
+        acc.feed(line)
+    assert acc.finish().diff == "diff --git a/f b/f\n+a\r\n+b"
+
+
+def test_a_cap_that_holds_nothing_is_truncated_not_unchanged(repo):
+    captured = _capture(repo, lambda root: (root / "a.py").write_text("x = 2\n"), cap=10)
+    assert captured.diff == "" and captured.truncated and captured.changed
+    out = fz.delegate_result(
+        ExecResult(answer="done"),
+        Meta(),
+        captured=captured,
+        aliases=(),
+        max_diff_bytes=10,
+        baseline=_BASELINE,
+    )
+    assert not out["summary"].startswith("The backend made no changes.")
+    assert out["meta"]["truncated"] is True and "10 bytes" in out["meta"]["truncation_hint"]
+    assert out["diffstat"] == "1 file changed, 1 insertion(+), 1 deletion(-)"
+
+
+def test_binary_sections_are_still_omitted_after_the_cap_is_reached(repo):
+    def edit(root):
+        (root / "a.py").write_text("x = 2\n" * 200)
+        (root / "z.bin").write_bytes(b"\x00\x01")
+
+    captured = _capture(repo, edit, cap=300)
+    assert captured.truncated and captured.omitted_paths == ("z.bin",)
+
+
+def test_a_non_utf8_line_is_still_a_decode_error(repo):
+    with pytest.raises(worktree.GitOutputDecodeError, match="not valid UTF-8"):
+        _capture(repo, lambda root: (root / "a.py").write_bytes(b"x = '\xe9'\n"), cap=_MIB)
