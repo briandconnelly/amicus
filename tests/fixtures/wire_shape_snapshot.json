@@ -158,6 +158,67 @@
         "summary": "s",
         "tool": "amicus_consult"
       },
+      "delegate_binary_omitted": {
+        "assumptions": [],
+        "baseline": {
+          "seed": "seeded",
+          "source_commit": "1111111111111111111111111111111111111111",
+          "tree": "2222222222222222222222222222222222222222"
+        },
+        "diff": null,
+        "diffstat": "1 file changed, 0 insertions(+), 0 deletions(-)",
+        "findings": [],
+        "findings_diagnostics": null,
+        "meta": {
+          "backend": "codex",
+          "backend_details": {
+            "isolation": "inherit"
+          },
+          "command_exit_code": 0,
+          "compat_warnings": [],
+          "cwd": "/repo",
+          "elapsed_ms": 1,
+          "fingerprint": "<fingerprint>",
+          "instructions_append": {
+            "bytes": 5,
+            "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          },
+          "job_id": "00000000000000000000000000000000",
+          "model": "a-model",
+          "omitted_paths": [
+            "logo.png"
+          ],
+          "reasoning_effort": "high",
+          "redacted_paths": [],
+          "request_id": "00000000000000000000000000000000",
+          "roots_source": "client",
+          "security_warnings": [],
+          "server_version": "0.0.0",
+          "session_id": "sess-1",
+          "timeout_seconds": 1,
+          "truncated": true,
+          "truncation_hint": "the patch is incomplete: 1 binary change cannot be carried",
+          "usage": {
+            "cache_creation_input_tokens": null,
+            "cached_input_tokens": 3,
+            "cost_usd": null,
+            "input_tokens": 4,
+            "output_tokens": 2,
+            "total_tokens": 6
+          },
+          "workspace_source": "param"
+        },
+        "next_steps": [],
+        "ok": true,
+        "questions": [],
+        "raw_response": {
+          "model": "a-model",
+          "session_id": "sess-1",
+          "text": "RAW MODEL TEXT"
+        },
+        "summary": "s",
+        "tool": "amicus_delegate"
+      },
       "delegate_no_changes": {
         "assumptions": [],
         "baseline": {
@@ -559,6 +620,67 @@
         },
         "summary": "s",
         "tool": "amicus_consult"
+      },
+      "delegate_binary_omitted": {
+        "assumptions": [],
+        "baseline": {
+          "seed": "seeded",
+          "source_commit": "1111111111111111111111111111111111111111",
+          "tree": "2222222222222222222222222222222222222222"
+        },
+        "diff": null,
+        "diffstat": "1 file changed, 0 insertions(+), 0 deletions(-)",
+        "findings": [],
+        "findings_diagnostics": null,
+        "meta": {
+          "backend": "codex",
+          "backend_details": {
+            "isolation": "inherit"
+          },
+          "command_exit_code": 0,
+          "compat_warnings": [],
+          "cwd": "/repo",
+          "elapsed_ms": 1,
+          "fingerprint": "<fingerprint>",
+          "instructions_append": {
+            "bytes": 5,
+            "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          },
+          "job_id": "00000000000000000000000000000000",
+          "model": "a-model",
+          "omitted_paths": [
+            "logo.png"
+          ],
+          "reasoning_effort": "high",
+          "redacted_paths": [],
+          "request_id": "00000000000000000000000000000000",
+          "roots_source": "client",
+          "security_warnings": [],
+          "server_version": "0.0.0",
+          "session_id": "sess-1",
+          "timeout_seconds": 1,
+          "truncated": true,
+          "truncation_hint": "the patch is incomplete: 1 binary change cannot be carried",
+          "usage": {
+            "cache_creation_input_tokens": null,
+            "cached_input_tokens": 3,
+            "cost_usd": null,
+            "input_tokens": 4,
+            "output_tokens": 2,
+            "total_tokens": 6
+          },
+          "workspace_source": "param"
+        },
+        "next_steps": [],
+        "ok": true,
+        "questions": [],
+        "raw_response": {
+          "model": "a-model",
+          "session_id": "sess-1",
+          "text": null
+        },
+        "summary": "s",
+        "tool": "amicus_delegate"
       },
       "delegate_no_changes": {
         "assumptions": [],
@@ -1216,7 +1338,7 @@
       "error": {
         "backend": null,
         "code": "job_result_incompatible",
-        "message": "stored job result was written under a different result format (result_format 12; this release reads 11, producer server_version 0.0.0): stored under another result format",
+        "message": "stored job result was written under a different result format (result_format 13; this release reads 12, producer server_version 0.0.0): stored under another result format",
         "repair": {
           "alternative": "The stored result predates this server version; start a new job.",
           "next_step": "start_new_job"
@@ -1346,6 +1468,7 @@
     "adversarial": [
       "idempotency_replayed",
       "job_kind",
+      "omitted_paths",
       "task_id",
       "truncation_hint",
       "workspace_warning"
@@ -1354,8 +1477,16 @@
       "context_summary",
       "idempotency_replayed",
       "job_kind",
+      "omitted_paths",
       "task_id",
       "truncation_hint",
+      "workspace_warning"
+    ],
+    "delegate_binary_omitted": [
+      "context_summary",
+      "idempotency_replayed",
+      "job_kind",
+      "task_id",
       "workspace_warning"
     ],
     "delegate_no_changes": [
@@ -1366,6 +1497,7 @@
       "instructions_append",
       "job_kind",
       "model",
+      "omitted_paths",
       "reasoning_effort",
       "roots_source",
       "session_id",
@@ -1378,6 +1510,7 @@
     "review": [
       "idempotency_replayed",
       "job_kind",
+      "omitted_paths",
       "task_id",
       "truncation_hint",
       "workspace_warning"
@@ -1386,12 +1519,14 @@
       "context_summary",
       "idempotency_replayed",
       "job_kind",
+      "omitted_paths",
       "task_id"
     ],
     "review_unstructured": [
       "context_summary",
       "idempotency_replayed",
       "job_kind",
+      "omitted_paths",
       "task_id",
       "truncation_hint",
       "workspace_warning"

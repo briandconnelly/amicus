@@ -43,6 +43,7 @@ from amicus.sdk.core import pathalias, redaction
 if TYPE_CHECKING:  # pragma: no cover
     from collections.abc import Iterable
 
+    from amicus.orchestration.worktree import Capture
     from amicus.plugin import BackendPlugin
     from amicus.schemas.envelope import Meta
     from amicus.schemas.results import Coverage
@@ -579,6 +580,10 @@ def _diffstat(diff: str) -> ContextSummary:
     return ContextSummary(files_changed=files, lines_added=added, lines_removed=removed)
 
 
+def _stat_of(captured: Capture) -> ContextSummary:
+    return captured.stat if captured.stat is not None else _diffstat(captured.diff)
+
+
 def _bound_diff(diff: str, meta: Meta, max_bytes: int) -> str:
     encoded = diff.encode("utf-8", "replace")
     if len(encoded) <= max_bytes:
@@ -591,15 +596,40 @@ def _bound_diff(diff: str, meta: Meta, max_bytes: int) -> str:
     return encoded[:max_bytes].decode("utf-8", "ignore")
 
 
-def present_diff(diff: str, meta: Meta, max_bytes: int) -> tuple[str, str | None]:
+_MAX_OMITTED_PATHS = 100
+
+
+def _note_omitted(captured: Capture, meta: Meta) -> None:
+    """Disclose the binary changes the patch leaves out (#683): their paths, and a truncation
+    that says the patch is incomplete, so no consumer reads it as the whole change."""
+    omitted = captured.omitted_paths
+    if not omitted:
+        return
+    meta.omitted_paths = list(omitted[:_MAX_OMITTED_PATHS])
+    count = len(omitted)
+    named = "" if count <= _MAX_OMITTED_PATHS else f", the first {_MAX_OMITTED_PATHS} of them named"
+    hint = (
+        f"the patch is incomplete: {count} binary change{'' if count == 1 else 's'} "
+        f"cannot be carried in it (meta.omitted_paths{named}); recreate those files by hand"
+    )
+    meta.truncated = True
+    meta.truncation_hint = f"{meta.truncation_hint}; {hint}" if meta.truncation_hint else hint
+
+
+def present_diff(captured: Capture, meta: Meta, max_bytes: int) -> tuple[str, str | None]:
     """A captured worktree diff as a delegate result carries it: redacted, bounded, and with
-    its one-line diffstat; ("", None) for an empty one. One path for a finished delegate and
-    for a timed-out one's partial work (#508), so the two cannot be presented differently."""
-    if not diff.strip():
+    its one-line diffstat; ("", None) for a worktree that changed nothing. A change that is
+    all binary has no text but still a diffstat and its omission. One path for a finished
+    delegate and for a timed-out one's partial work (#508), so the two cannot be presented
+    differently."""
+    if not captured.changed:
         return "", None
-    stat = _diffstat(diff)
-    redacted, meta.redacted_paths = redaction.redact(diff)
-    bounded = _bound_diff(redacted, meta, max_bytes)
+    stat = _stat_of(captured)
+    bounded = ""
+    if captured.diff.strip():
+        redacted, meta.redacted_paths = redaction.redact(captured.diff)
+        bounded = _bound_diff(redacted, meta, max_bytes)
+    _note_omitted(captured, meta)
     plural = lambda n, word: f"{n} {word}{'' if n == 1 else 's'}"  # noqa: E731
     diffstat = (
         f"{plural(stat.files_changed, 'file')} changed, "
@@ -610,15 +640,15 @@ def present_diff(diff: str, meta: Meta, max_bytes: int) -> tuple[str, str | None
 
 
 def with_partial_work(
-    envelope: dict[str, Any], diff: str, max_bytes: int, *, baseline: DelegateBaseline
+    envelope: dict[str, Any], captured: Capture, max_bytes: int, *, baseline: DelegateBaseline
 ) -> dict[str, Any]:
     """Attach a stopped delegate's captured diff to its `timeout` (#508) or
     `budget_exceeded` (#454) envelope as `partial`, presented like a finished delegate's,
     and stamp its truncation and redaction on the envelope's meta."""
     result = ErrorResult.model_validate(envelope)
     meta = result.meta.model_copy(deep=True)
-    meta.context_summary = _diffstat(diff)
-    bounded, diffstat = present_diff(diff, meta, max_bytes)
+    meta.context_summary = _stat_of(captured)
+    bounded, diffstat = present_diff(captured, meta, max_bytes)
     partial = PartialWork(baseline=baseline, diff=bounded or None, diffstat=diffstat)
     return serialize_error(result.model_copy(update={"meta": meta, "partial": partial}))
 
@@ -627,7 +657,7 @@ def delegate_result(
     result: ExecResult,
     meta: Meta,
     *,
-    diff: str,
+    captured: Capture,
     aliases: tuple[str, ...],
     max_diff_bytes: int,
     baseline: DelegateBaseline,
@@ -638,17 +668,18 @@ def delegate_result(
     not be read (#162). It becomes the summary and nothing else: `raw_response.text` is the
     backend's words, so it stays null rather than carry amicus's."""
     apply_exec(meta, result)
-    stat = _diffstat(diff)
-    meta.context_summary = stat
+    meta.context_summary = _stat_of(captured)
     answer = scrub_answer(result.answer, refs) if result.answer else None
     last_message = pathalias.sanitize_prose(answer, aliases)
     summary_text = pathalias.sanitize_echo_prose(answer, aliases)
     summary = (
         summary_override or (summary_text or "").strip() or "(the backend returned no summary)"
     )
-    if not diff.strip():
+    bounded, diffstat = present_diff(captured, meta, max_diff_bytes)
+    if not captured.changed:
         summary = f"The backend made no changes. {summary}"
-    bounded, diffstat = present_diff(diff, meta, max_diff_bytes)
+    elif not bounded:
+        summary = f"The backend changed only binary files, and none is in the diff. {summary}"
     return dump_success(
         DelegateResult(
             summary=summary,

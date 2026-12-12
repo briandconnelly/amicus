@@ -1370,7 +1370,7 @@ async def test_a_stored_kimi_result_is_still_fetchable(app, store, tmp_path):
         payload["meta"]["backend"] = "kimi"
         (jd / "result.json").write_text(json.dumps(payload))
         record = json.loads((jd / "meta.json").read_text())
-        record["extra"].update(backend="kimi", result_format=11)
+        record["extra"].update(backend="kimi", result_format=12)
         (jd / "meta.json").write_text(json.dumps(record))
         result = (
             await c.call_tool(
@@ -1416,7 +1416,7 @@ async def test_a_stored_error_repair_naming_a_removed_backend_is_made_callable(
         }
         (jd / "result.json").write_text(json.dumps(stored))
         record = json.loads((jd / "meta.json").read_text())
-        record["extra"].update(backend="kimi", result_format=11)
+        record["extra"].update(backend="kimi", result_format=12)
         (jd / "meta.json").write_text(json.dumps(record))
         res = await c.call_tool(
             "amicus_job_result",

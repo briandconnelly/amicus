@@ -236,8 +236,8 @@ schema lists as `required` are always present. An empty list among them (`securi
 job handle, status or list, and a dry run, report on the call that produced them, never on the
 run they name, and the run's warnings arrive on its own result.
 
-- `meta.truncated` / `meta.truncation_hint` — the payload was cut to a byte cap. On a delegate
-  result the hint names the environment variable that raises the cap.
+- `meta.truncated` / `meta.truncation_hint` — the payload was cut to a byte cap, or a delegate's
+  `diff` lacks binary changes that `meta.omitted_paths` names.
 - `meta.redacted_paths` — secret-scrubbing altered content on these paths. The model may have
   reviewed a masked version of the code you think it reviewed.
 - `meta.security_warnings` — a backend-specific hazard was detected. On `claude`, this is where

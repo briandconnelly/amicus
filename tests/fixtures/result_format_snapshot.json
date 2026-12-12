@@ -1,5 +1,5 @@
 {
-  "result_format": 11,
+  "result_format": 12,
   "schemas": {
     "AdversarialReviewResult": {
       "$defs": {
@@ -614,6 +614,21 @@
               ],
               "default": null,
               "title": "Model"
+            },
+            "omitted_paths": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Omitted Paths"
             },
             "reasoning_effort": {
               "anyOf": [
@@ -1625,6 +1640,21 @@
               "default": null,
               "title": "Model"
             },
+            "omitted_paths": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Omitted Paths"
+            },
             "reasoning_effort": {
               "anyOf": [
                 {
@@ -2514,6 +2544,21 @@
               ],
               "default": null,
               "title": "Model"
+            },
+            "omitted_paths": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Omitted Paths"
             },
             "reasoning_effort": {
               "anyOf": [
@@ -3627,6 +3672,21 @@
               "default": null,
               "title": "Model"
             },
+            "omitted_paths": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Omitted Paths"
+            },
             "reasoning_effort": {
               "anyOf": [
                 {
@@ -4660,6 +4720,21 @@
               "default": null,
               "title": "Model"
             },
+            "omitted_paths": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Omitted Paths"
+            },
             "reasoning_effort": {
               "anyOf": [
                 {
@@ -5171,6 +5246,7 @@
         "job_id": null,
         "job_kind": null,
         "model": null,
+        "omitted_paths": null,
         "reasoning_effort": null,
         "redacted_paths": [],
         "request_id": "00000000000000000000000000000000",
@@ -5214,6 +5290,7 @@
         "job_id": null,
         "job_kind": null,
         "model": null,
+        "omitted_paths": null,
         "reasoning_effort": null,
         "redacted_paths": [],
         "request_id": "00000000000000000000000000000000",
@@ -5261,6 +5338,7 @@
         "job_id": null,
         "job_kind": null,
         "model": null,
+        "omitted_paths": null,
         "reasoning_effort": null,
         "redacted_paths": [],
         "request_id": "00000000000000000000000000000000",
@@ -5401,6 +5479,7 @@
         "job_id": null,
         "job_kind": null,
         "model": null,
+        "omitted_paths": null,
         "reasoning_effort": null,
         "redacted_paths": [],
         "request_id": "00000000000000000000000000000000",

@@ -88,7 +88,7 @@ class DirectSite:
     def __exit__(self, *exc: object) -> bool:
         return False
 
-    def capture_diff(self) -> str | None:
+    def capture_diff(self) -> worktree.Capture | None:
         return None
 
 
@@ -115,7 +115,7 @@ class EmptyDirSite:
             self._tmp.cleanup()
         return False
 
-    def capture_diff(self) -> str | None:
+    def capture_diff(self) -> worktree.Capture | None:
         return None
 
 
@@ -196,7 +196,7 @@ class WorktreeSite:
             seed=self._wt.seed,  # ty: ignore[invalid-argument-type]
         )
 
-    def capture_diff(self) -> str | None:
+    def capture_diff(self) -> worktree.Capture | None:
         assert self._wt is not None
         try:
             captured = worktree.capture(
@@ -214,7 +214,7 @@ class WorktreeSite:
             warning = hidden_paths_warning(len(captured.hidden))
             if warning not in self.security_warnings:
                 self.security_warnings = (*self.security_warnings, warning)
-        return captured.diff
+        return captured
 
 
 def select_site(

@@ -49,7 +49,9 @@ FINGERPRINT = "amicus/0.1/schema-87"
 # reader's closed ErrorResult REJECTS a 10 record that carries it.
 # 11 (#616): a delegate result and a stopped delegate's `partial` gained a required
 # `baseline`. A 10 reader's closed DelegateResult and PartialWork REJECT an 11 record.
-RESULT_FORMAT: int = 11
+# 12 (#683): Meta gained `omitted_paths`, the binary changes a delegate patch cannot carry.
+# An 11 reader's closed Meta REJECTS a 12 record that carries it.
+RESULT_FORMAT: int = 12
 
 JSON_SCHEMA_DIALECT = "https://json-schema.org/draft/2020-12/schema"
 PROTOCOL_REVISION = "2026-07-28"

@@ -44,6 +44,22 @@ per-change, as its own lead says.
   untracked files outside the workspace subdirectory, and `explicit_only` now counts them as
   omitted.
 
+- A delegate's binary changes are no longer returned as a `Binary files ... differ` stub that does
+  not apply, and no longer pass undisclosed (#683). amicus never sends a binary payload, because a
+  git binary patch is base85 that redaction cannot scan without leaking a secret or corrupting
+  the patch. Each binary file's section is removed from `diff`, so what remains is the text part
+  and applies cleanly; a pure binary rename, which git prints as a rename and no stub, stays. The
+  new `meta.omitted_paths` names the changed paths the patch leaves out (at most 100), and a
+  non-empty list sets `meta.truncated` with a `meta.truncation_hint` that says the patch is
+  incomplete and the files must be recreated by hand. A change that is binary only is no longer
+  reported as "made no changes": it returns `diff: null`, a `diffstat` that counts the files, and
+  the same disclosure, on a finished run, on a stopped run's `partial` and in
+  `amicus_job_export_diff`, which writes only the returned text. `meta.context_summary` and
+  `diffstat` now come from `git diff --numstat` rather than from counting the returned text.
+  **Breaking:** `RESULT_FORMAT` moves from 11 to 12, because a stored result now carries
+  `meta.omitted_paths`, which a 0.20.0 reader's closed `Meta` rejects; fetch or consume results a
+  0.20.0 server stored before upgrading.
+
 ## [0.20.0] - 2026-12-08
 
 This release pins `approval_policy` to `never` on every model-bearing codex run, as codex 0.174

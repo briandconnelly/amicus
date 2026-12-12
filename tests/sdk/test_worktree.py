@@ -1846,7 +1846,7 @@ def test_a_crlf_delegate_diff_survives_presentation_and_export(repo, tmp_path):
         )
     finally:
         worktree.remove(str(repo), wt, timeout=30)
-    shown, _ = finalize.present_diff(captured, Meta(), 1_000_000)
+    shown, _ = finalize.present_diff(worktree.Capture(diff=captured), Meta(), 1_000_000)
     stored = json.loads(json.dumps({"diff": shown}))["diff"]
     out = tmp_path / "out" / "p.diff"
     out.parent.mkdir()
@@ -1861,7 +1861,7 @@ def test_a_line_separator_inside_a_diff_line_is_counted_once(inner):
     from amicus.schemas.envelope import Meta
 
     diff = f"diff --git a/x b/x\n--- a/x\n+++ b/x\n@@ -0,0 +1 @@\n+a{inner}+b\n"
-    shown, stat = finalize.present_diff(diff, Meta(), 1_000_000)
+    shown, stat = finalize.present_diff(worktree.Capture(diff=diff), Meta(), 1_000_000)
     assert shown == diff
     assert finalize._diffstat(diff).lines_added == 1
     assert stat is not None

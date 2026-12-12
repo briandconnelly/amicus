@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import contextlib
 import functools
+import itertools
 import os
 import re
 import shutil
@@ -27,6 +28,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, NoReturn
 
 from amicus.orchestration import gitdiff, gitproc
+from amicus.schemas.envelope import ContextSummary
 from amicus.sdk.core.pathalias import path_aliases, sanitize_prose
 from amicus.sdk.core.redaction import redact_text
 
@@ -978,11 +980,82 @@ _CAPTURE_FLAGS = (
 
 @dataclass(frozen=True)
 class Capture:
-    """``diff`` is the patch vs the baseline tree; ``hidden`` lists new paths left out of it
-    because an ignore rule the baseline did not carry matches them (#622)."""
+    """``diff`` is the patch vs the baseline tree, without the sections of binary changes it
+    cannot carry; ``hidden`` lists new paths left out of it because an ignore rule the
+    baseline did not carry matches them (#622). ``omitted_paths`` names the changed paths
+    whose binary change the patch leaves out (#683), and ``stat`` counts the whole change,
+    those included; None means only ``diff`` is known, and its own sections are counted."""
 
     diff: str
     hidden: tuple[str, ...] = ()
+    omitted_paths: tuple[str, ...] = ()
+    stat: ContextSummary | None = None
+
+    @property
+    def changed(self) -> bool:
+        """Whether the worktree differs from the baseline, binary changes included."""
+        if self.stat is not None:
+            return self.stat.files_changed > 0
+        return bool(self.diff.strip())
+
+
+@dataclass(frozen=True)
+class _NumstatEntry:
+    binary: bool
+    added: int
+    removed: int
+    paths: tuple[str, ...]  # one path, or the old and the new of a rename
+
+
+def _parse_numstat(raw: str) -> list[_NumstatEntry]:
+    """``git diff --numstat -z``: ``A\\tD\\tpath\\0``, or ``A\\tD\\t\\0old\\0new\\0`` for a
+    rename; a binary file reports ``-`` for both counts."""
+    parts = raw.split("\0")
+    entries: list[_NumstatEntry] = []
+    i = 0
+    while i < len(parts) and parts[i]:
+        added, removed, path = parts[i].split("\t", 2)
+        if path:
+            paths, i = (path,), i + 1
+        else:
+            paths, i = (parts[i + 1], parts[i + 2]), i + 3
+        binary = added == "-"
+        entries.append(
+            _NumstatEntry(binary, 0 if binary else int(added), 0 if binary else int(removed), paths)
+        )
+    return entries
+
+
+_DIFF_HEADER = re.compile(r"^diff --git ", re.MULTILINE)
+_BINARY_LINE = re.compile(r"^Binary files .* differ$", re.MULTILINE)
+
+
+def _drop_binary_sections(diff: str, entries: list[_NumstatEntry]) -> tuple[str, tuple[str, ...]]:
+    """``diff`` without the file sections git replaced by a ``Binary files ... differ`` stub,
+    which does not apply, and the paths of those sections (#683). A section is the stub only
+    in its header, before the first hunk, so a text line that reads like one is never taken
+    for it. Sections pair with ``entries`` by position, git printing both from one queue; a
+    pure binary rename has no stub and stays, as the patch carries it whole. If the counts
+    disagree, every binary entry is reported, over-claiming rather than hiding an omission."""
+    starts = [m.start() for m in _DIFF_HEADER.finditer(diff)]
+    if not starts:
+        return diff, ()
+    bounds = [*starts, len(diff)]
+    sections = [diff[a:b] for a, b in itertools.pairwise(bounds)]
+    stubs = []
+    for section in sections:
+        hunk = section.find("\n@@ ")
+        stubs.append(
+            _BINARY_LINE.search(section, 0, len(section) if hunk < 0 else hunk) is not None
+        )
+    if not any(stubs):
+        return diff, ()
+    kept = "".join(sec for sec, stub in zip(sections, stubs, strict=True) if not stub)
+    if len(entries) == len(sections):
+        omitted = [p for e, stub in zip(entries, stubs, strict=True) if stub for p in e.paths]
+    else:
+        omitted = [p for e in entries if e.binary for p in e.paths]
+    return diff[: starts[0]] + kept, tuple(dict.fromkeys(omitted))
 
 
 def _capture_error(
@@ -1057,11 +1130,22 @@ def capture(
         add = run(["add", "-A", "--", *pathspec])
         if add.returncode != 0:
             _capture_error("staging the worktree diff", add, aliases)
-        proc = run(["diff", "--cached", "--no-ext-diff", "--no-textconv", tree, "--", *pathspec])
+        diff_args = ["diff", "--cached", "--no-ext-diff", "--no-textconv"]
+        proc = run([*diff_args, tree, "--", *pathspec])
         if proc.returncode != 0:
             _capture_error("capturing the worktree diff", proc, aliases)
+        counts = run([*diff_args, "--numstat", "-z", tree, "--", *pathspec])
+        if counts.returncode != 0:
+            _capture_error("counting the worktree diff", counts, aliases)
+        entries = _parse_numstat(counts.stdout)
         hidden = _hidden_by_ignore_rules(run, wt, baseline, pathspec, aliases)
-    return Capture(diff=proc.stdout, hidden=hidden)
+    diff, omitted = _drop_binary_sections(proc.stdout, entries)
+    stat = ContextSummary(
+        files_changed=len(entries),
+        lines_added=sum(e.added for e in entries),
+        lines_removed=sum(e.removed for e in entries),
+    )
+    return Capture(diff=diff, hidden=hidden, omitted_paths=omitted, stat=stat)
 
 
 def _hidden_by_ignore_rules(

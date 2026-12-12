@@ -9,6 +9,7 @@ import pytest
 from tests.support import fakeplugin
 
 from amicus.orchestration import finalize as fz
+from amicus.orchestration.worktree import Capture
 from amicus.schemas.envelope import DelegateBaseline, Meta
 from amicus.schemas.results import Coverage
 from amicus.sdk.backend.protocol import ExecResult, Usage
@@ -218,7 +219,7 @@ def test_delegate_next_steps_say_what_amicus_knows_and_what_the_host_owes():
     out = fz.delegate_result(
         ExecResult(answer="done"),
         Meta(),
-        diff=diff,
+        captured=Capture(diff=diff),
         aliases=(),
         max_diff_bytes=10_000,
         baseline=_BASELINE,
@@ -233,7 +234,7 @@ def test_delegate_next_steps_say_what_amicus_knows_and_what_the_host_owes():
     none = fz.delegate_result(
         ExecResult(answer="done"),
         Meta(),
-        diff="",
+        captured=Capture(diff=""),
         aliases=(),
         max_diff_bytes=10_000,
         baseline=_BASELINE,
@@ -255,7 +256,7 @@ def test_delegate_relativizes_redacts_and_bounds(tmp_path):
     out = fz.delegate_result(
         ExecResult(answer=message),
         meta,
-        diff=diff,
+        captured=Capture(diff=diff),
         aliases=aliases,
         max_diff_bytes=10_000,
         baseline=_BASELINE,
@@ -270,7 +271,12 @@ def test_delegate_relativizes_redacts_and_bounds(tmp_path):
     )
     assert out["meta"]["context_summary"]["files_changed"] == 1 and out["next_steps"]
     none = fz.delegate_result(
-        ExecResult(answer=""), Meta(), diff="", aliases=(), max_diff_bytes=10, baseline=_BASELINE
+        ExecResult(answer=""),
+        Meta(),
+        captured=Capture(diff=""),
+        aliases=(),
+        max_diff_bytes=10,
+        baseline=_BASELINE,
     )
     assert none["diff"] is None and none["summary"].startswith("The backend made no changes.")
     secret_diff = "diff --git a/.env b/.env\n+API_KEY=sk-" + "e" * 40 + "\n"
@@ -278,7 +284,7 @@ def test_delegate_relativizes_redacts_and_bounds(tmp_path):
     redacted = fz.delegate_result(
         ExecResult(answer="ok"),
         meta,
-        diff=secret_diff,
+        captured=Capture(diff=secret_diff),
         aliases=(),
         max_diff_bytes=10_000,
         baseline=_BASELINE,
@@ -288,7 +294,12 @@ def test_delegate_relativizes_redacts_and_bounds(tmp_path):
     big = "diff --git a/f.py b/f.py\n" + "+x\n" * 200
     meta = Meta()
     bounded = fz.delegate_result(
-        ExecResult(answer="ok"), meta, diff=big, aliases=(), max_diff_bytes=100, baseline=_BASELINE
+        ExecResult(answer="ok"),
+        meta,
+        captured=Capture(diff=big),
+        aliases=(),
+        max_diff_bytes=100,
+        baseline=_BASELINE,
     )
     assert bounded["meta"]["truncated"] is True
     assert (
@@ -313,7 +324,12 @@ def test_delegate_redacts_before_bounding_a_diff_that_still_exceeds_the_budget()
     cap = len(prefix.encode()) + len(b'+TOKEN = "sk-') + keep
     meta = Meta()
     out = fz.delegate_result(
-        ExecResult(answer="ok"), meta, diff=diff, aliases=(), max_diff_bytes=cap, baseline=_BASELINE
+        ExecResult(answer="ok"),
+        meta,
+        captured=Capture(diff=diff),
+        aliases=(),
+        max_diff_bytes=cap,
+        baseline=_BASELINE,
     )
     assert out["meta"]["truncated"] is True
     assert out["diff"].startswith(prefix)  # the cut happened past the prefix, as designed
@@ -840,7 +856,12 @@ def test_delegate_does_not_carry_lists_diagnostics():
     """A delegate's next_steps is amicus's own literal, so the field would be a promise
     about output that was never backend output. Delegate does not publish it at all."""
     out = fz.delegate_result(
-        ExecResult(answer="ok"), Meta(), diff="", aliases=(), max_diff_bytes=10, baseline=_BASELINE
+        ExecResult(answer="ok"),
+        Meta(),
+        captured=Capture(diff=""),
+        aliases=(),
+        max_diff_bytes=10,
+        baseline=_BASELINE,
     )
     assert "lists_diagnostics" not in out
 
