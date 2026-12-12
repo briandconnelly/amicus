@@ -35,6 +35,15 @@ per-change, as its own lead says.
   unless the cause is known (truncation or withheld files), in which case it returns `not_run`
   with that coverage.
 
+- A review gathered from a subdirectory of a repository (a nested `workspace_root`) now uses one
+  boundary, the whole repository: the tracked diff, the untracked enumeration, the coverage counts
+  and the tree-change check all run from the repository's top level, and `paths` are
+  repository-relative (#684). Before, the tracked diff was repository-wide while untracked files
+  were listed from the subdirectory only, so the pieces disagreed. **Behavior change:** from a
+  nested workspace, `untracked="include"` now also gathers, and so sends to the backend,
+  untracked files outside the workspace subdirectory, and `explicit_only` now counts them as
+  omitted.
+
 ## [0.20.0] - 2026-12-08
 
 This release pins `approval_policy` to `never` on every model-bearing codex run, as codex 0.174

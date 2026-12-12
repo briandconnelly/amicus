@@ -236,6 +236,43 @@ def test_commit_scope_shallow_boundary_is_refused_not_reviewed_whole(repo, tmp_p
         gitdiff.gather_diff(str(clone), "commit", commit="HEAD", timeout=30, max_bytes=200_000)
 
 
+@pytest.fixture
+def nested(repo):
+    """#684: tracked `calc.py` modified, a new `sub/b.py`, and a new `other.py` outside `sub/`."""
+    (repo / "sub").mkdir()
+    (repo / "calc.py").write_text("def add(a, b):\n    return a * b\n")
+    (repo / "sub" / "b.py").write_text("b = 1\n")
+    (repo / "other.py").write_text("o = 1\n")
+    return repo
+
+
+def _fingerprint(res):
+    headers = sorted(line for line in res.text.splitlines() if line.startswith("diff --git"))
+    return (
+        headers,
+        res.summary,
+        res.untracked_detected,
+        res.untracked_included,
+    )
+
+
+@pytest.mark.parametrize("policy", ["explicit_only", "include", "exclude"])
+@pytest.mark.parametrize("paths", [None, ["other.py"], ["sub"]])
+def test_nested_workspace_gathers_the_same_as_the_repository_root(nested, policy, paths):
+    kwargs = dict(paths=paths, untracked=policy, timeout=30, max_bytes=200_000)
+    from_root = gitdiff.gather_diff(str(nested), "working_tree", **kwargs)
+    from_sub = gitdiff.gather_diff(str(nested / "sub"), "working_tree", **kwargs)
+    assert _fingerprint(from_sub) == _fingerprint(from_root)
+
+
+def test_nested_workspace_include_gathers_files_outside_the_subdirectory(nested):
+    res = gitdiff.gather_diff(
+        str(nested / "sub"), "working_tree", untracked="include", timeout=30, max_bytes=200_000
+    )
+    assert "a/other.py" in res.text and "b/sub/b.py" in res.text
+    assert res.untracked_included == 2
+
+
 def test_commit_invalid(repo):
     with pytest.raises(gitdiff.InvalidCommitError):
         gitdiff.gather_diff(str(repo), "commit", commit="zzzz", timeout=30, max_bytes=200_000)

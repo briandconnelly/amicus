@@ -1168,7 +1168,8 @@ def gather_diff(
     - ``"explicit_only"`` (default): include only untracked files named in ``paths``
       (#74). Untracked files not named are omitted (and disclosed via the counts).
     - ``"include"``: include every non-ignored untracked file in scope. This gathers —
-      and therefore transmits — their contents, so it is an explicit opt-in.
+      and therefore transmits — their contents, so it is an explicit opt-in. Scope is the whole
+      repository, not the workspace subdirectory (#684).
     - ``"exclude"``: never include untracked files, even when named.
     """
     if untracked not in _UNTRACKED_POLICIES:
@@ -1176,6 +1177,11 @@ def gather_diff(
             f"untracked must be one of {sorted(_UNTRACKED_POLICIES)}, got {untracked!r}"
         )
     norm_paths = normalize_paths(paths)
+    # #684: the review boundary is the whole repository. Every git call below runs from the
+    # work tree's top level, so the tracked diff (already repository-wide), the state token, the
+    # untracked enumeration and the throwaway index all describe the same file set whether the
+    # workspace is the root or a subdirectory, and `paths` are root-relative pathspecs.
+    cwd = _git(cwd, ["rev-parse", "--show-toplevel"], timeout).rstrip("\n")
     # #355: `_diff_args` resolves every ref (HEAD, base, commit) to an immutable object ID here,
     # once, so the summary and the transmitted diff below cannot describe different objects under
     # a concurrent ref move. It also raises InvalidBaseError/InvalidCommitError for an
