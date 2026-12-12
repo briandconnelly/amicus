@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import threading
+from concurrent.futures import Future
 from pathlib import Path
 
 import pytest
@@ -703,3 +705,161 @@ def test_rpc_enrichment_reaches_a_row_past_the_display_cut(fake_pi, tmp_path, mo
     assert len(listing.models) == 1030 and listing.truncated is False
     row = listing.models[1025]
     assert (row.slug, row.pricing, row.context_tokens) == ("p/m1025", PRICE, 1024)
+
+
+# --- concurrent readers share one refresh (#700) --------------------------------------------
+
+
+class _Flight:
+    """N threads reading one catalog while its table probe is held open. `joined` counts
+    readers that reached the shared refresh and are about to wait on it, so a test releases
+    the probe only once every reader is provably inside the same refresh, with no sleep."""
+
+    def __init__(self, monkeypatch, runs, rpc=None):
+        self.entered = threading.Event()
+        self.release = threading.Event()
+        self.joined = threading.Semaphore(0)
+        self.cat, self.calls = _catalog(monkeypatch, runs, rpc=rpc)
+        real = runtime.run_sync_capture
+        flight = self
+
+        def held(cmd, timeout_seconds, **kwargs):
+            if "--mode" not in cmd:
+                flight.entered.set()
+                assert flight.release.wait(10)
+            return real(cmd, timeout_seconds, **kwargs)
+
+        class Watched(Future):
+            def result(self, timeout=None):
+                # Bounded, so a refresh that is never resolved fails the test that started
+                # it rather than leave a reader blocked for the rest of the run.
+                flight.joined.release()
+                return super().result(30 if timeout is None else timeout)
+
+        monkeypatch.setattr(runtime, "run_sync_capture", held)
+        monkeypatch.setattr(models, "Future", Watched)
+
+    def read_concurrently(self, readers: int, **kwargs) -> list:
+        """One owner plus `readers - 1` joiners; returns what each got (a listing, or the
+        exception it raised), the owner's first."""
+        results: list = [None] * readers
+
+        def read(i: int) -> None:
+            try:
+                results[i] = self.cat.read(**kwargs)
+            except Exception as exc:
+                results[i] = exc
+
+        threads = [threading.Thread(target=read, args=(i,), daemon=True) for i in range(readers)]
+        try:
+            threads[0].start()
+            assert self.entered.wait(10)  # the owner is inside the probe
+            for thread in threads[1:]:
+                thread.start()
+            for _ in threads[1:]:
+                assert self.joined.acquire(timeout=10)  # every other reader joined its refresh
+        finally:
+            self.release.set()  # whatever failed above, the held probe is let go
+        for thread in threads:
+            thread.join(10)
+            assert not thread.is_alive()
+        return results
+
+
+def test_concurrent_cold_reads_share_one_refresh(monkeypatch):
+    flight = _Flight(monkeypatch, [_run(TABLE)], rpc=[_run(_reply([_model()]))])
+    results = flight.read_concurrently(4)
+    assert (len(flight.calls), len(flight.calls.rpc)) == (1, 1)  # one table probe, one RPC
+    assert all(r is results[0] for r in results) and results[0].models[0].pricing == PRICE
+    flight.cat.read()
+    assert len(flight.calls) == 1  # and it was cached
+
+
+def test_concurrent_forced_reads_share_one_refresh(monkeypatch):
+    flight = _Flight(monkeypatch, [_run(TABLE)])
+    flight.release.set()
+    first = flight.cat.read()  # a warm cache, which force must not be served from
+    flight.release.clear()
+    flight.entered.clear()
+    results = flight.read_concurrently(4, force=True)
+    assert len(flight.calls) == 2
+    assert all(r is results[0] for r in results) and results[0] is not first
+
+
+def test_readers_of_an_expired_entry_share_the_refresh_that_replaces_it(monkeypatch):
+    flight = _Flight(monkeypatch, [_run(TABLE), _run(HEADER + "p  newer  1K  1K  no  no\n")])
+    flight.release.set()
+    flight.cat.read()
+    flight.release.clear()
+    flight.entered.clear()
+    clock = [models.time.monotonic() + models.HELP_CACHE_TTL_SECONDS + 1]
+    monkeypatch.setattr(models.time, "monotonic", lambda: clock[0])  # the entry has expired
+    results = flight.read_concurrently(3)
+    assert len(flight.calls) == 2
+    assert [r.models[0].slug for r in results] == ["p/newer"] * 3
+
+
+def test_an_owner_that_fails_while_publishing_leaves_no_refresh_behind(monkeypatch):
+    """The owner can stop after its probes return as well as inside them. Wherever it
+    stops, it must not leave a refresh in place for the next reader to wait on."""
+    cat, calls = _catalog(monkeypatch, [_run(TABLE)])
+    refreshes: list[Future] = []
+
+    class Recorded(Future):
+        def __init__(self):
+            super().__init__()
+            refreshes.append(self)
+
+    monkeypatch.setattr(models, "Future", Recorded)
+    with monkeypatch.context() as broken:
+        broken.setattr(cat, "_probe_catalog", object)  # not a (ttl, listing) pair
+        with pytest.raises(TypeError):
+            cat.read()
+    assert cat._refresh is None
+    with pytest.raises(TypeError):
+        refreshes[0].result(0)  # a reader that had joined it gets the failure, not a hang
+    assert cat.read().models[0].slug == "p/m" and len(calls) == 1  # and the next read probes
+
+
+def test_a_failed_refresh_is_shared_and_still_not_cached(monkeypatch):
+    flight = _Flight(monkeypatch, [_run(exit_code=1), _run(TABLE)])
+    results = flight.read_concurrently(4)
+    assert len(flight.calls) == 1  # the waiters shared the one failed probe
+    assert all(r.source == "none" and r.models == () for r in results)
+    assert flight.cat.read().source == "live"  # the next read probes again, at once
+    assert len(flight.calls) == 2
+
+
+def test_a_failed_forced_refresh_leaves_the_earlier_entry(monkeypatch):
+    cat, calls = _catalog(monkeypatch, [_run(TABLE), _run(exit_code=1)])
+    first = cat.read()
+    assert cat.read(force=True).source == "none"
+    assert cat.read() is first and len(calls) == 2
+
+
+def test_a_table_without_prices_read_concurrently_keeps_the_shorter_ttl(monkeypatch):
+    clock = [1000.0]
+    monkeypatch.setattr(models.time, "monotonic", lambda: clock[0])
+    flight = _Flight(monkeypatch, [_run(TABLE)], rpc=[_run(exit_code=1), _run(_reply([_model()]))])
+    results = flight.read_concurrently(3)
+    assert all(r.models[0].pricing is None for r in results)
+    assert (len(flight.calls), len(flight.calls.rpc)) == (1, 1)
+    clock[0] += models.PRICING_RETRY_SECONDS + 1
+    flight.entered.clear()
+    assert flight.cat.read().models[0].pricing == PRICE
+
+
+def test_a_probe_that_raises_reaches_every_reader_and_clears_the_refresh(monkeypatch):
+    flight = _Flight(monkeypatch, [_run(TABLE)])
+
+    def boom(config):
+        flight.entered.set()
+        assert flight.release.wait(10)
+        raise RuntimeError("probe cwd exploded")
+
+    monkeypatch.setattr(models, "probe_cwd", boom)
+    results = flight.read_concurrently(3)
+    assert [type(r) for r in results] == [RuntimeError] * 3
+    assert all(r is results[0] for r in results)
+    monkeypatch.setattr(models, "probe_cwd", lambda config: "/probe-cwd")
+    assert flight.cat.read().source == "live"  # not wedged on the failed refresh
