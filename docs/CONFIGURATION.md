@@ -53,8 +53,7 @@ Former names, no longer read: `CODEX_IN_CLAUDE_MAX_OUTPUT_BYTES`, `MOONBRIDGE_MA
 
 ### `AMICUS_MAX_DELEGATE_DIFF_BYTES`
 
-Byte cap for the diff a delegate returns, inline or exported (diffstat stays whole).
-It also sets the longest single line a patch may carry, between 64 KiB and 4 MiB: a file with a longer line is withheld whole and named in `meta.omitted_paths`, and raising the cap does not carry a line past 4 MiB.
+Byte cap for the diff a delegate returns, inline or exported (diffstat stays whole); it also sets the longest line a patch may carry, 64 KiB to 4 MiB, and a file with a longer line is withheld whole and named in meta.omitted_paths.
 Default: `200000`.
 Former names, no longer read: `CODEX_IN_CLAUDE_MAX_DELEGATE_DIFF_BYTES`, `MOONBRIDGE_MAX_DELEGATE_DIFF_BYTES`, `CLAUDE_IN_CODEX_MAX_DELEGATE_DIFF_BYTES`.
 
