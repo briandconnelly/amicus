@@ -33,6 +33,7 @@ from pathlib import Path
 
 from amicus.backends import pi
 from amicus.backends.pi import config as pi_config
+from amicus.backends.pi.models import PiModels
 from amicus.plugin import ModelEntry, ModelPricing, PricingTier
 
 PROVIDER = "amicus-pricing-probe"
@@ -97,7 +98,11 @@ def prepare(workdir: Path) -> dict[str, str]:
 
 def verify() -> list[str]:
     """What differs from what `prepare` wrote; empty when amicus read both rows back."""
-    listing = pi.plugin(dict(os.environ)).models.read(force=True)
+    catalog = pi.plugin(dict(os.environ)).models
+    if not isinstance(catalog, PiModels):
+        # `force` is pi's own cache control, not part of ModelCatalogReader.
+        raise TypeError(f"the pi plugin's model catalog is a {type(catalog).__name__}")
+    listing = catalog.read(force=True)
     if listing.source == "none":
         return ["amicus could not read pi's model table at all (is pi installed and on PATH?)"]
     rows: dict[str, ModelEntry] = {entry.slug: entry for entry in listing.models}
