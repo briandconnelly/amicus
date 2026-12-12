@@ -4,6 +4,8 @@ Thanks for helping. Bug reports, fixes and new ideas are all welcome.
 
 ## Reporting a bug
 
+To report a security vulnerability, follow [`SECURITY.md`](SECURITY.md) instead: do not open a public issue.
+
 Open an issue at <https://github.com/briandconnelly/amicus/issues>. Include the error's `code`,
 the `fingerprint` and `server_version` from `amicus_capabilities`, and the job id or request id
 if you have one. The tracker is public, so leave out your prompts, the models' answers and
