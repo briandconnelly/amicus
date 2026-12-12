@@ -143,6 +143,99 @@ def test_commit_scope(repo):
     assert res.summary.files_changed == 1
 
 
+def _rev(repo, ref="HEAD"):
+    return subprocess.run(
+        ["git", "rev-parse", ref], cwd=repo, capture_output=True, text=True, check=True
+    ).stdout.strip()
+
+
+def _merge_repo(repo, *, conflict=False, identical=False):
+    """main gets `main.py`; a side branch gets `side.py` (or a conflicting calc.py edit).
+    Returns the merge commit's id with main (the first parent) checked out."""
+    _git(repo, "checkout", "-q", "-b", "side")
+    if conflict:
+        (repo / "calc.py").write_text("def add(a, b):\n    return a + b + 100\n")
+    else:
+        (repo / "side.py").write_text("s = 1\n")
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-qm", "side")
+    _git(repo, "checkout", "-q", "-")
+    if conflict:
+        (repo / "calc.py").write_text("def add(a, b):\n    return a + b + 200\n")
+    else:
+        (repo / "main.py").write_text("m = 1\n")
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-qm", "main")
+    if conflict:
+        subprocess.run(
+            ["git", "merge", "--no-ff", "-q", "side"], check=False, cwd=repo, capture_output=True
+        )
+        (repo / "calc.py").write_text("def add(a, b):\n    return a + b + 300\n")
+        _git(repo, "add", "-A")
+        _git(repo, "commit", "-qm", "merge")
+    elif identical:
+        _git(repo, "merge", "--no-ff", "-s", "ours", "-q", "-m", "merge", "side")
+    else:
+        _git(repo, "merge", "--no-ff", "-q", "-m", "merge", "side")
+    return _rev(repo)
+
+
+def test_commit_scope_clean_merge_is_the_first_parent_diff(repo):
+    merge = _merge_repo(repo)
+    res = gitdiff.gather_diff(str(repo), "commit", commit=merge, timeout=30, max_bytes=200_000)
+    # What landed on main by the merge is side.py; main.py was already on the first parent.
+    assert res.summary.files_changed == 1
+    assert "+s = 1" in res.text
+    assert "main.py" not in res.text
+
+
+def test_commit_scope_conflict_resolution_merge(repo):
+    merge = _merge_repo(repo, conflict=True)
+    res = gitdiff.gather_diff(str(repo), "commit", commit=merge, timeout=30, max_bytes=200_000)
+    assert res.summary.files_changed == 1
+    assert "+    return a + b + 300" in res.text
+    assert "-    return a + b + 200" in res.text
+
+
+def test_commit_scope_merge_identical_to_first_parent_is_empty(repo):
+    merge = _merge_repo(repo, identical=True)
+    res = gitdiff.gather_diff(str(repo), "commit", commit=merge, timeout=30, max_bytes=200_000)
+    assert res.summary.files_changed == 0
+    assert res.text.strip() == ""
+
+
+def test_commit_scope_ordinary_commit_unchanged(repo):
+    (repo / "calc.py").write_text("def add(a, b):\n    return a + b + 1\n")
+    _git(repo, "commit", "-qam", "tweak")
+    res = gitdiff.gather_diff(str(repo), "commit", commit="HEAD", timeout=30, max_bytes=200_000)
+    assert res.summary.files_changed == 1
+    assert "+    return a + b + 1" in res.text
+    assert res.text.count("diff --git") == 1
+
+
+def test_commit_scope_root_commit_in_either_object_format(repo_format):
+    root = _rev(repo_format)
+    res = gitdiff.gather_diff(
+        str(repo_format), "commit", commit=root, timeout=30, max_bytes=200_000
+    )
+    assert res.summary.files_changed == 1
+    assert "+def add" in res.text
+    assert "new file mode" in res.text
+
+
+def test_commit_scope_shallow_boundary_is_refused_not_reviewed_whole(repo, tmp_path_factory):
+    (repo / "calc.py").write_text("def add(a, b):\n    return a + b + 1\n")
+    _git(repo, "commit", "-qam", "tweak")
+    clone = tmp_path_factory.mktemp("shallow") / "c"
+    subprocess.run(
+        ["git", "clone", "-q", "--depth=1", repo.as_uri(), str(clone)],
+        check=True,
+        capture_output=True,
+    )
+    with pytest.raises(RuntimeError, match="first parent"):
+        gitdiff.gather_diff(str(clone), "commit", commit="HEAD", timeout=30, max_bytes=200_000)
+
+
 def test_commit_invalid(repo):
     with pytest.raises(gitdiff.InvalidCommitError):
         gitdiff.gather_diff(str(repo), "commit", commit="zzzz", timeout=30, max_bytes=200_000)

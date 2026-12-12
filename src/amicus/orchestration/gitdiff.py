@@ -527,6 +527,29 @@ def _require_head(cwd: str, timeout: int) -> str:
     return head
 
 
+def _commit_base(cwd: str, commit_sha: str, timeout: int) -> str:
+    """The tree-ish a commit-scope review diffs ``commit_sha`` against: its first parent, or the
+    repository's empty tree for a root commit (#682).
+
+    The parents come from the commit object's own ``parent`` headers, not from a history walk,
+    because a shallow boundary hides parents from ``rev-list`` while the object still names
+    them. A named first parent that is not present locally fails the gather (a ``RuntimeError``,
+    mapped to ``git_unavailable``) instead of falling back to the empty tree, which would review
+    the whole tree as if the commit had introduced it."""
+    for line in _git(cwd, ["cat-file", "commit", commit_sha], timeout).split("\n"):
+        if not line:  # end of the headers
+            break
+        if line.startswith("parent "):
+            parent = line[len("parent ") :].strip()
+            if _resolve_commit(cwd, parent, timeout) is None:
+                raise RuntimeError(
+                    "the commit's first parent is not present locally (a shallow clone?); "
+                    "fetch more history to review it"
+                )
+            return parent
+    return _empty_tree(cwd, timeout)
+
+
 def _diff_args(
     cwd: str, scope: str, base: str | None, commit: str | None, timeout: int
 ) -> tuple[list[str], str | None]:
@@ -575,9 +598,16 @@ def _diff_args(
         commit_sha = _resolve_commit(cwd, commit, timeout)
         if commit_sha is None:
             raise InvalidCommitError(f"commit does not resolve: {commit!r}")
-        # `git show` (not diff) gives the commit's own change set and handles root
-        # commits (which have no parent for a `^!`/`^..` form to resolve against).
-        return ["show", "--format=", "--no-ext-diff", "--no-textconv", commit_sha], None
+        # #682: a commit is reviewed against its FIRST parent (for a merge, what landed on the
+        # branch it was merged into), or against the empty tree for a root. `git show` printed a
+        # combined diff for a merge, which is empty for a clean one while --numstat still counted
+        # files. One `git diff <base> <sha>` argument list now feeds both the summary and patch.
+        return [
+            *common,
+            "--end-of-options",
+            _commit_base(cwd, commit_sha, timeout),
+            commit_sha,
+        ], None
     raise InvalidScopeError(f"invalid scope: {scope}")
 
 

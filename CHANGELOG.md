@@ -26,6 +26,15 @@ per-change, as its own lead says.
   longer fails in a SHA-256 repository: the empty tree the throwaway index is diffed against is
   now asked of git in the repository's own object format, not the SHA-1 constant (#685).
 
+- A `scope="commit"` review of a merge commit now diffs the commit against its first parent, and
+  a root commit against the empty tree, so the summary and the patch describe the same change.
+  A clean merge used to send an empty combined diff while the summary counted files (#682). A
+  commit whose first parent is missing locally, as at a shallow-clone boundary, is refused before
+  spending as `git_unavailable` rather than reviewed as a whole tree. When a summary counts
+  changed files but the patch is empty, the review is now refused before spending (`git_unavailable`)
+  unless the cause is known (truncation or withheld files), in which case it returns `not_run`
+  with that coverage.
+
 ## [0.20.0] - 2026-12-08
 
 This release pins `approval_policy` to `never` on every model-bearing codex run, as codex 0.174
