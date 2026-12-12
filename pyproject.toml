@@ -56,7 +56,10 @@ packages = ["src/amicus"]
 [dependency-groups]
 dev = [
     "actionlint-py>=1.7.12.25",
-    # The tasks spike (M0) needs the real extension; production wiring lands in M5.
+    # The tasks extra is optional at runtime: AMICUS_TASKS=1 turns MCP task support on,
+    # and a server started with it and without the extra reports a config error (ADR
+    # 0004). The gate needs the real extension, since tests/test_tasks_client.py and
+    # tests/test_tasks_spike.py drive it in-process.
     "fastmcp[tasks]>=4.2.2,<4.3",
     "import-linter>=2",
     "jsonschema>=4.26",
@@ -95,17 +98,30 @@ ignore = [
 ]
 
 [tool.ruff.lint.per-file-ignores]
-"tests/**" = ["ARG", "PLR2004", "S101", "TC001", "TC002", "TC003", "PT006", "PT011", "PT018", "PLC0415", "RUF059", "SLF001"]
-# Paid-tool modules: the Annotated Param aliases and `fastmcp.Context` must stay real
-# runtime imports (FastMCP resolves them via get_type_hints to build the input schema, so
-# TC001/TC002's "move under TYPE_CHECKING" would break tool registration and ctx injection),
-# and most parameters are schema-only in this milestone -- accepted for wire compatibility,
-# wired to a backend in a later task.
-"src/amicus/tools/consult.py" = ["ARG001", "TC001", "TC002"]
+# Every entry below is needed: with any one rule removed, `ruff check .` reports the
+# count beside it (measured 2026-12-12). Remove an entry when its count reaches zero.
+#   ARG     (687) fixtures, monkeypatched fakes and pytest hooks take arguments by
+#                 position or by name that the body does not read
+#   TC003   (6)   the fake-backend fixture packages import at runtime what they annotate with
+#   PT006   (8)   parametrize names written as one comma-separated string
+#   PT011   (24)  `pytest.raises(ValueError)` without `match`, where the type is the contract
+#   PT018   (1446) compound assertions, kept together where the parts are one fact
+#   PLC0415 (338) imports inside a test, after the environment it needs has been patched
+#   RUF059  (11)  a helper's tuple unpacked by position, with the unread members named
+"tests/**" = ["ARG", "TC003", "PT006", "PT011", "PT018", "PLC0415", "RUF059"]
+# Tool modules: the Annotated Param aliases and `fastmcp.Context` must stay real runtime
+# imports. FastMCP resolves them through get_type_hints to build each tool's input schema
+# and to inject ctx, so TC001/TC002's "move under TYPE_CHECKING" would break registration.
+# jobs.py declares no Param alias of its own, so it needs only TC002.
+"src/amicus/tools/consult.py" = ["TC001", "TC002"]
 "src/amicus/tools/review.py" = ["TC001", "TC002"]
-"src/amicus/tools/delegate.py" = ["ARG001", "TC001", "TC002"]
-"src/amicus/tools/dry_run.py" = ["ARG001", "TC001", "TC002"]
-"src/amicus/tools/jobs.py" = ["ARG001", "TC001", "TC002", "PLR0915"]
+"src/amicus/tools/delegate.py" = ["TC001", "TC002"]
+"src/amicus/tools/dry_run.py" = ["TC001", "TC002"]
+# jobs.register also takes `registry` without reading it (ARG001): every tool module's
+# register has the one signature `tools.register_all` calls, and the job tools need no
+# backend. It is one function of 113 statements (PLR0915) because the job tools are
+# closures over the helpers it defines; splitting it would only move those into a class.
+"src/amicus/tools/jobs.py" = ["ARG001", "TC002", "PLR0915"]
 
 [tool.ty.src]
 include = ["src"]
@@ -115,6 +131,10 @@ import-not-found = "warn"
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
+# Stated, not defaulted: pytest-asyncio warns on every run while this is unset, because
+# its default is changing. "function" is the scope its future default names, and the one
+# the suite already assumes: no async fixture here outlives its test.
+asyncio_default_fixture_loop_scope = "function"
 testpaths = ["tests"]
 pythonpath = ["."]
 addopts = "--cov=amicus --cov-report=term-missing --strict-markers --strict-config -m 'not integration and not network'"
