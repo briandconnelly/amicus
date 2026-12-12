@@ -154,7 +154,9 @@ CAPABILITY_SUMMARY = (
     "fingerprint, server_version and, when present, correlation id (meta.job_id, else "
     "error.request_id; error.data.request_id on a resource read) rather than filing "
     "unasked, and put no prompt input "
-    "or backend answer in a report, which is public.\n"
+    "or backend answer in a report, which is public. A suspected security vulnerability "
+    "goes not there but through private vulnerability reporting, as SECURITY.md in that "
+    "repository describes.\n"
     "\n"
     f"{INSTRUCTIONS_END_MARKER}"
 )

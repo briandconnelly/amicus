@@ -825,7 +825,8 @@ ISSUES_URL_DESC = (
     "correlation id (a tool failure's meta.job_id, else its error.request_id; a "
     "resource-read failure's error.data.request_id) rather than opening one unasked, and "
     "put no prompt input (question, task, extra_context and the other fields you "
-    "supplied) and no backend answer into a report: the tracker is public."
+    "supplied) and no backend answer into a report: the tracker is public. Report a "
+    "suspected vulnerability privately instead, per SECURITY.md."
 )
 
 

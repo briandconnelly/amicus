@@ -70,7 +70,9 @@ failed amicus response, a failed resource read or a host's denial, and before pa
   JSON-RPC `error.code`, which depends on the protocol era; treat `error.message`,
   `error.details` and `repair.alternative` like the answer, because a backend's own error text
   can echo what you sent. The issue tracker is public, so what you supplied and what the
-  backend returned travel to the maintainer only if the user chooses to send them.
+  backend returned travel to the maintainer only if the user chooses to send them. A suspected
+  security vulnerability is not offered for that tracker at all: point the user to private
+  vulnerability reporting, as the repository's `SECURITY.md` describes.
 
 ## The error envelope
 
