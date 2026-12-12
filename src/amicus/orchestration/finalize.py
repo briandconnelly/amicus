@@ -595,13 +595,17 @@ def _bound_hint(max_bytes: int) -> str:
 
 
 def _json_safe(path: str) -> str:
-    """A path as text any JSON writer can carry: git's own bytes that are not UTF-8 reach
-    here as lone surrogates, which no encoder accepts; they become ``\\xNN`` escapes."""
+    """A path as text any JSON writer can carry, reversibly. git's own bytes that are not
+    UTF-8 reach here as lone surrogates, which no encoder accepts; each becomes a ``\\xNN``
+    escape, and every literal backslash becomes ``\\\\``, so a name that contains ``\\xe9`` is
+    told from one that contains the byte. A path with no backslash and no such byte is
+    returned unchanged."""
+    escaped = path.replace("\\", "\\\\")
     try:
-        path.encode("utf-8")
+        escaped.encode("utf-8")
     except UnicodeEncodeError:
-        return path.encode("utf-8", "surrogateescape").decode("utf-8", "backslashreplace")
-    return path
+        return escaped.encode("utf-8", "surrogateescape").decode("utf-8", "backslashreplace")
+    return escaped
 
 
 def _note_omitted(captured: Capture, meta: Meta) -> None:

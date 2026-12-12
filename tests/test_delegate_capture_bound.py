@@ -368,3 +368,76 @@ def test_a_private_key_block_is_sized_after_redaction_at_a_verified_cap(repo):
     captured = _capture(repo, edit, cap=cap)
     assert "[redacted" in captured.diff and "MIIEvQ" not in captured.diff
     assert "abcdefghijkl" not in captured.diff and len(captured.diff.encode()) <= cap
+
+
+def _commit(repo, name: str, data: bytes) -> None:
+    (repo / name).write_bytes(data)
+    run_git(repo, "add", "-A")
+    run_git(repo, "commit", "-qm", f"add {name}")
+
+
+def test_a_regular_file_turned_symlink_is_withheld_as_one_unit(repo):
+    """git prints a type change as two sections (delete, add) for one numstat entry; a long
+    line in the old file must not leave the add section behind as an unappliable half."""
+    _commit(repo, "link.txt", b"x" * 150_000 + b"\n")
+
+    def edit(root):
+        (root / "link.txt").unlink()
+        (root / "link.txt").symlink_to("target")
+
+    captured = _capture(repo, edit, cap=100_000)
+    assert captured.diff == ""
+    assert captured.withheld_paths == ("link.txt",) and captured.withheld_count == 1
+    meta = Meta()
+    fz.present_diff(captured, meta, 100_000)
+    assert meta.omitted_paths == ["link.txt"]
+
+
+def test_a_modified_binary_rename_names_both_endpoints(repo):
+    _commit(repo, "old.bin", b"\x00" + bytes(range(1, 200)))
+
+    def edit(root):
+        (root / "old.bin").unlink()
+        (root / "new.bin").write_bytes(b"\x00" + bytes(range(1, 200)) + b"\x01")
+
+    captured = _capture(repo, edit, cap=_MIB)
+    assert captured.omitted_count == 1
+    assert captured.omitted_paths == ("old.bin -> new.bin",)
+
+
+def test_a_literal_backslash_name_is_distinct_from_an_escaped_byte():
+    cap = worktree.Capture(
+        diff="",
+        omitted_paths=("caf\udce9.bin", "caf\\xe9.bin"),
+        stat=fz.ContextSummary(files_changed=2, lines_added=0, lines_removed=0),
+    )
+    out = _delegate_summary(cap, _MIB)
+    assert out["meta"]["omitted_paths"] == ["caf\\xe9.bin", "caf\\\\xe9.bin"]
+
+
+def test_withheld_sections_leave_no_redaction_bookkeeping():
+    """A section rolled back before it was sent must not leave its redaction trail behind,
+    or a stream of such files grows the accumulator without bound."""
+    from amicus.orchestration.patchstream import PatchAccumulator
+    from amicus.sdk.core.streamcap import TruncatedRecord
+
+    cut = TruncatedRecord("+" + "z" * 100 + "\u2026[line truncated]\n")
+
+    def run(count: int):
+        acc = PatchAccumulator(max_bytes=None, ceiling=200)
+        for i in range(count):
+            acc.feed(f"diff --git a/s{i}/.env b/s{i}/.env\n")
+            acc.feed("--- a/x\n")
+            acc.feed("+++ b/x\n")
+            acc.feed("@@ -0,0 +1 @@\n")
+            acc.feed(cut)
+        return acc
+
+    acc = run(500)
+    result = acc.finish()
+    assert result.withheld_count == 500 and result.diff == ""
+    assert result.redacted_paths == ()
+    redactor = acc._redactor
+    assert not (redactor.redacted or redactor.withheld_paths or redactor.masked_paths)
+    _, peak = _peak_of(lambda: run(20_000))
+    assert peak < 256 * 1024

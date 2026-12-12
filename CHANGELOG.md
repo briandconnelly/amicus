@@ -74,7 +74,10 @@ per-change, as its own lead says.
   reached (and what it had retained is dropped), and an empty patch says why: binary files only,
   a withheld file, or the byte limit. `meta.truncated` blames the byte limit only when the limit
   ended the patch, and `meta.omitted_paths` escapes a path git printed in a non-UTF-8 encoding
-  rather than failing to serialize it. Memory no longer grows with the number of changed files.
+  (`\xNN`, with a literal backslash written `\\`) rather than failing to serialize it. A modified
+  binary rename reads `old -> new` there. A file turned into a symlink, or the reverse, is
+  omitted or withheld as one unit, never half a patch. Memory no longer grows with the number of
+  changed files.
 
 ## [0.20.0] - 2026-12-08
 

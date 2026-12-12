@@ -24,6 +24,12 @@ Memory does not grow with the number of files: ``--numstat`` is folded into tota
 streams, and the accumulator keeps only the position of the first ``SAMPLE`` sections of each
 kind it leaves out, with their counts. Sections pair with ``--numstat`` entries by position,
 git printing both from one queue, so those positions name the paths on a second numstat read.
+A type change (a regular file replaced by a symlink, or the reverse) is one numstat entry but
+two sections, a delete and an add, under one identical ``diff --git`` header. They are one
+unit here: the second section of a header equal to the previous one does not advance the
+position, and omitting or withholding either drops both, so the patch never carries half of
+the change. A section that is dropped takes its redaction bookkeeping with it, so the
+redactor's lists grow only with the sections that were kept.
 """
 
 from __future__ import annotations
@@ -74,23 +80,23 @@ def sum_numstat(tokens: Iterable[str]) -> NumstatTotals:
 
 
 def numstat_paths(tokens: Iterable[str], sections: Collection[int]) -> dict[int, str]:
-    """The path (the new one, for a rename) of each entry at the given positions."""
+    """The path of each entry at the given positions; a rename reads ``old -> new``."""
     want = set(sections)
     found: dict[int, str] = {}
     for index, (_b, _a, _r, paths) in enumerate(_numstat_entries(tokens)):
         if index in want:
-            found[index] = paths[-1]
+            found[index] = " -> ".join(paths)
             if len(found) == len(want):
                 break
     return found
 
 
 def binary_paths(tokens: Iterable[str], limit: int = SAMPLE) -> list[str]:
-    """Every path of the first ``limit`` binary entries, both sides of a rename."""
+    """The path of each of the first ``limit`` binary entries; a rename reads ``old -> new``."""
     found: list[str] = []
     for binary, _a, _r, paths in _numstat_entries(tokens):
         if binary:
-            found.extend(paths)
+            found.append(" -> ".join(paths))
             if len(found) >= limit:
                 break
     return found
@@ -116,7 +122,8 @@ class PatchAccumulator:
     _out: list[str] = field(default_factory=list, init=False)
     _bytes: int = field(default=0, init=False)
     _section: int = field(default=-1, init=False)
-    _start: tuple[int, int] = field(default=(0, 0), init=False)
+    _start: tuple[int, int, int, int] = field(default=(0, 0, 0, 0), init=False)
+    _last_header: str | None = field(default=None, init=False)
     _header: list[tuple[str, str]] = field(default_factory=list, init=False)
     _in_header: bool = field(default=False, init=False)
     _dropping: bool = field(default=False, init=False)
@@ -138,10 +145,18 @@ class PatchAccumulator:
         body = raw[:-1] if raw.endswith("\n") else raw
         if body.startswith("diff --git "):
             self._flush_header()
-            self._section += 1
-            self._in_header = True
-            self._dropping = False
-            self._start = (len(self._out), self._bytes)
+            if body != self._last_header:
+                self._last_header = body
+                self._section += 1
+                self._dropping = False
+                self._start = (
+                    len(self._out),
+                    self._bytes,
+                    len(self._redactor.redacted),
+                    len(self._redactor.withheld_paths),
+                )
+            # else: the second half of a type change, the same unit as the section before it.
+            self._in_header = not self._dropping
         if self._dropping:
             return
         if streamcap.was_truncated(raw):
@@ -173,9 +188,17 @@ class PatchAccumulator:
                 return
 
     def _drop_section(self) -> None:
-        count, size = self._start
+        count, size, redacted, withheld = self._start
         del self._out[count:]
         self._bytes = size
+        # What the redactor noted about this unit was never sent, so none of it is kept.
+        red = self._redactor
+        for path in red.redacted[redacted:]:
+            if path in red.masked_paths:
+                red.masked_paths.remove(path)
+            red._masked_counts.pop(path, None)
+        del red.redacted[redacted:]
+        del red.withheld_paths[withheld:]
         self._header = []
         self._in_header = False
         self._dropping = True
