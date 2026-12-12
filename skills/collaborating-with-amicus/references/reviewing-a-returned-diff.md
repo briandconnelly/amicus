@@ -102,7 +102,8 @@ bold after its number; the response contract below is written in those keys.
    error envelope although the file was written: check `meta.diff_export` before following the
    error's repair. `meta.diff_export.source` `partial` is always an incomplete change, whatever
    `meta.truncated` and `meta.redacted_paths` say; an export whose `meta.truncated` is true or
-   whose `meta.redacted_paths` is non-empty is not the whole change either. None of these can
+   whose `meta.redacted_paths` or `meta.omitted_paths` is non-empty is not the whole change
+   either; an omitted path, such as a binary file, must be recreated by hand. None of these can
    support an `accept` verdict on the whole change. The file is yours to delete when the review
    is done; amicus's job retention does not cover it.
 

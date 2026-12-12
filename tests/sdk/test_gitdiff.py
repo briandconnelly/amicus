@@ -273,6 +273,12 @@ def test_nested_workspace_include_gathers_files_outside_the_subdirectory(nested)
     assert res.untracked_included == 2
 
 
+@pytest.mark.parametrize("paths", [None, ["other.py"], ["sub"]])
+def test_count_untracked_from_a_nested_directory_counts_from_the_repository_root(nested, paths):
+    from_root = gitdiff.count_untracked(str(nested), paths, 30)
+    assert gitdiff.count_untracked(str(nested / "sub"), paths, 30) == from_root
+
+
 def test_commit_invalid(repo):
     with pytest.raises(gitdiff.InvalidCommitError):
         gitdiff.gather_diff(str(repo), "commit", commit="zzzz", timeout=30, max_bytes=200_000)
@@ -2033,7 +2039,8 @@ def test_count_untracked_honors_repo_local_excludesfile_despite_ceiling(repo, mo
     sub = repo_real / "sub"
     sub.mkdir()
     ignore = repo_real / "excl"
-    ignore.write_text("secret.txt\n")
+    # The count runs from the repo root (#684), so the excludes file must ignore itself too.
+    ignore.write_text("secret.txt\nexcl\n")
     _git(repo_real, "config", "--local", "core.excludesFile", str(ignore))
     (sub / "secret.txt").write_text("s\n")  # ignored via repo-local excludesFile
     (sub / "keep.py").write_text("k\n")  # untracked -> counted

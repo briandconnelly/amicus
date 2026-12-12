@@ -1051,6 +1051,10 @@ def count_untracked(cwd: str, paths: list[str] | None, timeout: int) -> int:
     as it would for a gathered diff.
     """
     norm_paths = normalize_paths(paths)
+    # #684: count from the repository's top level, as `gather_diff` gathers, so a nested
+    # directory's count (the delegate preview passes one) uses the same boundary and
+    # root-relative `paths`.
+    cwd = _git(cwd, ["rev-parse", "--show-toplevel"], timeout).rstrip("\n")
     excludes = _global_excludes_flags(cwd, timeout)
     args = ["ls-files", "--others", "--exclude-standard", "-z"]
     if norm_paths:
