@@ -138,7 +138,10 @@ evictable): when only those remain, a new paid call is refused
 pre-spend with `job_cap_reached`, whose repair lists the workspace's jobs. Fetch or consume a
 finished result, or cancel a running job, then retry. A result another amicus release wrote
 reads as `job_result_incompatible` here and a consume keeps it: fetch it with that release, or
-let `AMICUS_JOB_TTL` expire it. An `amicus_job_list` result carries its own `truncated` and
+let `AMICUS_JOB_TTL` expire it. A corrupt job record holds a slot that no listing shows and no
+call frees: the refusal says how many there are, and amicus removes each only once it has
+expired, which is at least `AMICUS_JOB_TTL` away, unless an operator removes it sooner. An
+`amicus_job_list` result carries its own `truncated` and
 `truncation_hint` when the listing itself was cut.
 
 A record keeps the backend's whole answer, whatever `detail` delivered it, which is what makes

@@ -121,6 +121,55 @@ def _corrupt(detail: str, meta: Meta) -> dict[str, Any]:
     )
 
 
+def _corrupt_record(
+    subject: str,
+    meta: Meta,
+    *,
+    plugin: BackendPlugin | None,
+    signalled: bool,
+    unsent_cancel: bool,
+) -> dict[str, Any]:
+    """The envelope for ``MetaCorrupt`` (#695): a job record that was read and is not
+    one. Never temporary and with no call to repeat, since meta.json is published
+    atomically and this one was read whole, so every read returns this until the file is
+    repaired or the record expires (``JobStore._corrupt_expired``). Not ``_corrupt``
+    either: that reports a result amicus could not return and says to start a new job,
+    which this must not, because the result may be intact beside a record amicus cannot
+    interpret. Says nothing about what the file holds, and, for a cancel that reached no
+    worker, nothing about whether one was signalled: the read before the cancel can itself
+    have stopped an overrun whose record then read corrupt."""
+    worker = (
+        " The worker was stopped before the record was found corrupt."
+        if signalled
+        else (
+            " The worker's state is unknown: amicus cannot cancel a job whose record it "
+            "cannot interpret."
+            if unsent_cancel
+            else ""
+        )
+    )
+    return error_envelope(
+        "internal_error",
+        f"{subject}: its job record exists but is corrupt (it was read and is not a valid "
+        f"job record). Its state could not be determined and the record is kept.{worker}",
+        meta,
+        plugin=plugin,
+        temporary=False,
+        repair_tool=None,
+        repair_alternative=(
+            "Repeating this call returns this same error until the record is repaired or "
+            "expires: it is not a transient read failure. Nothing was deleted, and a result "
+            "the job produced may still be on disk beside the record, so this is not evidence that "
+            "the job failed. The cap never evicts the record, which holds one of the "
+            "per-workspace job cap's slots until amicus removes it: AMICUS_JOB_TTL after "
+            "its files last changed if the job published a result, and a job's maximum "
+            "run time later still if it did not. An operator can repair it, or remove its "
+            "directory under AMICUS_STATE_DIR, sooner. If amicus wrote that record, report "
+            "a bug."
+        ),
+    )
+
+
 # How soon a reader may retry after a stored result could not be read (#280): the causes
 # amicus can name (EMFILE, EIO, a permission blip) clear in moments or not at all, so a
 # short fixed delay beats echoing a terminal record's poll hint, which assumes a running job.
@@ -139,6 +188,7 @@ def unreadable_result_envelope(
     signalled: bool = False,
     record: bool = False,
     unsent_cancel: bool = False,
+    corrupt: bool = False,
 ) -> dict[str, Any]:
     """The envelope for ``ResultUnreadable`` (#280): a stored result exists but could not
     be read just now. Temporary, with a repair naming the FREE read to repeat (``tool``
@@ -151,10 +201,16 @@ def unreadable_result_envelope(
     ``record`` is for a job record (meta.json) that could not be read (#530): there may be
     no result yet, the reaper skips the record until it reads back, and, for a cancel that
     was not ``signalled`` (``unsent_cancel``), the worker's state is unknown and nothing
-    was sent to it, so the repair is the cancel itself."""
+    was sent to it, so the repair is the cancel itself.
+    ``corrupt`` is for a job record that was read and is not one (#695): the same in what
+    it preserves, and the opposite in what it advises, because no re-read helps."""
     if job_id is not None:
         meta.job_id = job_id
     subject = f"job {job_id}" if job_id is not None else "a job record in this workspace"
+    if corrupt:
+        return _corrupt_record(
+            subject, meta, plugin=plugin, signalled=signalled, unsent_cancel=unsent_cancel
+        )
     cause = (
         f"a transient storage error, errno {errno}"
         if errno is not None

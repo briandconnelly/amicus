@@ -73,6 +73,7 @@ import os
 import re
 import shutil
 import signal
+import stat
 import subprocess
 import threading
 import time
@@ -84,7 +85,8 @@ from pathlib import Path
 from typing import Literal, TypeVar
 from uuid import uuid4
 
-from amicus.jobs import idempotency
+from amicus.jobs import idempotency, records
+from amicus.jobs.records import MetaCorrupt, MetaUnreadable, ResultUnreadable
 
 logger = logging.getLogger(__name__)
 
@@ -108,7 +110,7 @@ _NO_CLAIM_FD = -1
 
 _T = TypeVar("_T")
 
-_TERMINAL = frozenset({"done", "failed", "cancelled", "timeout"})
+_TERMINAL = records.TERMINAL_STATES
 _LOCK = threading.RLock()
 
 # This process's hold on each workspace's record lock: the open fd and how many nested
@@ -163,40 +165,6 @@ class _Overrun(Exception):
         self.claim_fd = claim_fd
 
 
-class ResultUnreadable(Exception):
-    """A job's ``result.json`` exists but could not be read (``EACCES``, ``EIO``,
-    ``EMFILE``, ...), so whether the job is done is not knowable right now (#280).
-
-    Distinct from an absent result, which ``_read_envelope`` reports as ``None`` and
-    which means the job produced none. Raised by every read that would otherwise have
-    to invent a terminal state: nothing is stamped on the record, nothing is deleted or
-    finalized, and the same read can succeed once the file is readable again, which is
-    why a caller reports it as a temporary error naming a free re-read, never as
-    ``failed`` (whose repair says to pay again). Carries ``errno`` only: the message of
-    an ``OSError`` can name a path, which never leaves the store.
-
-    ``_read_meta`` raises the subclass ``MetaUnreadable`` for a ``meta.json`` that
-    exists but cannot be read (#530): the record's state is just as unknowable, and the
-    same guarantees hold.
-    """
-
-    def __init__(self, errno: int | None) -> None:
-        super().__init__(f"result unreadable (errno {errno})")
-        self.errno = errno
-
-
-class MetaUnreadable(ResultUnreadable):
-    """A job's ``meta.json`` exists but could not be read (#530). Unlike an unreadable
-    result, which a read reaches only once the worker is stopped, this can meet a running
-    worker. ``signalled`` is True only when ``cancel`` raised it after signalling the
-    worker; otherwise nothing is known about the worker, and nothing was sent to it."""
-
-    def __init__(self, errno: int | None, *, signalled: bool = False) -> None:
-        super().__init__(errno)
-        self.args = (f"job record unreadable (errno {errno})",)
-        self.signalled = signalled
-
-
 class DiscardOutcome(StrEnum):
     """What ``JobStore.discard`` did, so callers never have to re-derive it from a
     post-hoc ``status`` read (a partial deletion can make the record unreadable
@@ -213,10 +181,13 @@ class JobCapReached(Exception):
     records the cap may not evict: running jobs, and ``done`` results amicus has not
     yet returned once (#244). Raised before anything is spawned, so nothing was spent."""
 
-    def __init__(self, max_count: int, held: int) -> None:
+    def __init__(self, max_count: int, held: int, *, corrupt: int = 0) -> None:
         super().__init__(f"{held} job records held against a per-workspace cap of {max_count}")
         self.max_count = max_count
         self.held = held
+        # How many of ``held`` are corrupt records (#695), which no listing shows and no
+        # fetch or consume frees: only their expiry does (``JobStore._corrupt_expired``).
+        self.corrupt = corrupt
 
 
 # Per-process identity stamped onto every job this process starts and compared on
@@ -263,9 +234,9 @@ def _usable_epoch(epoch: int | float) -> bool:
     cheap finiteness check rejects the common corrupt case; the conversion probe
     catches the rare out-of-range finite value so a corrupt activity.json can never
     crash the job-status API."""
-    if not math.isfinite(epoch):
-        return False
     try:
+        if not math.isfinite(epoch):  # raises OverflowError on an int too large for a float
+            return False
         datetime.fromtimestamp(epoch, UTC)
     except (OverflowError, OSError, ValueError):
         return False
@@ -763,10 +734,8 @@ class JobStore:
         reason, epoch = claim.get("reason"), claim.get("epoch")
         if reason not in _CLAIM_REASONS:
             return None
-        if not isinstance(epoch, (int, float)) or isinstance(epoch, bool):
-            return None
-        if not math.isfinite(epoch):
-            return None
+        if not records.usable_epoch(epoch):
+            return None  # NaN, an infinity, or out of range: isfinite raises on a huge int
         return reason, float(epoch)
 
     def _try_claim(
@@ -842,28 +811,15 @@ class JobStore:
     # --------------------------------------------------------------- meta i/o
     @staticmethod
     def _read_meta(jd: Path) -> dict | None:
-        """Parse meta.json, or None if absent (not a record yet) or unparsable. One that
-        exists but cannot be read raises ``ResultUnreadable`` (#530), as ``_read_envelope``
-        does: the record is there, so it is neither absent nor safe to delete or evict."""
-        try:
-            text = (jd / "meta.json").read_text()
-        except FileNotFoundError:
-            return None
-        except OSError as exc:
-            raise MetaUnreadable(exc.errno) from None
-        try:
-            return json.loads(text)
-        except json.JSONDecodeError:
-            return None
+        """The record, or None if absent (not a record yet). One that exists but cannot
+        be read raises ``MetaUnreadable`` (#530) and one that is not a job record raises
+        ``MetaCorrupt`` (#695): either way the record is there, so it is neither absent
+        nor safe to delete or evict. See ``records.read_meta``."""
+        return records.read_meta(jd)
 
     @staticmethod
     def _write_meta(jd: Path, meta: dict) -> None:
-        # Atomic publication: a concurrent reader (status/list/_make_room in
-        # another process) must never observe a torn meta.json — a partial read parses
-        # as no meta, which _status_of treats as terminal and eviction can delete.
-        tmp = jd / "meta.json.tmp"
-        tmp.write_text(json.dumps(meta))
-        tmp.replace(jd / "meta.json")
+        records.write_meta(jd, meta)
 
     @staticmethod
     def _read_envelope(jd: Path) -> dict | None:
@@ -1452,6 +1408,51 @@ class JobStore:
         }
 
     # ----------------------------------------------------------- maintenance
+    def _corrupt_expired(self, jd: Path) -> bool:
+        """Whether a corrupt record (#695) is past the retention the tool surface discloses
+        and may be removed. Its own clocks are the thing that cannot be trusted, so its age
+        is the time since anything in its directory last changed, and what else must hold
+        depends on whether the worker published a result:
+
+        - With ``result.json``: the worker writes that last, so it is done, and the record
+          ages like any finished one, for the TTL. It holds a backend's answer that no
+          call can return, and keeping it longer would outlast every bound amicus states.
+        - Without one: nothing says the worker stopped, and the store cannot stop it,
+          since the pid is in the record it cannot read. It is kept for a job's whole
+          possible life and then the TTL (the idempotency horizon, so a key pointing at
+          it is not reclaimed before it is removed), after which there is no answer to
+          lose and no reader that could be served.
+
+        Never while a worker or a claimant holds one of its locks, or this process is
+        terminating it; never a symlink, a directory not named as a job id, or one
+        holding anything but regular files; and never when any of that cannot be
+        established. Reads nothing from the corrupt
+        record, so it follows no path that file names."""
+        if jd in _TERMINATING or not _is_job_id(jd.name):
+            return False
+        try:
+            info = jd.lstat()
+            if not stat.S_ISDIR(info.st_mode):
+                return False
+            newest = info.st_mtime
+            has_result = False
+            with os.scandir(jd) as entries:
+                for entry in entries:
+                    entry_info = entry.stat(follow_symlinks=False)
+                    if not stat.S_ISREG(entry_info.st_mode):
+                        return False
+                    newest = max(newest, entry_info.st_mtime)
+                    has_result = has_result or entry.name == "result.json"
+        except OSError:
+            return False
+        for lock in ("worker.lock", _TERMINATE_LOCK_NAME):
+            if _worker_lock_held(jd / lock) is True:
+                return False
+        bound = self.ttl_seconds
+        if not has_result:
+            bound += self.max_seconds + self.terminate_grace_seconds
+        return time.time() - newest > bound  # a timestamp in the future is never past it
+
     def _read_live_job(self, cwd: str, job_id: str) -> tuple[Path, dict, str] | None:
         """Read + refresh a single record; drop it if terminal and expired."""
         live, _left = self._read_or_expire(cwd, job_id)
@@ -1467,7 +1468,16 @@ class JobStore:
             # The public callers check it before taking the record lock, which would.
             return None, False
         jd = self._job_dir(cwd, job_id)
-        meta = self._read_meta(jd)
+        try:
+            meta = self._read_meta(jd)
+        except MetaCorrupt:
+            # Reported as corrupt until its retention bound, then removed like any expired
+            # record: the reaper would remove it on the next listing or start anyway, and
+            # one rule for both keeps a direct read from raising on a record that is due.
+            if self._corrupt_expired(jd):
+                self._rmtree(jd)
+                return None, not self._gone(jd)
+            raise
         if meta is None:
             return None, False
         try:
@@ -1493,6 +1503,10 @@ class JobStore:
         for jd in self._job_dirs(ws):
             try:
                 meta = self._read_meta(jd)
+            except MetaCorrupt:
+                if self._corrupt_expired(jd):
+                    self._rmtree(jd)
+                continue
             except ResultUnreadable:
                 continue  # its age is unknowable, so it is never reaped on this read
             if meta is None:
@@ -1539,14 +1553,18 @@ class JobStore:
         error; a job another thread is terminating reads as ``running``, so it is counted
         as held and never evicted while its worker may live (#531)."""
         self._reap_workspace(cwd)
-        records: list[tuple[Path, dict, str | None]] = []
+        held_records: list[tuple[Path, dict, str | None]] = []
+        corrupt = 0
         for jd in self._job_dirs(self._ws_dir(cwd)):
             try:
                 meta = self._read_meta(jd)
-            except ResultUnreadable:
-                # A meta.json that exists but cannot be read is a record (#530): counted
-                # as held and never evicted, like an unreadable result below.
-                records.append((jd, {}, None))
+            except ResultUnreadable as exc:
+                # A meta.json that exists but cannot be read is a record (#530), and so
+                # is one that is not a job record (#695): counted as held and never
+                # evicted, like an unreadable result below. The reap above has already
+                # removed any corrupt one that was past its retention bound.
+                held_records.append((jd, {}, None))
+                corrupt += isinstance(exc, MetaCorrupt)
                 continue
             if meta is None:
                 continue
@@ -1554,12 +1572,12 @@ class JobStore:
                 state: str | None = self._status_of(jd, meta)
             except ResultUnreadable:
                 state = None  # counted as held, never evicted: it may be an unreturned result
-            records.append((jd, meta, state))
-        held = len(records)
+            held_records.append((jd, meta, state))
+        held = len(held_records)
         if held < self.max_count:
             return
-        records.sort(key=lambda r: r[1].get("started_epoch", 0.0))  # oldest first
-        for jd, meta, state in records:
+        held_records.sort(key=lambda r: r[1].get("started_epoch", 0.0))  # oldest first
+        for jd, meta, state in held_records:
             if held < self.max_count:
                 return
             if self._evictable(meta, state):
@@ -1567,7 +1585,7 @@ class JobStore:
                 if self._gone(jd):
                     held -= 1
         if held >= self.max_count:
-            raise JobCapReached(self.max_count, held)
+            raise JobCapReached(self.max_count, held, corrupt=corrupt)
 
     # -------------------------------------------------------------- public API
     def status(self, cwd: str, job_id: str) -> dict | None:
@@ -1799,7 +1817,14 @@ class JobStore:
         ws = self._ws_dir(cwd)
         summaries: list[dict] = []
         for jd in self._job_dirs(ws):
-            meta = self._read_meta(jd)  # MetaUnreadable propagates, as for a result
+            try:
+                meta = self._read_meta(jd)  # MetaUnreadable propagates, as for a result
+            except MetaCorrupt:
+                # Unlike an unreadable record, this one reads the same on every retry
+                # (#695): failing the listing for it would hide every other job in the
+                # workspace for good. It is skipped here, still held by the cap, and
+                # reported as corrupt by a read of its own job id.
+                continue
             if meta is None:
                 continue
             state = self._status_of(jd, meta)

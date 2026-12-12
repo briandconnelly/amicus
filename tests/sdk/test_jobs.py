@@ -1306,13 +1306,14 @@ def test_read_meta_unparseable(tmp_path):
     jd = tmp_path / "jd"
     jd.mkdir()
     (jd / "meta.json").write_text("{bad json")
-    assert JobStore._read_meta(jd) is None
+    # Present and not a record (#695): corrupt, never the None that means absent.
+    with pytest.raises(job_store.MetaCorrupt):
+        JobStore._read_meta(jd)
 
 
 def test_write_meta_is_atomic_against_torn_writes(tmp_path, monkeypatch):
     # A concurrent reader (status/list/_make_room in another process) must
-    # never observe a torn meta.json — a partial read parses as no meta, which
-    # _status_of treats as terminal, and eviction can then delete a live job. Simulate
+    # never observe a torn meta.json, which would read as a corrupt record. Simulate
     # a write interrupted partway through: the original (pre-fix) _write_meta wrote
     # straight to the real file, so an interrupted write corrupts it in place. The
     # fixed stage-and-rename version only ever writes the interrupted data to a
@@ -1320,7 +1321,7 @@ def test_write_meta_is_atomic_against_torn_writes(tmp_path, monkeypatch):
     # os.replace, which is never reached if the write itself fails.
     jd = tmp_path / "jd"
     jd.mkdir()
-    original = {"job_id": "x", "kind": "k", "extra": {"marker": "original"}}
+    original = {"job_id": "jd", "kind": "k", "started_epoch": 1.0, "extra": {"marker": "original"}}
     (jd / "meta.json").write_text(json.dumps(original))
 
     real_write_text = Path.write_text
@@ -1330,7 +1331,7 @@ def test_write_meta_is_atomic_against_torn_writes(tmp_path, monkeypatch):
         raise OSError("simulated torn write")
 
     monkeypatch.setattr(Path, "write_text", torn_write)
-    new_meta = {"job_id": "x", "kind": "k", "extra": {"marker": "should-not-land-torn"}}
+    new_meta = {**original, "extra": {"marker": "should-not-land-torn"}}
     with pytest.raises(OSError):
         JobStore._write_meta(jd, new_meta)
 
