@@ -13,6 +13,7 @@ import os
 import sys
 import threading
 import time
+import weakref
 from pathlib import Path
 
 import pytest
@@ -227,28 +228,38 @@ async def test_spawn_permission_failure_points_at_the_state_dir(tmp_path, monkey
     assert "AMICUS_STATE_DIR" in err["repair"]["alternative"]
 
 
-def _block_start(store, monkeypatch) -> tuple[threading.Event, threading.Event]:
+def _set_from_thread(loop: asyncio.AbstractEventLoop, event: asyncio.Event) -> None:
+    """Set an asyncio.Event from a worker thread. The tests below wait on asyncio events,
+    never on a threading.Event through `asyncio.to_thread`: that wait would take a thread
+    of the default executor, the one `store.start` and the cleanup's `store.cancel` need."""
+    loop.call_soon_threadsafe(event.set)
+
+
+def _block_start(store, monkeypatch) -> tuple[asyncio.Event, threading.Event]:
     """Make ``store.start`` report that its thread entered it, then hold there until
-    released: the window in which a cancellation orphans the spawn."""
-    entered = threading.Event()
+    released: the window in which a cancellation orphans the spawn. A hold that is never
+    released fails the start, so a test that gave up cannot go on to spawn a worker."""
+    loop = asyncio.get_running_loop()
+    entered = asyncio.Event()
     release = threading.Event()
     real_start = store.start
 
     def blocking_start(worker_cmd_factory, cwd, **kw):
-        entered.set()
-        release.wait(5)
+        _set_from_thread(loop, entered)
+        if not release.wait(30):
+            raise TimeoutError("the test never released store.start")
         return real_start(worker_cmd_factory, cwd, **kw)
 
     monkeypatch.setattr(store, "start", blocking_start)
     return entered, release
 
 
-async def _cancel_during_start(store, tmp_path, entered: threading.Event) -> None:
+async def _cancel_during_start(store, tmp_path, entered: asyncio.Event) -> None:
     spec = _spec(str(tmp_path))
     task = asyncio.create_task(
         lifecycle.start_job(store, spec, meta_for(spec), fakeplugin.make_plugin(), deadline=10)
     )
-    assert await asyncio.to_thread(entered.wait, 5)  # store.start is running in its thread
+    await asyncio.wait_for(entered.wait(), 10)  # store.start is running in its thread
     assert not task.done()
     task.cancel()
     with pytest.raises(asyncio.CancelledError):
@@ -262,23 +273,25 @@ async def test_orphaned_start_cleanup_cancels_the_spawned_job(tmp_path, monkeypa
     store = lifecycle.job_store(_settings(tmp_path))
     monkeypatch.setattr(lifecycle, "worker_cmd", _sleeping_worker_cmd())
     entered, release = _block_start(store, monkeypatch)
-    cancel_returned = threading.Event()
+    loop = asyncio.get_running_loop()
+    cancel_returned = asyncio.Event()
     real_cancel = store.cancel
 
     def recording_cancel(cwd, job_id):
         try:
             return real_cancel(cwd, job_id)
         finally:
-            cancel_returned.set()
+            _set_from_thread(loop, cancel_returned)
 
     monkeypatch.setattr(store, "cancel", recording_cancel)
-    await _cancel_during_start(store, tmp_path, entered)
-    release.set()
-    # Read the store only once the cleanup's own cancel has returned. A status or
-    # list_jobs poll before that would race the window in which JobStore.cancel
-    # terminates the worker with its locks released, and could observe, and persist, a
-    # transient "failed" for a job that is about to read "cancelled".
-    assert await asyncio.to_thread(cancel_returned.wait, 30)
+    try:
+        await _cancel_during_start(store, tmp_path, entered)
+    finally:
+        release.set()
+    # Read the store only once the cleanup's own cancel has returned. While that cancel
+    # holds the job's termination claim a read reports "running", so a read before it
+    # returns could see the job mid-cancel rather than the state the cancel leaves.
+    await asyncio.wait_for(cancel_returned.wait(), 30)
     jobs = store.list_jobs(str(tmp_path))
     assert jobs
     status = store.status(str(tmp_path), jobs[0]["job_id"])
@@ -288,8 +301,9 @@ async def test_orphaned_start_cleanup_cancels_the_spawned_job(tmp_path, monkeypa
 async def test_orphaned_start_cleanup_swallows_a_raising_cancel(tmp_path, monkeypatch):
     """`_swallow` must retrieve a raised exception from the cleanup's cancel future. One
     left unretrieved reaches the loop's exception handler when the future is collected,
-    so the test installs a handler and asserts it was never called (#696): the default
-    handler only logs, which no assertion sees."""
+    so the test installs a handler, proves the future was collected, and asserts the
+    handler was never called (#696): the default handler only logs, which no assertion
+    sees."""
     store = lifecycle.job_store(_settings(tmp_path))
     monkeypatch.setattr(lifecycle, "worker_cmd", _sleeping_worker_cmd())
     entered, release = _block_start(store, monkeypatch)
@@ -302,11 +316,13 @@ async def test_orphaned_start_cleanup_swallows_a_raising_cancel(tmp_path, monkey
 
     monkeypatch.setattr(store, "cancel", raising_cancel)
     # Wrap, never replace: the callback under test still runs, and the wrapper says when
-    # it has, holding no reference to the future afterwards.
+    # it has, keeping only a weak reference to the future it was handed.
     swallowed = asyncio.Event()
+    futures: list[weakref.ref] = []
     real_swallow = lifecycle._swallow
 
     def observed_swallow(fut):
+        futures.append(weakref.ref(fut))
         try:
             real_swallow(fut)
         finally:
@@ -314,22 +330,32 @@ async def test_orphaned_start_cleanup_swallows_a_raising_cancel(tmp_path, monkey
 
     monkeypatch.setattr(lifecycle, "_swallow", observed_swallow)
     loop = asyncio.get_running_loop()
-    unhandled: list[dict] = []
+    # The message only: the context holds the future, and keeping it would resurrect the
+    # future from its own finalizer, which is where this handler is called from.
+    unhandled: list[str] = []
     previous_handler = loop.get_exception_handler()
-    loop.set_exception_handler(lambda _loop, context: unhandled.append(context))
+    loop.set_exception_handler(lambda _loop, context: unhandled.append(context["message"]))
     try:
-        await _cancel_during_start(store, tmp_path, entered)
-        release.set()
+        try:
+            await _cancel_during_start(store, tmp_path, entered)
+        finally:
+            release.set()
         await asyncio.wait_for(swallowed.wait(), 30)
         assert cancel_calls  # store.cancel was invoked for the orphaned job
-        await asyncio.sleep(0)  # let the loop drop the callback's handle on the future
-        gc.collect()
+        # An unretrieved exception is reported only when its future is collected, so an
+        # empty handler log means nothing until the future is known to be gone.
+        for _ in range(100):
+            await asyncio.sleep(0)  # let the loop drop the callback's handle on the future
+            gc.collect()
+            if futures[0]() is None:
+                break
+        assert futures[0]() is None, "the cancel future was never collected"
         assert unhandled == []
     finally:
         loop.set_exception_handler(previous_handler)
-    # The worker is still running, since the cancel that would have stopped it raised.
-    for job_id in cancel_calls:
-        real_cancel(str(tmp_path), job_id)
+        # The worker is still running, since the cancel that would have stopped it raised.
+        for job_id in cancel_calls:
+            real_cancel(str(tmp_path), job_id)
 
 
 async def test_grace_exhausted_cancels_and_times_out(tmp_path, monkeypatch):
