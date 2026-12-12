@@ -18,7 +18,8 @@ from amicus import obs
 from amicus.errors import async_twin_for, error_envelope
 from amicus.jobs.delivery import finished_job_envelope, unreadable_result_envelope
 from amicus.jobs.polling import job_status_arguments, poll_hint_ms
-from amicus.jobs.store import JobCapReached, JobStore, MetaUnreadable, ResultUnreadable
+from amicus.jobs.records import MetaCorrupt, MetaUnreadable, ResultUnreadable
+from amicus.jobs.store import JobCapReached, JobStore
 from amicus.orchestration.isolation import CAPTURE_PREFIX, WORKTREE_PREFIX
 from amicus.schemas.fingerprint import RESULT_FORMAT
 from amicus.schemas.results import JobFollowUp, JobResultFollowUp, JobStarted
@@ -228,6 +229,22 @@ def _spawn_failure(exc: Exception, meta: Meta, plugin: BackendPlugin) -> dict[st
     )
 
 
+def _corrupt_held(count: int) -> str:
+    """What a cap refusal adds when corrupt records hold some of its slots (#695): the
+    listing its repair names does not show them, and nothing a caller can call frees one."""
+    if not count:
+        return ""
+    these = (
+        "1 of these is a corrupt job record"
+        if count == 1
+        else (f"{count} of these are corrupt job records")
+    )
+    return (
+        f" {these} that amicus_job_list does not show and that no fetch, consume or expiry "
+        "frees: an operator must repair or remove them under AMICUS_STATE_DIR."
+    )
+
+
 def _cap_reached(exc: JobCapReached, meta: Meta, plugin: BackendPlugin, cwd: str) -> dict[str, Any]:
     """The pre-spend refusal for a full per-workspace cap (#244). Its repair lists this
     workspace's jobs, where the running ones and the finished results to fetch are."""
@@ -235,7 +252,8 @@ def _cap_reached(exc: JobCapReached, meta: Meta, plugin: BackendPlugin, cwd: str
         "job_cap_reached",
         f"this workspace holds {exc.held} job records and AMICUS_JOB_MAX_COUNT is "
         f"{exc.max_count}; none can be evicted without losing a running job or a result "
-        "not yet returned, so this call was refused before anything was spent.",
+        "not yet returned, so this call was refused before anything was spent."
+        + _corrupt_held(exc.corrupt),
         meta,
         plugin=plugin,
         repair_arguments={"workspace_root": cwd},
@@ -574,6 +592,7 @@ def _unreadable_result(
         errno=exc.errno,
         plugin=plugin,
         record=isinstance(exc, MetaUnreadable),
+        corrupt=isinstance(exc, MetaCorrupt),
     )
 
 

@@ -25,7 +25,8 @@ from amicus.jobs.delivery import (
 )
 from amicus.jobs.export import ExportFailed, ExportLeft, ExportRefused, write_diff_file
 from amicus.jobs.polling import job_status_arguments
-from amicus.jobs.store import MAX_POLL_AFTER_MS, MetaUnreadable, ResultUnreadable
+from amicus.jobs.records import MetaCorrupt, MetaUnreadable, ResultUnreadable
+from amicus.jobs.store import MAX_POLL_AFTER_MS
 from amicus.schemas.envelope import InvalidArgument
 from amicus.schemas.params import (
     MAX_STATUS_WAIT_SECONDS,
@@ -169,6 +170,7 @@ def register(app: FastMCP, settings: Settings, registry: BackendRegistry) -> tup
                 signalled=stopped,
                 record=record,
                 unsent_cancel=unsent,
+                corrupt=isinstance(exc, MetaCorrupt),
             )
         if row is None or lookup.backend_of(row) is None:
             return lookup.job_not_found(
@@ -220,6 +222,7 @@ def register(app: FastMCP, settings: Settings, registry: BackendRegistry) -> tup
                 job_id=job_id,
                 errno=exc.errno,
                 record=isinstance(exc, MetaUnreadable),
+                corrupt=isinstance(exc, MetaCorrupt),
             )
             return unreadable, None, cwd, False, None
         backend = lookup.backend_of(rec) if rec is not None else None
@@ -529,6 +532,7 @@ def register(app: FastMCP, settings: Settings, registry: BackendRegistry) -> tup
                 job_id=None,
                 errno=exc.errno,
                 record=isinstance(exc, MetaUnreadable),
+                corrupt=isinstance(exc, MetaCorrupt),
             )
         tasks = lookup.task_map(settings).entries()
         # First association wins, as TaskJobMap.task_for does: a keyed replay from another

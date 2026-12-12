@@ -1505,6 +1505,82 @@ async def test_a_listing_with_an_unreadable_job_record_is_temporary(
         assert [j["job_id"] for j in jobs] == [job_id]
 
 
+async def test_job_tools_report_a_corrupt_job_record_as_permanent(app, store, tmp_path):
+    """#695: every job tool that reads one job reports a record that was read and is not
+    one as that, with nothing to retry: never not-found (the record is there), never
+    failed or the result-corruption error (whose repairs pay again), never the temporary
+    read error (whose repair repeats a read that cannot change). The listing still serves
+    every other job, and nothing is deleted, a consume included."""
+    cwd = str(tmp_path)
+    ws = {"workspace_root": cwd}
+    async with Client(app) as c:
+        schemas = await _schemas(c)
+        healthy = await _start(c, tmp_path)
+        job_id = await _start(c, tmp_path)
+        await _wait_done(store, tmp_path, healthy)
+        await _wait_done(store, tmp_path, job_id)
+        jd = store._job_dir(cwd, job_id)
+        (jd / "meta.json").write_bytes(b"[]")
+        calls = {
+            "amicus_job_status": {"job_id": job_id, **ws},
+            "amicus_job_result": {"job_id": job_id, **ws},
+            "amicus_job_consume_result": {"job_id": job_id, **ws},
+            "amicus_job_cancel": {"job_id": job_id, **ws},
+            "amicus_job_export_diff": {"job_id": job_id, "path": str(tmp_path / "out.diff"), **ws},
+        }
+        for tool, arguments in calls.items():
+            res = await c.call_tool(tool, arguments, raise_on_error=False)
+            assert res.is_error, tool
+            body = res.structured_content
+            schemas[tool].validate(body)
+            err = body["error"]
+            assert err["code"] == "internal_error", tool
+            assert err["temporary"] is False and err.get("retry_after_ms") is None, tool
+            assert err["repair"].get("tool") is None, tool
+            assert "its job record exists but is corrupt" in err["message"], tool
+            assert "do not start a new job" not in err["message"], tool  # not the transient text
+            assert "not a transient read failure" in err["repair"]["alternative"], tool
+            assert cwd not in err["message"] and "[]" not in err["message"], tool
+            assert body["meta"]["job_id"] == job_id, tool
+        cancel = (
+            await c.call_tool("amicus_job_cancel", calls["amicus_job_cancel"], raise_on_error=False)
+        ).structured_content["error"]["message"]
+        assert "was not signalled" in cancel and "cannot cancel" in cancel
+        listed = (await c.call_tool("amicus_job_list", ws)).structured_content
+        assert [j["job_id"] for j in listed["jobs"]] == [healthy]
+        assert (jd / "meta.json").read_bytes() == b"[]"
+        assert (jd / "result.json").exists() and not (tmp_path / "out.diff").exists()
+
+
+async def test_a_cap_refusal_counts_the_corrupt_records_holding_it(
+    tmp_path, fake_codex, monkeypatch
+):
+    """#695: a corrupt record holds a slot that the listing in the refusal's repair does
+    not show, so the refusal says how many there are and that only an operator frees one;
+    with none, the message is what it was."""
+    app = _make_app(tmp_path, fake_codex, monkeypatch, AMICUS_JOB_MAX_COUNT="1")
+    store = lifecycle.job_store(server.state_of(app).settings)
+    cwd = str(tmp_path)
+    start = {"backend": "codex", "question": "why?", "workspace_root": cwd}
+    async with Client(app) as c:
+        job_id = await _start(c, tmp_path)
+        await _wait_done(store, tmp_path, job_id)
+        plain = await c.call_tool("amicus_consult_async", start, raise_on_error=False)
+        assert plain.structured_content["error"]["code"] == "job_cap_reached"
+        assert "corrupt" not in plain.structured_content["error"]["message"]
+        jd = store._job_dir(cwd, job_id)
+        (jd / "meta.json").write_bytes(b"{}")
+        for tool in ("amicus_consult_async", "amicus_consult"):
+            res = await c.call_tool(tool, start, raise_on_error=False)
+            err = res.structured_content["error"]
+            assert err["code"] == "job_cap_reached", tool
+            assert (
+                "1 of these is a corrupt job record that amicus_job_list does not show"
+                in (err["message"])
+            ), tool
+        assert (jd / "meta.json").read_bytes() == b"{}"
+
+
 # --- amicus_job_export_diff (#556, ADR 0054) ---------------------------------------------
 
 

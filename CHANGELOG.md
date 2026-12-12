@@ -27,6 +27,19 @@ per-change, as its own lead says.
   through private vulnerability reporting as `SECURITY.md` describes (#692). `issues_url` is
   unchanged. `FINGERPRINT` moves to `amicus/0.1/schema-89`.
 
+- A job record that is not one no longer breaks its whole workspace (#695). A `meta.json` holding
+  a JSON array, bytes that are not UTF-8, or a field of the wrong type (a string where a
+  timestamp belongs) raised out of `amicus_job_list` and out of the capacity check every paid
+  call runs first, so one bad file hid every job in the workspace and refused every new one.
+  Such a record is now recognized as corrupt when it is read: the listing skips it, a paid call
+  starts while capacity remains, and a status, result, consume, cancel or export of that job
+  returns a non-temporary `internal_error` saying the record is corrupt. Nothing is deleted: the
+  record and any result beside it are kept, never expired or evicted, and the record holds a slot
+  of the per-workspace cap until an operator repairs or removes it, which a `job_cap_reached`
+  refusal now says when corrupt records hold some of its slots. A `meta.json` that is not valid
+  JSON is treated the same way; it used to read as no record, so a read of that job returned
+  `job_not_found` and the cap did not count it.
+
 - Gathering untracked files for review (`untracked="include"`, or a named untracked path) no
   longer fails in a SHA-256 repository: the empty tree the throwaway index is diffed against is
   now asked of git in the repository's own object format, not the SHA-1 constant (#685).
