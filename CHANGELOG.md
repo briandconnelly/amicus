@@ -20,6 +20,12 @@ per-change, as its own lead says.
 
 ## [Unreleased]
 
+### Fixed
+
+- Gathering untracked files for review (`untracked="include"`, or a named untracked path) no
+  longer fails in a SHA-256 repository: the empty tree the throwaway index is diffed against is
+  now asked of git in the repository's own object format, not the SHA-1 constant (#685).
+
 ## [0.20.0] - 2026-12-08
 
 This release pins `approval_policy` to `never` on every model-bearing codex run, as codex 0.174

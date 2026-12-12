@@ -581,13 +581,23 @@ def _diff_args(
     raise InvalidScopeError(f"invalid scope: {scope}")
 
 
-# Git's well-known empty-tree object; diffing a temp index against it yields exactly
-# the index's entries as `new file` patches.
-_EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
+def _empty_tree(cwd: str, timeout: float, env: dict[str, str] | None = None) -> str:
+    """The empty tree's object ID in ``cwd``'s own object format (#685).
+
+    Diffing a temp index or a root commit against it yields exactly the entries as ``new file``
+    patches. The id differs between SHA-1 and SHA-256 repositories, so it is asked of git
+    (``hash-object -t tree --stdin`` on empty input, without ``-w``: nothing is written) under
+    the same hardened environment as every other gather call, once per gather, and never cached
+    across calls because one process can serve repositories of both formats."""
+    return _git(cwd, ["hash-object", "-t", "tree", "--stdin"], timeout, env, stdin="").strip()
 
 
 def _untracked_new_file_diff(
-    cwd: str, norm_paths: list[str], timeout: int, acc: _BoundedDiffAccumulator
+    cwd: str,
+    norm_paths: list[str],
+    timeout: int,
+    acc: _BoundedDiffAccumulator,
+    empty_tree: str,
 ) -> tuple[int, int]:
     """Build new-file patches for the untracked files among ``norm_paths`` and feed
     them into ``acc``.
@@ -720,7 +730,7 @@ def _untracked_new_file_diff(
         )
         if indexed == 0:
             return 0, 0
-        diff_args = ["diff", "--no-ext-diff", "--no-textconv", "--cached", _EMPTY_TREE]
+        diff_args = ["diff", "--no-ext-diff", "--no-textconv", "--cached", empty_tree]
         # F1b: stream through the bounded redactor instead of materialising the whole
         # patch as a string; extra_env carries GIT_INDEX_FILE / GIT_OBJECT_DIRECTORY.
         _stream_redacted_diff(cwd, diff_args, timeout, acc, extra_env=env)
@@ -1171,7 +1181,9 @@ def gather_diff(
             # Everything in the gathered scope IS included, so detected == included from this
             # ONE enumeration — no second count_untracked call whose result could disagree
             # under concurrent mutation (which would break detected==included+omitted). (#322 F3)
-            u_files, u_added = _untracked_new_file_diff(cwd, norm_paths or [], timeout, acc)
+            u_files, u_added = _untracked_new_file_diff(
+                cwd, norm_paths or [], timeout, acc, _empty_tree(cwd, timeout)
+            )
             summary.files_changed += u_files
             summary.lines_added += u_added
             untracked_included = u_files

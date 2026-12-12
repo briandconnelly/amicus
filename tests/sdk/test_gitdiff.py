@@ -31,6 +31,57 @@ def repo(tmp_path):
     return tmp_path
 
 
+@pytest.fixture(params=["sha1", "sha256"])
+def repo_format(request, tmp_path):
+    """A repository in each object format; the SHA-256 case fails (never skips) on a git
+    too old to create one, because CI's git is at least 2.29."""
+    fmt = request.param
+    _git(tmp_path, "init", "-q", f"--object-format={fmt}")
+    _git(tmp_path, "config", "user.email", "t@t.co")
+    _git(tmp_path, "config", "user.name", "t")
+    (tmp_path / "calc.py").write_text("def add(a, b):\n    return a + b\n")
+    _git(tmp_path, "add", "-A")
+    _git(tmp_path, "commit", "-qm", "init")
+    return tmp_path
+
+
+def _index_bytes(repo):
+    return (repo / ".git" / "index").read_bytes()
+
+
+def test_untracked_include_gathers_in_either_object_format(repo_format):
+    # #685: the empty tree is the repository's own, not the SHA-1 constant.
+    repo = repo_format
+    (repo / "new.py").write_text("n = 1\n")
+    before = _index_bytes(repo)
+    res = gitdiff.gather_diff(
+        str(repo), "working_tree", untracked="include", timeout=30, max_bytes=200_000
+    )
+    assert "+n = 1" in res.text
+    assert res.untracked_included == 1
+    assert res.summary.files_changed == 1
+    assert res.summary.lines_added == 1
+    assert _index_bytes(repo) == before
+
+
+def test_count_untracked_in_either_object_format(repo_format):
+    (repo_format / "new.py").write_text("n = 1\n")
+    assert gitdiff.count_untracked(str(repo_format), None, 30) == 1
+
+
+def test_empty_tree_is_the_repository_format_id(repo_format):
+    tree = gitdiff._empty_tree(str(repo_format), 30)
+    expected = subprocess.run(
+        ["git", "hash-object", "-t", "tree", "/dev/null"],
+        cwd=repo_format,
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout.strip()
+    assert tree == expected
+    assert not (repo_format / ".git" / "objects" / tree[:2] / tree[2:]).exists()
+
+
 def test_working_tree_scope(repo):
     (repo / "calc.py").write_text("def add(a, b):\n    return a - b\n")
     res = gitdiff.gather_diff(str(repo), "working_tree", timeout=30, max_bytes=200_000)
