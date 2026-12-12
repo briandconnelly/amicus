@@ -115,6 +115,7 @@ import-not-found = "warn"
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
 testpaths = ["tests"]
 pythonpath = ["."]
 addopts = "--cov=amicus --cov-report=term-missing --strict-markers --strict-config -m 'not integration and not network'"
