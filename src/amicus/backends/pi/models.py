@@ -43,7 +43,9 @@ import dataclasses
 import json
 import math
 import re
+import threading
 import time
+from concurrent.futures import Future
 from typing import TYPE_CHECKING, Literal, NamedTuple
 
 from amicus.backends.pi import contract
@@ -349,28 +351,68 @@ def _probe(binary: str, *terms: str, cwd: str) -> str | None:
 class PiModels:
     """The plugin's ModelCatalogReader: live probes, cached for HELP_CACHE_TTL_SECONDS, or
     for PRICING_RETRY_SECONDS when the table was read and its prices were not. A `read` runs
-    up to two probes, so it can take twice PROBE_TIMEOUT_SECONDS."""
+    up to two probes, so it can take twice PROBE_TIMEOUT_SECONDS.
+
+    Readers of one instance share a refresh (#700): `amicus_models` runs `read` on a worker
+    thread, so several can meet a cold or expired cache at once, and each used to run the
+    probes itself. The first becomes the refresh's owner and probes with the lock released;
+    the others wait for its outcome and return it, a failure included. Nothing about that
+    outcome outlives the refresh except what was already cached: a failed probe is still not
+    cached, so the next read after it probes again."""
 
     def __init__(self, config: PiConfig, binary: PiBinary) -> None:
         self._config = config
         self._binary = binary
         self._cache: tuple[float, float, ModelListing] | None = None
+        # Guards `_cache` and `_refresh`, and is never held across a probe.
+        self._lock = threading.Lock()
+        self._refresh: Future[ModelListing] | None = None
 
     def read(self, force: bool = False) -> ModelListing:
+        """The catalog, from the cache while it is fresh. `force` skips a finished cache
+        entry, never a refresh already under way: that one's probes are as new as any this
+        call could start."""
         now = time.monotonic()
-        if not force and self._cache is not None:
-            stamped, ttl, listing = self._cache
-            if now - stamped < ttl:
-                return listing
+        with self._lock:
+            if not force and self._cache is not None:
+                stamped, ttl, listing = self._cache
+                if now - stamped < ttl:
+                    return listing
+            refresh = self._refresh
+            owner = refresh is None
+            if refresh is None:
+                refresh = self._refresh = Future()
+        if not owner:
+            return refresh.result()
+        try:
+            cached = self._probe_catalog()
+        except BaseException as exc:
+            with self._lock:
+                self._refresh = None
+            refresh.set_exception(exc)
+            raise
+        with self._lock:
+            # Published before the refresh is: a reader arriving now either finds this
+            # entry or, after a failure, starts a refresh of its own.
+            if cached is not None:
+                self._cache = (now, *cached)
+            self._refresh = None
+        listing = cached[1] if cached is not None else ModelListing(models=(), source="none")
+        refresh.set_result(listing)
+        return listing
+
+    def _probe_catalog(self) -> tuple[float, ModelListing] | None:
+        """Run the probes: `(ttl, listing)` to cache, or None when the table could not be
+        read. That failure is transient, so it is never cached as "none" for a whole TTL,
+        and it leaves an earlier entry where it was."""
         binary = self._binary.resolve()
         cwd = probe_cwd(self._config)
         if binary is None or cwd is None:
-            return ModelListing(models=(), source="none")
+            return None
         out = _probe(binary, cwd=cwd)
         listing = parse_table(out, max_entries=MAX_SCAN_ENTRIES) if out is not None else None
         if listing is None:
-            # A failed probe is transient; do not cache "none" for the whole TTL.
-            return ModelListing(models=(), source="none")
+            return None
         listing = dataclasses.replace(listing, display_limit=MAX_ENTRIES)
         ttl: float = HELP_CACHE_TTL_SECONDS
         if listing.models:
@@ -379,8 +421,7 @@ class PiModels:
                 ttl = PRICING_RETRY_SECONDS
             else:
                 listing = enrich(listing, details)
-        self._cache = (now, ttl, listing)
-        return listing
+        return ttl, listing
 
     def lookup(self, model: str) -> ModelEntry | Literal["unreadable"] | None:
         """The row whose joined slug equals `model`; None when the listing was read and has
