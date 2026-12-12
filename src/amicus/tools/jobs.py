@@ -423,7 +423,8 @@ def register(app: FastMCP, settings: Settings, registry: BackendRegistry) -> tup
             "file at `path` on the server's filesystem, never overwriting; returns "
             "amicus_job_result's envelope with that diff null. amicus applies nothing; "
             "review the diff. meta.diff_export gives bytes, SHA-256, source "
-            '("partial" is incomplete); check meta.truncated, meta.redacted_paths too. The '
+            '("partial" is incomplete); check meta.truncated, meta.redacted_paths, '
+            "meta.omitted_paths too. The "
             "file is yours to delete, outside the job retention."
         ),
     )

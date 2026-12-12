@@ -69,7 +69,12 @@ per-change, as its own lead says.
   count the whole change. A file with a single line over a ceiling that follows the limit (never under
   64 KiB or over 4 MiB) is withheld whole rather than cut mid-line: its path joins `meta.omitted_paths` and the
   result is marked incomplete in `meta.truncation_hint`. A change whose retained prefix is empty
-  is reported as truncated, not as "made no changes".
+  is reported as truncated, not as "made no changes". A binary file's header no longer uses up
+  the byte limit, a file with a line over the ceiling is withheld even after the limit was
+  reached (and what it had retained is dropped), and an empty patch says why: binary files only,
+  a withheld file, or the byte limit. `meta.truncated` blames the byte limit only when the limit
+  ended the patch, and `meta.omitted_paths` escapes a path git printed in a non-UTF-8 encoding
+  rather than failing to serialize it. Memory no longer grows with the number of changed files.
 
 ## [0.20.0] - 2026-12-08
 

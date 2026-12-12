@@ -335,8 +335,9 @@ PARAMETER_CONTRACTS: dict[str, ParamContract] = {
             "partial.diff and returns that run's error: check meta.diff_export before "
             "following the error's repair, since the file was written. A meta.diff_export "
             'source "partial" is always an incomplete change, whatever meta.truncated and '
-            "meta.redacted_paths say, and a non-empty meta.omitted_paths names binary changes the "
-            "file does not carry. A call cancelled while writing may still leave a file "
+            "meta.redacted_paths say, and a non-empty meta.omitted_paths names changes the "
+            "file does not carry (binary files, files withheld for an overlong line). "
+            "A call cancelled while writing may still leave a file "
             "and leaves the job undelivered: delete that file and export again to a new path. "
             "Once the call "
             "returns the file is the caller's to delete: it is outside the job retention "
@@ -530,7 +531,7 @@ ScopeParam = Annotated[
     Field(
         description=(
             "working_tree (tracked changes vs HEAD), branch (vs `base`, required), "
-            "or commit (the `commit` ref, required)."
+            "or commit (the `commit` ref, required; a merge is diffed against its first parent)."
         )
     ),
 ]
@@ -568,7 +569,8 @@ UntrackedParam = Annotated[
     Field(
         description=(
             "working_tree only: explicit_only (default; untracked files named in paths), "
-            "include (every non-ignored untracked file — opt-in egress), exclude."
+            "include (every non-ignored untracked file, repository-wide even from a nested "
+            "workspace_root — opt-in egress), exclude."
         )
     ),
 ]

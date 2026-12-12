@@ -175,9 +175,10 @@ bold after its number; the response contract below is written in those keys.
    the overrides; neither ran under these commands.
 4. `consistency` — **Is the diff internally consistent?** Read the hunk headers against the hunk
    bodies. `diffstat` is barred as the integrity check by a rule above, and this is why:
-   `diffstat` is computed from the raw diff *before* redaction and truncation are applied to the
-   `diff` field, so the two legitimately disagree whenever `meta.redacted_paths` is non-empty or
-   `meta.truncated` is true. Check those two fields first; only a disagreement they do not explain
+   `diffstat` counts the whole change (`git diff --numstat`) *before* redaction, truncation and
+   omission are applied to the `diff` field, so the two legitimately disagree whenever
+   `meta.redacted_paths` or `meta.omitted_paths` is non-empty or `meta.truncated` is true. Check
+   those fields first; only a disagreement they do not explain
    is a real inconsistency.
 
 ## Response contract
