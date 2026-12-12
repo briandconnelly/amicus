@@ -507,6 +507,16 @@ object, but on the error schema, which tools/list does not publish. Without the 
 host could not tell a head_only_fallback from a clean tree, which is the outcome that tells it
 to skip the replay. Measured on the wire. MEASURED and BUDGET both move up by the 346 bytes,
 so the budget keeps no headroom.
+
+The schema-88 raise (+407 bytes on every profile: all 122396 -> 122803) is #682, #684 and #686.
+Four descriptions say what the gather now does: `scope` says a merge commit is diffed against
+its first parent, `untracked` says `include` is repository-wide even from a nested
+workspace_root, and the export path description and amicus_job_export_diff's own say that
+meta.omitted_paths also names files withheld for an overlong line and that an export's
+omissions are read there. Each is a behavior a caller cannot see from the call: a nested
+workspace sends files outside its subdirectory, and a merge's patch is not the combined diff.
+Measured on the wire. MEASURED and BUDGET both move up by the 407 bytes, so the budget keeps
+no headroom.
 """
 
 from __future__ import annotations
@@ -517,10 +527,10 @@ from tests.conftest import spawned_server_env
 from amicus import manifest
 
 MEASURED: dict[str, int] = {
-    "all": 122396,
-    "codex": 122404,
-    "codex-pi": 122396,
-    "claude": 122396,
+    "all": 122803,
+    "codex": 122811,
+    "codex-pi": 122803,
+    "claude": 122803,
 }
 # The budget is a literal, not MEASURED rounded up to the next kilobyte as it was until
 # 2026-09-14. The rounding left up to 1 KB of growth per bucket that no PR had to own, and
@@ -530,10 +540,10 @@ MEASURED: dict[str, int] = {
 # Any growth now fails until a PR raises BUDGET and says why; a shrink passes and shows as
 # drift against MEASURED. Raising one means re-measuring and moving both.
 BUDGET: dict[str, int] = {
-    "all": 122396,
-    "codex": 122404,
-    "codex-pi": 122396,
-    "claude": 122396,
+    "all": 122803,
+    "codex": 122811,
+    "codex-pi": 122803,
+    "claude": 122803,
 }
 
 
