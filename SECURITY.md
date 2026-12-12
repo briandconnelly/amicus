@@ -28,4 +28,5 @@ In scope: amicus itself, including its MCP server, `amicus.sdk`, the plugin mani
 Also in scope: defects in how amicus configures a backend (its sandbox, approval and isolation settings), how it handles files and worktrees, and how it handles prompts and results.
 
 Out of scope: vulnerabilities in a backend CLI itself or in a model provider; report those to their maintainers.
-A backend reading files the OS user can read, under the configuration amicus intends, is documented behavior, not a vulnerability: the backends' sandboxes bound writes, not reads.
+A backend reading files the OS user can read, under the configuration amicus intends, is documented behavior, not a vulnerability.
+Containment differs by backend, and not every backend has an OS sandbox; `amicus_backends(detail="full")` discloses each backend's containment, and a backend exceeding what that disclosure states is in scope.
