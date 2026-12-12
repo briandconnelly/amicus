@@ -517,6 +517,14 @@ omissions are read there. Each is a behavior a caller cannot see from the call: 
 workspace sends files outside its subdirectory, and a merge's patch is not the combined diff.
 Measured on the wire. MEASURED and BUDGET both move up by the 407 bytes, so the budget keeps
 no headroom.
+
+The schema-89 raise (+69 bytes on every profile: all 122803 -> 122872) is #692. All of it is
+one sentence on amicus_capabilities's `issues_url` description in its outputSchema, sending a
+suspected vulnerability to private reporting per SECURITY.md rather than the public tracker
+the field names; a first draft cost 171 bytes. The matching server-instructions sentence does
+not ride tools/list. Without it an agent following the field files a vulnerability in public.
+Measured on the wire. MEASURED and BUDGET both move up by the 69 bytes, so the budget keeps no
+headroom.
 """
 
 from __future__ import annotations
@@ -527,10 +535,10 @@ from tests.conftest import spawned_server_env
 from amicus import manifest
 
 MEASURED: dict[str, int] = {
-    "all": 122803,
-    "codex": 122811,
-    "codex-pi": 122803,
-    "claude": 122803,
+    "all": 122872,
+    "codex": 122880,
+    "codex-pi": 122872,
+    "claude": 122872,
 }
 # The budget is a literal, not MEASURED rounded up to the next kilobyte as it was until
 # 2026-09-14. The rounding left up to 1 KB of growth per bucket that no PR had to own, and
@@ -540,10 +548,10 @@ MEASURED: dict[str, int] = {
 # Any growth now fails until a PR raises BUDGET and says why; a shrink passes and shows as
 # drift against MEASURED. Raising one means re-measuring and moving both.
 BUDGET: dict[str, int] = {
-    "all": 122803,
-    "codex": 122811,
-    "codex-pi": 122803,
-    "claude": 122803,
+    "all": 122872,
+    "codex": 122880,
+    "codex-pi": 122872,
+    "claude": 122872,
 }
 
 

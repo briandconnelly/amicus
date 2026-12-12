@@ -22,6 +22,11 @@ per-change, as its own lead says.
 
 ### Fixed
 
+- **Surface:** the server instructions and `amicus_capabilities.issues_url`'s description now say
+  the public tracker is for ordinary defects, and that a suspected security vulnerability goes
+  through private vulnerability reporting as `SECURITY.md` describes (#692). `issues_url` is
+  unchanged. `FINGERPRINT` moves to `amicus/0.1/schema-89`.
+
 - Gathering untracked files for review (`untracked="include"`, or a named untracked path) no
   longer fails in a SHA-256 repository: the empty tree the throwaway index is diffed against is
   now asked of git in the repository's own object format, not the SHA-1 constant (#685).
