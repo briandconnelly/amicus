@@ -90,7 +90,9 @@ GLOBAL_ENV = EnvNamespace(
         ),
         EnvVar(
             "AMICUS_MAX_DELEGATE_DIFF_BYTES",
-            "Byte cap for the diff a delegate returns inline (diffstat stays whole).",
+            "Byte cap for the diff a delegate returns, inline or exported (diffstat stays whole); "
+            "it also sets the longest line a patch may carry, 64 KiB to 4 MiB, and a file with a "
+            "longer line is withheld whole and named in meta.omitted_paths.",
             str(DEFAULT_MAX_DELEGATE_DIFF_BYTES),
             removed=_retired("MAX_DELEGATE_DIFF_BYTES"),
         ),

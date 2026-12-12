@@ -189,6 +189,22 @@ def _stored_envelopes() -> dict[str, dict[str, Any]]:
                 summary="s", diff=None, baseline=_BASELINE, raw_response=_raw(), meta=_meta()
             )
         ),
+        # A delegate whose only change is binary (#683): the diff is null, and the omission
+        # rides meta, so `omitted_paths` is populated on the wire.
+        "delegate_binary_omitted": dump_success(
+            DelegateResult(
+                summary="s",
+                diff=None,
+                diffstat="1 file changed, 0 insertions(+), 0 deletions(-)",
+                baseline=_BASELINE,
+                raw_response=_raw(),
+                meta=_populated(
+                    truncated=True,
+                    truncation_hint="the patch is incomplete: 1 binary change cannot be carried",
+                    omitted_paths=["logo.png"],
+                ),
+            )
+        ),
     }
 
 
@@ -199,6 +215,7 @@ _KIND_BY_NAME = {
     "review_unstructured": "review_changes",
     "review_commit_truncated": "review_changes",
     "delegate_no_changes": "delegate",
+    "delegate_binary_omitted": "delegate",
 }
 
 

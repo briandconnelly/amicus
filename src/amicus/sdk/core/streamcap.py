@@ -47,6 +47,18 @@ _LINE_TRUNC_MARKER_BYTES = len(_LINE_TRUNC_MARKER.encode("utf-8"))
 _OUTPUT_TRUNC_MARKER = "[output truncated]\n"
 
 
+class TruncatedRecord(str):
+    """A record the assembler cut at its per-record cap. It is the marker-terminated record
+    itself, so a reader can tell a cut record from one that merely ends like the marker."""
+
+    __slots__ = ()
+
+
+def was_truncated(record: str) -> bool:
+    """True for a record the assembler cut at its per-record cap (its own, not a lookalike)."""
+    return isinstance(record, TruncatedRecord)
+
+
 def is_loss_marker(line: str) -> bool:
     """True for a record that stands in for lost output: the ``[output truncated]`` line a
     ``BoundedCapture`` puts where it evicted lines, or a record the assembler cut short at
@@ -81,7 +93,9 @@ def _truncate_to_marker(text: str, max_line_bytes: int, sep: str) -> str:
     ``<= max_line_bytes`` bytes. UTF-8-safe: never splits a multibyte character."""
     content_limit = max(0, max_line_bytes - _LINE_TRUNC_MARKER_BYTES)
     encoded = text.encode("utf-8", "replace")
-    return encoded[:content_limit].decode("utf-8", "ignore") + _LINE_TRUNC_SENTINEL + sep
+    return TruncatedRecord(
+        encoded[:content_limit].decode("utf-8", "ignore") + _LINE_TRUNC_SENTINEL + sep
+    )
 
 
 def _drain_chunks(stream: TextIO, chunk_size: int) -> Iterator[str]:
@@ -169,7 +183,7 @@ def _assemble_bounded_lines(
                 break
             if overflowing:
                 # pending[0] already includes the marker (set by _truncate_to_marker above).
-                yield "".join(pending)
+                yield pending[0]
                 overflowing = False
             else:
                 line = "".join(pending) + chunk[start : nl + 1]
@@ -184,7 +198,7 @@ def _assemble_bounded_lines(
             start = nl + 1
     if overflowing:
         # pending[0] already includes the marker (set by _truncate_to_marker above).
-        yield "".join(pending)
+        yield pending[0]
     elif pending:
         yield "".join(pending)
 

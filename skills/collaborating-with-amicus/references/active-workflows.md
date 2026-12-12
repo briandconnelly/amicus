@@ -81,14 +81,13 @@ the changes** — the scope parameters do, and their defaults are specific:
 | --- | --- | --- |
 | `scope` | `working_tree` | tracked changes vs `HEAD` |
 | `base` | — | required when `scope="branch"`, and only read there; no upstream is resolved, so an omitted `base` is refused as `invalid_base` |
-| `commit` | — | required when `scope="commit"` |
+| `commit` | — | required when `scope="commit"`; a merge is diffed against its first parent |
 | `paths` | all | repo-relative restriction |
-| `untracked` | `explicit_only` | untracked files only when named in `paths`; `include` opts every non-ignored untracked file into egress; `exclude` drops them |
+| `untracked` | `explicit_only` | untracked files only when named in `paths`; `include` opts every non-ignored untracked file into egress (whole repository, even from a nested `workspace_root`); `exclude` drops them |
 
-So "review this branch before I open the PR" is `scope="branch"` with the PR's target as
-`base`, not the default. Left at
-`working_tree` on a clean tree it gathers nothing and returns `review_status: not_run` — an
-`ok: true` result that reviewed nothing ([reading results](reading-results.md)).
+"Review this branch before I open the PR" is `scope="branch"` with the PR's target as
+`base`, not the default. Left at `working_tree` on a clean tree it gathers nothing and returns
+`review_status: not_run`, an `ok: true` result that reviewed nothing ([reading results](reading-results.md)).
 
 `amicus_review_changes_dry_run` is free and reports exactly what the paid call would gather:
 `scope`, `base`, `commit`, `paths`, `prompt_bytes`, a `context_summary` of files and lines, the
@@ -96,8 +95,7 @@ resolved `model`, `reasoning_effort` and `backend_options`, and `warnings`. When
 would run the model, the preview also runs the backend's free pre-spend checks (for `pi`, its
 model, auth and effort checks) and returns the same error the paid call would; a preview of a
 review with nothing to send checks nothing, as the paid call does not. Run it whenever the scope
-could surprise you — an unexpectedly broad `context_summary` is the cheapest signal that the
-selection is wrong.
+could surprise you: a broad `context_summary` is the cheapest sign the selection is wrong.
 
 Review returns `verdict`, `confidence`, and `review_status` on top of the shared fields. All three
 are claims; the coverage rules in [reading results](reading-results.md) govern what they mean.
@@ -116,9 +114,8 @@ applies. `amicus_delegate_dry_run` is free and previews the seeded baseline (`wo
 `task_bytes`, resolved options, and `warnings`, without creating a worktree or spending; it runs
 the backend's free pre-spend checks and returns the error the paid call would.
 
-A self-contained task makes scope review tractable — an under-specified task is the usual cause of
-a diff that edits unrelated files. Treat that as a reason to specify tightly, not as a guarantee
-about what the run did: containment differs per backend, and
+A self-contained task makes scope review tractable: an under-specified one is the usual cause of
+a diff that edits unrelated files. Specify tightly, but that guarantees nothing about what the run did: containment differs per backend, and
 [reviewing a returned diff](reviewing-a-returned-diff.md) has the table. Get the diff with
 `amicus_job_export_diff`, which writes it to a new file, before any `amicus_job_result`.
 

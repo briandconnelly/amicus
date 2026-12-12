@@ -104,6 +104,47 @@ def test_not_run_discloses_the_omitted_untracked_file_as_coverage(repo):
     }
 
 
+def _stub_gather(monkeypatch, result):
+    monkeypatch.setattr(review.gitdiff, "gather_diff", lambda *a, **k: result)
+
+
+def test_gather_refuses_when_the_summary_counts_files_but_the_patch_is_empty(repo, monkeypatch):
+    """#682: files_changed > 0 with an empty patch and no known cause is a gather
+    disagreement; it must not spend, and must not read as a clean no-change scope."""
+    _stub_gather(monkeypatch, DiffResult(text="", summary=DiffSummary(files_changed=3)))
+    spec = _spec(str(repo), scope="commit", commit="HEAD")
+    out = review.gather(spec, meta_for(spec), fakeplugin.make_plugin())
+    assert isinstance(out, dict) and out["ok"] is False
+    assert out["error"]["code"] == "git_unavailable"
+    assert "summary" in out["error"]["message"] and "patch" in out["error"]["message"]
+
+
+def test_gather_empty_patch_with_a_known_cause_stays_not_run(repo, monkeypatch):
+    truncated = DiffResult(
+        text="", summary=DiffSummary(files_changed=3), truncated=True, truncation_hint="x"
+    )
+    withheld = DiffResult(
+        text="",
+        summary=DiffSummary(files_changed=1),
+        redacted_paths=[".env"],
+        withheld_paths=[".env"],
+    )
+    for known in (truncated, withheld):
+        _stub_gather(monkeypatch, known)
+        spec = _spec(str(repo), scope="commit", commit="HEAD")
+        out = review.gather(spec, meta_for(spec), fakeplugin.make_plugin())
+        assert isinstance(out, dict) and out["ok"] is True
+        assert out["review_status"] == "not_run"
+        assert "left no patch text" in out["summary"]
+
+
+def test_gather_non_empty_patch_proceeds(repo, monkeypatch):
+    ok = DiffResult(text="diff --git a/x b/x\n", summary=DiffSummary(files_changed=1))
+    _stub_gather(monkeypatch, ok)
+    spec = _spec(str(repo), scope="commit", commit="HEAD")
+    assert review.gather(spec, meta_for(spec), fakeplugin.make_plugin()) is ok
+
+
 def test_gather_maps_gitdiff_errors(repo, tmp_path_factory):
     spec = _spec(str(repo), scope="branch", base="no-such-ref")
     out = review.gather(spec, meta_for(spec), fakeplugin.make_plugin())

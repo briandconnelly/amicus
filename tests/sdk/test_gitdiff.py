@@ -31,6 +31,57 @@ def repo(tmp_path):
     return tmp_path
 
 
+@pytest.fixture(params=["sha1", "sha256"])
+def repo_format(request, tmp_path):
+    """A repository in each object format; the SHA-256 case fails (never skips) on a git
+    too old to create one, because CI's git is at least 2.29."""
+    fmt = request.param
+    _git(tmp_path, "init", "-q", f"--object-format={fmt}")
+    _git(tmp_path, "config", "user.email", "t@t.co")
+    _git(tmp_path, "config", "user.name", "t")
+    (tmp_path / "calc.py").write_text("def add(a, b):\n    return a + b\n")
+    _git(tmp_path, "add", "-A")
+    _git(tmp_path, "commit", "-qm", "init")
+    return tmp_path
+
+
+def _index_bytes(repo):
+    return (repo / ".git" / "index").read_bytes()
+
+
+def test_untracked_include_gathers_in_either_object_format(repo_format):
+    # #685: the empty tree is the repository's own, not the SHA-1 constant.
+    repo = repo_format
+    (repo / "new.py").write_text("n = 1\n")
+    before = _index_bytes(repo)
+    res = gitdiff.gather_diff(
+        str(repo), "working_tree", untracked="include", timeout=30, max_bytes=200_000
+    )
+    assert "+n = 1" in res.text
+    assert res.untracked_included == 1
+    assert res.summary.files_changed == 1
+    assert res.summary.lines_added == 1
+    assert _index_bytes(repo) == before
+
+
+def test_count_untracked_in_either_object_format(repo_format):
+    (repo_format / "new.py").write_text("n = 1\n")
+    assert gitdiff.count_untracked(str(repo_format), None, 30) == 1
+
+
+def test_empty_tree_is_the_repository_format_id(repo_format):
+    tree = gitdiff._empty_tree(str(repo_format), 30)
+    expected = subprocess.run(
+        ["git", "hash-object", "-t", "tree", "/dev/null"],
+        cwd=repo_format,
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout.strip()
+    assert tree == expected
+    assert not (repo_format / ".git" / "objects" / tree[:2] / tree[2:]).exists()
+
+
 def test_working_tree_scope(repo):
     (repo / "calc.py").write_text("def add(a, b):\n    return a - b\n")
     res = gitdiff.gather_diff(str(repo), "working_tree", timeout=30, max_bytes=200_000)
@@ -90,6 +141,142 @@ def test_commit_scope(repo):
     res = gitdiff.gather_diff(str(repo), "commit", commit=head, timeout=30, max_bytes=200_000)
     assert "def add" in res.text
     assert res.summary.files_changed == 1
+
+
+def _rev(repo, ref="HEAD"):
+    return subprocess.run(
+        ["git", "rev-parse", ref], cwd=repo, capture_output=True, text=True, check=True
+    ).stdout.strip()
+
+
+def _merge_repo(repo, *, conflict=False, identical=False):
+    """main gets `main.py`; a side branch gets `side.py` (or a conflicting calc.py edit).
+    Returns the merge commit's id with main (the first parent) checked out."""
+    _git(repo, "checkout", "-q", "-b", "side")
+    if conflict:
+        (repo / "calc.py").write_text("def add(a, b):\n    return a + b + 100\n")
+    else:
+        (repo / "side.py").write_text("s = 1\n")
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-qm", "side")
+    _git(repo, "checkout", "-q", "-")
+    if conflict:
+        (repo / "calc.py").write_text("def add(a, b):\n    return a + b + 200\n")
+    else:
+        (repo / "main.py").write_text("m = 1\n")
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-qm", "main")
+    if conflict:
+        subprocess.run(
+            ["git", "merge", "--no-ff", "-q", "side"], check=False, cwd=repo, capture_output=True
+        )
+        (repo / "calc.py").write_text("def add(a, b):\n    return a + b + 300\n")
+        _git(repo, "add", "-A")
+        _git(repo, "commit", "-qm", "merge")
+    elif identical:
+        _git(repo, "merge", "--no-ff", "-s", "ours", "-q", "-m", "merge", "side")
+    else:
+        _git(repo, "merge", "--no-ff", "-q", "-m", "merge", "side")
+    return _rev(repo)
+
+
+def test_commit_scope_clean_merge_is_the_first_parent_diff(repo):
+    merge = _merge_repo(repo)
+    res = gitdiff.gather_diff(str(repo), "commit", commit=merge, timeout=30, max_bytes=200_000)
+    # What landed on main by the merge is side.py; main.py was already on the first parent.
+    assert res.summary.files_changed == 1
+    assert "+s = 1" in res.text
+    assert "main.py" not in res.text
+
+
+def test_commit_scope_conflict_resolution_merge(repo):
+    merge = _merge_repo(repo, conflict=True)
+    res = gitdiff.gather_diff(str(repo), "commit", commit=merge, timeout=30, max_bytes=200_000)
+    assert res.summary.files_changed == 1
+    assert "+    return a + b + 300" in res.text
+    assert "-    return a + b + 200" in res.text
+
+
+def test_commit_scope_merge_identical_to_first_parent_is_empty(repo):
+    merge = _merge_repo(repo, identical=True)
+    res = gitdiff.gather_diff(str(repo), "commit", commit=merge, timeout=30, max_bytes=200_000)
+    assert res.summary.files_changed == 0
+    assert res.text.strip() == ""
+
+
+def test_commit_scope_ordinary_commit_unchanged(repo):
+    (repo / "calc.py").write_text("def add(a, b):\n    return a + b + 1\n")
+    _git(repo, "commit", "-qam", "tweak")
+    res = gitdiff.gather_diff(str(repo), "commit", commit="HEAD", timeout=30, max_bytes=200_000)
+    assert res.summary.files_changed == 1
+    assert "+    return a + b + 1" in res.text
+    assert res.text.count("diff --git") == 1
+
+
+def test_commit_scope_root_commit_in_either_object_format(repo_format):
+    root = _rev(repo_format)
+    res = gitdiff.gather_diff(
+        str(repo_format), "commit", commit=root, timeout=30, max_bytes=200_000
+    )
+    assert res.summary.files_changed == 1
+    assert "+def add" in res.text
+    assert "new file mode" in res.text
+
+
+def test_commit_scope_shallow_boundary_is_refused_not_reviewed_whole(repo, tmp_path_factory):
+    (repo / "calc.py").write_text("def add(a, b):\n    return a + b + 1\n")
+    _git(repo, "commit", "-qam", "tweak")
+    clone = tmp_path_factory.mktemp("shallow") / "c"
+    subprocess.run(
+        ["git", "clone", "-q", "--depth=1", repo.as_uri(), str(clone)],
+        check=True,
+        capture_output=True,
+    )
+    with pytest.raises(RuntimeError, match="first parent"):
+        gitdiff.gather_diff(str(clone), "commit", commit="HEAD", timeout=30, max_bytes=200_000)
+
+
+@pytest.fixture
+def nested(repo):
+    """#684: tracked `calc.py` modified, a new `sub/b.py`, and a new `other.py` outside `sub/`."""
+    (repo / "sub").mkdir()
+    (repo / "calc.py").write_text("def add(a, b):\n    return a * b\n")
+    (repo / "sub" / "b.py").write_text("b = 1\n")
+    (repo / "other.py").write_text("o = 1\n")
+    return repo
+
+
+def _fingerprint(res):
+    headers = sorted(line for line in res.text.splitlines() if line.startswith("diff --git"))
+    return (
+        headers,
+        res.summary,
+        res.untracked_detected,
+        res.untracked_included,
+    )
+
+
+@pytest.mark.parametrize("policy", ["explicit_only", "include", "exclude"])
+@pytest.mark.parametrize("paths", [None, ["other.py"], ["sub"]])
+def test_nested_workspace_gathers_the_same_as_the_repository_root(nested, policy, paths):
+    kwargs = dict(paths=paths, untracked=policy, timeout=30, max_bytes=200_000)
+    from_root = gitdiff.gather_diff(str(nested), "working_tree", **kwargs)
+    from_sub = gitdiff.gather_diff(str(nested / "sub"), "working_tree", **kwargs)
+    assert _fingerprint(from_sub) == _fingerprint(from_root)
+
+
+def test_nested_workspace_include_gathers_files_outside_the_subdirectory(nested):
+    res = gitdiff.gather_diff(
+        str(nested / "sub"), "working_tree", untracked="include", timeout=30, max_bytes=200_000
+    )
+    assert "a/other.py" in res.text and "b/sub/b.py" in res.text
+    assert res.untracked_included == 2
+
+
+@pytest.mark.parametrize("paths", [None, ["other.py"], ["sub"]])
+def test_count_untracked_from_a_nested_directory_counts_from_the_repository_root(nested, paths):
+    from_root = gitdiff.count_untracked(str(nested), paths, 30)
+    assert gitdiff.count_untracked(str(nested / "sub"), paths, 30) == from_root
 
 
 def test_commit_invalid(repo):
@@ -1852,7 +2039,8 @@ def test_count_untracked_honors_repo_local_excludesfile_despite_ceiling(repo, mo
     sub = repo_real / "sub"
     sub.mkdir()
     ignore = repo_real / "excl"
-    ignore.write_text("secret.txt\n")
+    # The count runs from the repo root (#684), so the excludes file must ignore itself too.
+    ignore.write_text("secret.txt\nexcl\n")
     _git(repo_real, "config", "--local", "core.excludesFile", str(ignore))
     (sub / "secret.txt").write_text("s\n")  # ignored via repo-local excludesFile
     (sub / "keep.py").write_text("k\n")  # untracked -> counted
@@ -2267,3 +2455,50 @@ def test_an_lf_line_with_a_cr_mark_changed_to_escape_text_stays_visible(repo):
     text = _gather(repo).text
     assert f"-x{gitdiff.CR_MARK_ESCAPE}{gitdiff.CR_MARK}\n" in text
     assert "+x\\u240d" in text
+
+
+@pytest.fixture
+def bare(repo, tmp_path_factory):
+    (repo / "calc.py").write_text("def add(a, b):\n    return a + b + 1\n")
+    _git(repo, "commit", "-qam", "tweak")
+    _git(repo, "branch", "old", "HEAD~1")
+    target = tmp_path_factory.mktemp("bare") / "r.git"
+    subprocess.run(
+        ["git", "clone", "-q", "--bare", str(repo), str(target)], check=True, capture_output=True
+    )
+    return target
+
+
+def test_commit_scope_reviews_a_bare_repository(bare):
+    res = gitdiff.gather_diff(str(bare), "commit", commit="HEAD", timeout=30, max_bytes=200_000)
+    assert "a + b + 1" in res.text
+
+
+def test_branch_scope_reviews_a_bare_repository(bare):
+    res = gitdiff.gather_diff(str(bare), "branch", base="old", timeout=30, max_bytes=200_000)
+    assert "a + b + 1" in res.text
+
+
+@pytest.fixture(params=["re\rpo", "repo\n", "re\npo\n\n"])
+def odd_named_repo(request, tmp_path):
+    root = tmp_path / request.param
+    root.mkdir()
+    run_git(root, "init", "-q")
+    run_git(root, "config", "user.email", "t@t.co")
+    run_git(root, "config", "user.name", "t")
+    (root / "sub").mkdir()
+    (root / "a.py").write_text("x = 1\n")
+    run_git(root, "add", "-A")
+    run_git(root, "commit", "-qm", "init")
+    (root / "sub" / "n.py").write_text("n = 1\n")
+    return root
+
+
+def test_gather_from_a_directory_whose_name_has_a_cr_or_trailing_newline(odd_named_repo):
+    kwargs = dict(untracked="include", timeout=30, max_bytes=200_000)
+    from_sub = gitdiff.gather_diff(str(odd_named_repo / "sub"), "working_tree", **kwargs)
+    assert "b/sub/n.py" in from_sub.text
+
+
+def test_count_untracked_from_a_directory_whose_name_has_a_cr_or_trailing_newline(odd_named_repo):
+    assert gitdiff.count_untracked(str(odd_named_repo / "sub"), None, 30) == 1

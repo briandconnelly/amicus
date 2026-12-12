@@ -113,6 +113,7 @@ def test_meta_field_names_are_the_documented_set():
         "compat_warnings",
         "security_warnings",
         "redacted_paths",
+        "omitted_paths",
         "usage",
         "context_summary",
         "instructions_append",

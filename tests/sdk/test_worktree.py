@@ -836,14 +836,23 @@ def test_capture_diff_add_failure_sanitizes_worktree_path(repo, monkeypatch):
 
 
 def test_capture_diff_diff_failure_sanitizes_worktree_path(repo, monkeypatch):
+    # The diff is streamed rather than run through `_git`, so the failure arrives from the
+    # bounded runner with git's stderr, which names the worktree.
     wt = worktree.create(str(repo), timeout=30)
+    real = gitproc.run_lines
+
+    def fake(argv, **kwargs):
+        if "diff" in argv and "--numstat" not in argv:
+            raise gitproc.GitStreamFailed(1, f"fatal: could not do it in {wt.path}")
+        return real(argv, **kwargs)
+
+    monkeypatch.setattr(gitproc, "run_lines", fake)
     try:
-        _fail_git_on_with_path(monkeypatch, lambda args: "diff" in args[:2])
         with pytest.raises(worktree.WorktreeError) as ei:
             worktree.capture_diff(
                 wt.path, timeout=30, baseline=wt.baseline, capture_dir=wt.capture_dir
             )
-        assert wt.path not in str(ei.value)
+        assert wt.path not in str(ei.value) and "could not do it" in str(ei.value)
     finally:
         worktree.remove(str(repo), wt, timeout=30)
 
@@ -1846,7 +1855,7 @@ def test_a_crlf_delegate_diff_survives_presentation_and_export(repo, tmp_path):
         )
     finally:
         worktree.remove(str(repo), wt, timeout=30)
-    shown, _ = finalize.present_diff(captured, Meta(), 1_000_000)
+    shown, _ = finalize.present_diff(worktree.Capture(diff=captured), Meta(), 1_000_000)
     stored = json.loads(json.dumps({"diff": shown}))["diff"]
     out = tmp_path / "out" / "p.diff"
     out.parent.mkdir()
@@ -1861,7 +1870,7 @@ def test_a_line_separator_inside_a_diff_line_is_counted_once(inner):
     from amicus.schemas.envelope import Meta
 
     diff = f"diff --git a/x b/x\n--- a/x\n+++ b/x\n@@ -0,0 +1 @@\n+a{inner}+b\n"
-    shown, stat = finalize.present_diff(diff, Meta(), 1_000_000)
+    shown, stat = finalize.present_diff(worktree.Capture(diff=diff), Meta(), 1_000_000)
     assert shown == diff
     assert finalize._diffstat(diff).lines_added == 1
     assert stat is not None

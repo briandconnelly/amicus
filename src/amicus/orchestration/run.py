@@ -19,6 +19,7 @@ from amicus.errors import error_envelope, generalize_code, render_failure
 from amicus.orchestration import finalize, prompts, review
 from amicus.orchestration import workspace as ws
 from amicus.orchestration.isolation import SiteError, select_site
+from amicus.orchestration.worktree import Capture
 from amicus.request import meta_for
 from amicus.schemas.envelope import DelegateBaseline, ErrorDetail
 from amicus.sdk.backend.protocol import RunOutcome, RunRequest, inspect_outcome
@@ -416,10 +417,10 @@ def _delegate_baseline(site: Any) -> DelegateBaseline:
     return baseline
 
 
-def _capture_delegate_diff(site: Any, meta: Meta) -> str | None:
-    diff = site.capture_diff()
+def _capture_delegate_diff(site: Any, meta: Meta) -> Capture | None:
+    captured = site.capture_diff()
     _merge_site_warnings(meta, site)
-    return diff
+    return captured
 
 
 def _with_partial(
@@ -434,11 +435,13 @@ def _with_partial(
     if baseline is None:
         return envelope
     try:
-        diff = site.capture_diff()
+        captured = site.capture_diff()
     except (SiteError, OSError, subprocess.SubprocessError, UnicodeError):
         return envelope
     _merge_site_warnings(envelope.get("meta"), site)
-    return finalize.with_partial_work(envelope, diff or "", spec.max_diff_bytes, baseline=baseline)
+    return finalize.with_partial_work(
+        envelope, captured or Capture(diff=""), spec.max_diff_bytes, baseline=baseline
+    )
 
 
 async def run_request(
@@ -555,7 +558,7 @@ async def run_request(
                     site,
                     stopped=run.timed_out or run.stop_reason is not None,
                 )
-            diff = _capture_delegate_diff(site, meta) if spec.kind == "delegate" else None
+            captured = _capture_delegate_diff(site, meta) if spec.kind == "delegate" else None
             aliases = site.aliases
             summary_override = None
             if refusal is not None or loss is not None:
@@ -564,7 +567,7 @@ async def run_request(
                 # message while an earlier one still parses.
                 if (result.answer or "").strip() and loss is None:
                     meta.security_warnings.append(ANSWER_REFUSED_WARNING)
-                elif spec.kind == "delegate" and (diff or "").strip():
+                elif spec.kind == "delegate" and captured is not None and captured.changed:
                     # The diff comes from the worktree, not from the file or the stream, so
                     # it is still the honest primary result. The summary is amicus's own, so
                     # it rides beside the (now empty) backend answer rather than in its place.
@@ -588,7 +591,7 @@ async def run_request(
     return finalize.delegate_result(
         result,
         meta,
-        diff=diff or "",
+        captured=captured or Capture(diff=""),
         aliases=aliases,
         max_diff_bytes=spec.max_diff_bytes,
         baseline=_delegate_baseline(site),

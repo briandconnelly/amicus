@@ -104,8 +104,8 @@ from the backend, still comes back `ok: true` when its diff was captured: with t
 amicus's own summary saying the backend's could not be read, a null `raw_response.text`, and a
 `meta.security_warnings` entry. Where the backend's stream did carry its whole answer (`pi`),
 that answer is the summary and the raw response, beside the same warning. A `pi` delegate whose
-stream lost its summary, or a `pi` delegate whose summary the model's output limit cut off, also comes back `ok: true` with its diff and amicus's own summary saying
-which, but with no warning, since nothing was refused. Read `meta.truncated` and `meta.redacted_paths` for whether that
+stream lost its summary, or whose summary the model's output limit cut off, also comes back `ok: true` with its diff and amicus's own summary saying
+which, but with no warning, since nothing was refused. Read `meta.truncated`, `meta.redacted_paths` and `meta.omitted_paths` for whether that
 diff is whole, as on any delegate.
 
 When a review was not complete, the result's `coverage` object says so in fields you can branch
@@ -199,8 +199,7 @@ output to measure, both diagnostics are null, and `review_status` is the signal 
 
 Nothing here moves the verdict or the confidence. A finding is the review's correctness signal,
 so losing one stops a `pass` from standing; a next step is advice, and no verdict is computed
-from it. The diagnostic is the whole disclosure, which is why the rule says to read it before
-treating an empty list as the backend's answer. Delegate results do not carry the field: their
+from it. Delegate results do not carry the field: their
 `next_steps` is amicus's own literal, so there is no backend output to measure.
 
 ## `confidence`: whose rating it is
@@ -236,8 +235,8 @@ schema lists as `required` are always present. An empty list among them (`securi
 job handle, status or list, and a dry run, report on the call that produced them, never on the
 run they name, and the run's warnings arrive on its own result.
 
-- `meta.truncated` / `meta.truncation_hint` — the payload was cut to a byte cap. On a delegate
-  result the hint names the environment variable that raises the cap.
+- `meta.truncated` / `meta.truncation_hint` — the payload was cut to a byte cap, or a delegate's
+  `diff` lacks changes `meta.omitted_paths` names (binary, or withheld for a line over the limit).
 - `meta.redacted_paths` — secret-scrubbing altered content on these paths. The model may have
   reviewed a masked version of the code you think it reviewed.
 - `meta.security_warnings` — a backend-specific hazard was detected. On `claude`, this is where
@@ -249,12 +248,12 @@ run they name, and the run's warnings arrive on its own result.
 
 ## Semantics: why `diffstat` is not a checksum
 
-On a delegate result, `diffstat` and `meta.context_summary` are computed from the **raw** diff the
-backend produced. Redaction and truncation are applied afterwards, to the `diff` field only. So a
-`diffstat` reporting more files or lines than the `diff` shows is the expected result of
-redaction or a byte cap — not evidence the model contradicted itself. Read `meta.redacted_paths`
-and `meta.truncated` to tell the two apart. If neither is set and the counts still disagree, then
-the inconsistency is in the diff itself and is worth investigating.
+On a delegate result, `diffstat` and `meta.context_summary` are counted by `git diff --numstat` over the
+whole change. Redaction, truncation and omission are applied afterwards, to the `diff` field
+only. So a `diffstat` reporting more files or lines than the `diff` shows is the expected result
+of redaction, a byte cap or an omitted path — not evidence the model contradicted itself. Read
+`meta.redacted_paths`, `meta.truncated` and `meta.omitted_paths` to tell them apart. If none is
+set and the counts still disagree, then the inconsistency is in the diff itself and is worth investigating.
 
 ## Verification: match the check to the claim
 

@@ -55,7 +55,7 @@ def test_worktree_site_creates_captures_and_tears_down(repo):
         assert site.aliases and all(a.startswith(("/", "file://")) for a in site.aliases)
         Path(site.cwd, "a.py").write_text("x = 2\n")
         diff = site.capture_diff()
-        assert diff and "+x = 2" in diff
+        assert diff and "+x = 2" in diff.diff
         wt_path = site.cwd
     assert not Path(wt_path).exists() and not Path(parents[0]).exists()
     assert (repo / "a.py").read_text() == "x = 1\n"
@@ -68,7 +68,7 @@ def test_worktree_site_warns_when_new_ignore_rules_hide_paths(repo):
         Path(site.cwd, ".gitignore").write_text("hidden.py\n")
         Path(site.cwd, "hidden.py").write_text("h = 1\n")
         diff = site.capture_diff()
-        assert diff and ".gitignore" in diff and "hidden.py\n" in diff
+        assert diff and ".gitignore" in diff.diff and "hidden.py\n" in diff.diff
         assert site.security_warnings == (isolation.hidden_paths_warning(1),)
         site.capture_diff()  # a second capture does not repeat the warning
         assert len(site.security_warnings) == 1

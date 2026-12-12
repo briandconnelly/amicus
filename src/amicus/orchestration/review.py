@@ -206,6 +206,12 @@ def _not_run(spec: RunSpec, meta: Meta, diff: DiffResult) -> dict[str, Any]:
             f"No reviewable changes were gathered for scope={spec.scope}, but {omitted} "
             f"untracked file(s) were detected and omitted. {remedy}"
         )
+    elif diff.summary.files_changed > 0:
+        summary = (
+            f"The {diff.summary.files_changed} changed file(s) for scope={spec.scope} left no "
+            "patch text to review: the diff was cut before its first record or every file was "
+            "withheld. See coverage. Narrow with paths, or raise AMICUS_MAX_INPUT_BYTES."
+        )
     else:
         summary = f"No changes to review for scope={spec.scope}."
     if spec.kind == "adversarial_review":
@@ -287,6 +293,21 @@ def gather(spec: RunSpec, meta: Meta, plugin: BackendPlugin) -> DiffResult | dic
     meta.redacted_paths = list(diff.redacted_paths)
     meta.truncated = diff.truncated
     meta.truncation_hint = diff.truncation_hint
-    if diff.summary.files_changed == 0 and not diff.text.strip():
+    if diff.text.strip():
+        return diff
+    if diff.summary.files_changed == 0:
         return _not_run(spec, meta, diff)
-    return diff
+    # #682: the summary counted changes but the patch is empty. A known cause (cut before the
+    # first record, or every file withheld by the redaction policy) is a zero-spend not_run whose
+    # coverage names it; anything else is a gather that disagrees with itself, refused before
+    # spending rather than sent as an empty review.
+    if diff.truncated or diff.withheld_paths:
+        return _not_run(spec, meta, diff)
+    return gitdiff_error(
+        RuntimeError(
+            "the diff summary reported changes but the gathered patch was empty; no review was run"
+        ),
+        meta,
+        plugin,
+        tool=spec.tool,
+    )

@@ -24,14 +24,17 @@ import subprocess
 import tempfile
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING, NoReturn
+from typing import TYPE_CHECKING, NoReturn, TypeVar
 
-from amicus.orchestration import gitdiff, gitproc
+from amicus.orchestration import gitdiff, gitproc, patchstream
+from amicus.schemas.envelope import ContextSummary
 from amicus.sdk.core.pathalias import path_aliases, sanitize_prose
 from amicus.sdk.core.redaction import redact_text
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterable
+    from collections.abc import Callable, Iterable, Iterator
+
+T = TypeVar("T")
 
 # mkdtemp prefix for the throwaway worktree's parent dir. Exposed so a job runner
 # can constrain its cleanup to this temp area (see the job store's cleanup_prefix).
@@ -978,11 +981,94 @@ _CAPTURE_FLAGS = (
 
 @dataclass(frozen=True)
 class Capture:
-    """``diff`` is the patch vs the baseline tree; ``hidden`` lists new paths left out of it
-    because an ignore rule the baseline did not carry matches them (#622)."""
+    """What a delegate's worktree holds beyond its baseline, as a result carries it (#686).
+
+    ``diff`` is the patch vs the baseline tree, already redacted and cut to the byte budget
+    (``redacted_paths`` names what redaction touched, ``truncated`` says the budget ended it),
+    without the sections of changes it cannot carry: binary ones (``omitted_paths``, #683) and
+    files withheld whole for a line over the record ceiling (``withheld_paths``). Both path
+    lists are samples of the first ``patchstream.SAMPLE``; ``omitted_count`` and
+    ``withheld_count`` are the exact totals. ``stat``
+    counts the whole change, those included; None means only ``diff`` is known, and its own
+    sections are counted. ``hidden`` lists new paths left out because an ignore rule the
+    baseline did not carry matches them (#622)."""
 
     diff: str
     hidden: tuple[str, ...] = ()
+    omitted_paths: tuple[str, ...] = ()
+    withheld_paths: tuple[str, ...] = ()
+    omitted_count: int = 0
+    withheld_count: int = 0
+    redacted_paths: tuple[str, ...] = ()
+    truncated: bool = False
+    stat: ContextSummary | None = None
+
+    @property
+    def changed(self) -> bool:
+        """Whether the worktree differs from the baseline, binary changes included."""
+        if self.stat is not None:
+            return self.stat.files_changed > 0
+        return bool(self.diff.strip())
+
+
+# A single line of a patch longer than this is not carried: the reader would cut it, and a cut
+# line can split a credential across the cut. A file with one is withheld whole (#686).
+_RECORD_CEILING_MAX = 4 * 1024 * 1024
+_RECORD_CEILING_MIN = 64 * 1024
+
+
+def _record_ceiling(max_diff_bytes: int | None) -> int:
+    wanted = _RECORD_CEILING_MAX if max_diff_bytes is None else max_diff_bytes
+    return max(_RECORD_CEILING_MIN, min(wanted, _RECORD_CEILING_MAX))
+
+
+def _not_utf8(aliases: Iterable[str]) -> GitOutputDecodeError:
+    raw = (
+        "git output is not valid UTF-8: a file in the change is not UTF-8 text, and amicus "
+        "can only carry UTF-8 diffs"
+    )
+    return GitOutputDecodeError((sanitize_prose(raw, tuple(aliases)) or "")[:200])
+
+
+def _git_lines(
+    repo: str,
+    args: list[str],
+    timeout: int,
+    *,
+    what: str,
+    aliases: Iterable[str],
+    extra_env: dict[str, str],
+    max_line_bytes: int,
+    consume: Callable[[Iterator[str]], T],
+    sep: str = "\n",
+) -> T:
+    """``_git`` for output that must not be held whole: git's stdout reaches ``consume`` as
+    records bounded at ``max_line_bytes``, through the bounded runner, under the same
+    hardening and environment. ``consume`` may stop early and the rest is drained; the child
+    is reaped on every exit path. Failures keep ``_git``'s shapes: a non-zero exit is the
+    sanitized ``WorktreeError`` ``_capture_error`` raises, a timeout is
+    ``subprocess.TimeoutExpired`` and a missing git is ``FileNotFoundError``."""
+    env = _base_env()
+    env.update(extra_env)
+    argv = ["git", *_hardening_flags(repo, timeout, aliases=aliases, extra_env=extra_env), *args]
+    try:
+        return gitproc.run_lines(
+            argv,
+            cwd=repo,
+            env=env,
+            timeout=timeout,
+            max_line_bytes=max_line_bytes,
+            consume=consume,
+            sep=sep,
+        )
+    except gitproc.GitStreamFailed as exc:
+        _capture_error(
+            what, subprocess.CompletedProcess(argv, exc.returncode, "", exc.stderr), aliases
+        )
+    except gitproc.GitStreamTimeout as exc:
+        raise subprocess.TimeoutExpired(argv, timeout) from exc
+    except gitproc.GitBinaryNotFound as exc:
+        raise FileNotFoundError(str(exc)) from exc
 
 
 def _capture_error(
@@ -999,6 +1085,7 @@ def capture(
     baseline: str,
     capture_dir: str,
     config: WorktreeConfig = DEFAULT_CONFIG,
+    max_diff_bytes: int | None = None,
 ) -> Capture:
     """Stage the agent's changes into a host-owned index and diff it against ``baseline``.
 
@@ -1057,11 +1144,74 @@ def capture(
         add = run(["add", "-A", "--", *pathspec])
         if add.returncode != 0:
             _capture_error("staging the worktree diff", add, aliases)
-        proc = run(["diff", "--cached", "--no-ext-diff", "--no-textconv", tree, "--", *pathspec])
-        if proc.returncode != 0:
-            _capture_error("capturing the worktree diff", proc, aliases)
+        diff_args = ["diff", "--cached", "--no-ext-diff", "--no-textconv"]
+        ceiling = _record_ceiling(max_diff_bytes)
+
+        def stream(what: str, args: list[str], consume, sep: str = "\n"):
+            return _git_lines(
+                wt,
+                [*_CAPTURE_FLAGS, *args],
+                timeout,
+                what=what,
+                aliases=aliases,
+                extra_env=env,
+                max_line_bytes=ceiling,
+                consume=consume,
+                sep=sep,
+            )
+
+        numstat_args = [*diff_args, "--numstat", "-z", tree, "--", *pathspec]
+
+        def numstat(consume):
+            return stream(
+                "counting the worktree diff",
+                numstat_args,
+                lambda records: consume(r.rstrip("\0") for r in records),
+                sep="\0",
+            )
+
+        totals = numstat(patchstream.sum_numstat)
+        acc = patchstream.PatchAccumulator(max_bytes=max_diff_bytes, ceiling=ceiling)
+
+        def take(lines: Iterator[str]) -> patchstream.PatchResult:
+            try:
+                for line in lines:
+                    acc.feed(line)
+            except patchstream.PatchDecodeError:
+                raise _not_utf8(aliases) from None
+            return acc.finish()
+
+        patch = stream("capturing the worktree diff", [*diff_args, tree, "--", *pathspec], take)
+        omitted: tuple[str, ...] = ()
+        withheld: tuple[str, ...] = ()
+        if patch.omitted_sections or patch.withheld_sections:
+            # Git printed the diff and its numstat from one queue, so section N is entry N;
+            # if the counts ever disagreed, name every binary entry rather than risk hiding one.
+            if patch.sections == totals.files:
+                named = numstat(
+                    lambda tokens: patchstream.numstat_paths(
+                        tokens, {*patch.omitted_sections, *patch.withheld_sections}
+                    )
+                )
+                omitted = tuple(named[i] for i in patch.omitted_sections if i in named)
+                withheld = tuple(named[i] for i in patch.withheld_sections if i in named)
+            else:
+                omitted = tuple(numstat(patchstream.binary_paths))
+                withheld = ()
         hidden = _hidden_by_ignore_rules(run, wt, baseline, pathspec, aliases)
-    return Capture(diff=proc.stdout, hidden=hidden)
+    return Capture(
+        diff=patch.diff,
+        hidden=hidden,
+        omitted_paths=omitted,
+        withheld_paths=withheld,
+        omitted_count=patch.omitted_count,
+        withheld_count=patch.withheld_count,
+        redacted_paths=patch.redacted_paths,
+        truncated=patch.truncated,
+        stat=ContextSummary(
+            files_changed=totals.files, lines_added=totals.added, lines_removed=totals.removed
+        ),
+    )
 
 
 def _hidden_by_ignore_rules(
