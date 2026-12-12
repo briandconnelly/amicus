@@ -731,8 +731,10 @@ class _Flight:
 
         class Watched(Future):
             def result(self, timeout=None):
+                # Bounded, so a refresh that is never resolved fails the test that started
+                # it rather than leave a reader blocked for the rest of the run.
                 flight.joined.release()
-                return super().result(timeout)
+                return super().result(30 if timeout is None else timeout)
 
         monkeypatch.setattr(runtime, "run_sync_capture", held)
         monkeypatch.setattr(models, "Future", Watched)
@@ -748,14 +750,16 @@ class _Flight:
             except Exception as exc:
                 results[i] = exc
 
-        threads = [threading.Thread(target=read, args=(i,)) for i in range(readers)]
-        threads[0].start()
-        assert self.entered.wait(10)  # the owner is inside the probe
-        for thread in threads[1:]:
-            thread.start()
-        for _ in threads[1:]:
-            assert self.joined.acquire(timeout=10)  # every other reader joined its refresh
-        self.release.set()
+        threads = [threading.Thread(target=read, args=(i,), daemon=True) for i in range(readers)]
+        try:
+            threads[0].start()
+            assert self.entered.wait(10)  # the owner is inside the probe
+            for thread in threads[1:]:
+                thread.start()
+            for _ in threads[1:]:
+                assert self.joined.acquire(timeout=10)  # every other reader joined its refresh
+        finally:
+            self.release.set()  # whatever failed above, the held probe is let go
         for thread in threads:
             thread.join(10)
             assert not thread.is_alive()
@@ -782,7 +786,7 @@ def test_concurrent_forced_reads_share_one_refresh(monkeypatch):
     assert all(r is results[0] for r in results) and results[0] is not first
 
 
-def test_a_reader_joins_a_forced_refresh_rather_than_take_the_stale_entry(monkeypatch):
+def test_readers_of_an_expired_entry_share_the_refresh_that_replaces_it(monkeypatch):
     flight = _Flight(monkeypatch, [_run(TABLE), _run(HEADER + "p  newer  1K  1K  no  no\n")])
     flight.release.set()
     flight.cat.read()
@@ -793,6 +797,28 @@ def test_a_reader_joins_a_forced_refresh_rather_than_take_the_stale_entry(monkey
     results = flight.read_concurrently(3)
     assert len(flight.calls) == 2
     assert [r.models[0].slug for r in results] == ["p/newer"] * 3
+
+
+def test_an_owner_that_fails_while_publishing_leaves_no_refresh_behind(monkeypatch):
+    """The owner can stop after its probes return as well as inside them. Wherever it
+    stops, it must not leave a refresh in place for the next reader to wait on."""
+    cat, calls = _catalog(monkeypatch, [_run(TABLE)])
+    refreshes: list[Future] = []
+
+    class Recorded(Future):
+        def __init__(self):
+            super().__init__()
+            refreshes.append(self)
+
+    monkeypatch.setattr(models, "Future", Recorded)
+    with monkeypatch.context() as broken:
+        broken.setattr(cat, "_probe_catalog", object)  # not a (ttl, listing) pair
+        with pytest.raises(TypeError):
+            cat.read()
+    assert cat._refresh is None
+    with pytest.raises(TypeError):
+        refreshes[0].result(0)  # a reader that had joined it gets the failure, not a hang
+    assert cat.read().models[0].slug == "p/m" and len(calls) == 1  # and the next read probes
 
 
 def test_a_failed_refresh_is_shared_and_still_not_cached(monkeypatch):

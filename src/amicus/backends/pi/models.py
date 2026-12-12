@@ -386,19 +386,24 @@ class PiModels:
             return refresh.result()
         try:
             cached = self._probe_catalog()
-        except BaseException as exc:
+            listing = cached[1] if cached is not None else ModelListing(models=(), source="none")
             with self._lock:
+                # Published before the refresh is: a reader arriving now either finds this
+                # entry or, after a failure, starts a refresh of its own.
+                if cached is not None:
+                    self._cache = (now, *cached)
                 self._refresh = None
-            refresh.set_exception(exc)
+            refresh.set_result(listing)
+        except BaseException as exc:
+            # Wherever the owner stopped, the refresh must not outlive it: one left in
+            # `_refresh` would have every later reader wait on it for good, and one left
+            # unresolved would strand the readers already waiting.
+            with self._lock:
+                if self._refresh is refresh:
+                    self._refresh = None
+            if not refresh.done():
+                refresh.set_exception(exc)
             raise
-        with self._lock:
-            # Published before the refresh is: a reader arriving now either finds this
-            # entry or, after a failure, starts a refresh of its own.
-            if cached is not None:
-                self._cache = (now, *cached)
-            self._refresh = None
-        listing = cached[1] if cached is not None else ModelListing(models=(), source="none")
-        refresh.set_result(listing)
         return listing
 
     def _probe_catalog(self) -> tuple[float, ModelListing] | None:
