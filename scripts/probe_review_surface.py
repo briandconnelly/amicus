@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import inspect
 import json
 import subprocess
 import sys
@@ -231,7 +232,7 @@ def main() -> int:
             print(f"{name:20s} {summary}")
         return 0
     _, run = PROBES[args.probe]
-    if asyncio.iscoroutinefunction(run):
+    if inspect.iscoroutinefunction(run):
         asyncio.run(run())
     else:
         run()

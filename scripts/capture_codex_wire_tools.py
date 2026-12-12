@@ -90,7 +90,7 @@ import threading
 from dataclasses import dataclass, field
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, TypedDict
 from urllib.parse import urlsplit
 
 from amicus.backends.codex import cli as codex_cli
@@ -247,8 +247,8 @@ class FakeResponses:
         seen, lock, turn = self.seen, threading.Lock(), _completed_turn()
 
         class Handler(BaseHTTPRequestHandler):
-            def log_message(self, *_args: object) -> None:
-                pass
+            def log_message(self, format: str, *args: object) -> None:
+                pass  # silent: the base class logs every request to stderr
 
             def _outbound(self, host: str) -> None:
                 with lock:
@@ -342,6 +342,15 @@ class FakeResponses:
 # --- one run ---------------------------------------------------------------------------------
 
 
+class _CaptureFacts(TypedDict):
+    """What every `Capture` of one run records, whatever its status."""
+
+    fallback: bool
+    requests: int
+    outbound: tuple[str, ...]
+    exit_code: int | None
+
+
 @dataclass
 class Capture:
     # captured | empty | unclean | no-request | unsupported | not-run | timed-out
@@ -413,7 +422,7 @@ def capture(
         seen = server.seen
     # Under `--json` codex reports the warning as an event on stdout.
     fallback = model in FALLBACK_WARNING.findall(run.stdout + run.stderr)
-    common = {
+    common: _CaptureFacts = {
         "fallback": fallback,
         "requests": len(seen.catalogs),
         "outbound": tuple(sorted(seen.outbound)),

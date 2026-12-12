@@ -108,7 +108,20 @@ ignore = [
 "src/amicus/tools/jobs.py" = ["ARG001", "TC001", "TC002", "PLR0915"]
 
 [tool.ty.src]
-include = ["src"]
+# scripts/ is in the gate (#698): the release, compatibility and pin scripts run on the
+# maintainer's machine at exactly the moments a type error costs most.
+include = ["src", "scripts"]
+# Excluded by name, never by pattern, so a new script is checked by default. These two
+# were run once, inside the archived sibling checkouts AGENTS.md rule 17 names, to record
+# tests/fixtures/*_differentials.json: they import `codex_in_claude`, `claude_in_codex`
+# and `pontonier`, which amicus neither depends on nor installs (ADR 0029), so nothing
+# they do with those types can be checked here. scripts/capture_codex_wire_tools.py is
+# not one of them: it imports amicus, the compatibility check points at it, and it is
+# tested, so it is checked.
+exclude = [
+    "scripts/capture_claude_differentials.py",
+    "scripts/capture_codex_differentials.py",
+]
 
 [tool.ty.rules]
 import-not-found = "warn"

@@ -392,8 +392,9 @@ def _run_backend_gate(
         summary = _summarize_junit(report)
     status = "PASSED" if proc.returncode == 0 else f"FAILED (exit {proc.returncode})"
     print(f"[{backend}] {status}")
-    if summary is not None and summary["not_passed"]:
-        for entry in summary["not_passed"]:  # type: ignore[union-attr]
+    not_passed = summary["not_passed"] if summary is not None else None
+    if isinstance(not_passed, list):
+        for entry in not_passed:
             print(f"[{backend}]   {entry['outcome']}: {entry['test']}")
     entry_record: dict[str, object] = {
         "test_file": test_file,
@@ -551,7 +552,7 @@ def main(
     ]
     tree_clean_after = not git_dirty_paths()
 
-    record = {
+    record: dict[str, object] = {
         "batch_id": batch_id,
         "recorded_at": now().isoformat(),
         "commit": commit,
@@ -678,21 +679,25 @@ def _check_release(record: dict) -> list[str]:
     chosen = release.get("backends")
     if not isinstance(chosen, dict) or set(chosen) != set(BACKENDS):
         return [*problems, f"record 'release.backends' must name exactly {list(BACKENDS)}"]
-    entries = record.get("backends") if isinstance(record.get("backends"), dict) else {}
+    entries = record.get("backends")
     for name in BACKENDS:
         entry = chosen[name]
         latest = entry.get("latest") if isinstance(entry, dict) else None
         selected = entry.get("selected") if isinstance(entry, dict) else None
-        if not all(
-            isinstance(v, str) and _RELEASE_VERSION.fullmatch(v) for v in (latest, selected)
+        if not (
+            isinstance(latest, str)
+            and isinstance(selected, str)
+            and _RELEASE_VERSION.fullmatch(latest)
+            and _RELEASE_VERSION.fullmatch(selected)
         ):
             problems.append(f"record 'release.backends.{name}' needs X.Y.Z 'latest' and 'selected'")
             continue
-        if _version_key(selected) > _version_key(latest):  # type: ignore[arg-type]
+        if _version_key(selected) > _version_key(latest):
             problems.append(f"backend '{name}' selected {selected} is ahead of latest {latest}")
-        if not isinstance(entries.get(name), dict):
+        gate = entries.get(name) if isinstance(entries, dict) else None
+        if not isinstance(gate, dict):
             continue  # `_check_backends` already reports the malformed entry
-        recorded = entries[name].get("cli_version")
+        recorded = gate.get("cli_version")
         if cli_release(recorded) != (selected, ""):
             problems.append(
                 f"backend '{name}' cli_version {recorded!r} is not the stable release "

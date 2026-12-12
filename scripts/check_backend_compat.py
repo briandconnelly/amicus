@@ -135,7 +135,7 @@ import tomllib
 import urllib.request
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, TypedDict
 
 from amicus import backends as in_tree
 from amicus.backends.claude import contract as claude_contract
@@ -806,7 +806,13 @@ def _exec(*args: str) -> Callable[[str, Scratch], list[str]]:
     ]
 
 
-_PINNED_RUN = {
+class _PinnedRun(TypedDict):
+    sandbox: str
+    reasoning_effort: str
+    developer_instructions: str
+
+
+_PINNED_RUN: _PinnedRun = {
     "sandbox": codex_contract.SANDBOX_WORKSPACE_WRITE,
     "reasoning_effort": "low",
     "developer_instructions": SYNTHETIC_INSTRUCTIONS,

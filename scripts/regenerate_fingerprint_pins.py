@@ -160,11 +160,14 @@ def committed_measured(root: Path) -> dict[str, int]:
     """``MEASURED`` from the discovery-cost test, read as a literal, never imported."""
     tree = ast.parse((root / DISCOVERY_COST_TEST).read_text(encoding="utf-8"))
     for node in tree.body:
-        target = node.target if isinstance(node, ast.AnnAssign) else None
-        if isinstance(node, ast.Assign) and len(node.targets) == 1:
-            target = node.targets[0]
-        if isinstance(target, ast.Name) and target.id == "MEASURED" and node.value is not None:
-            return ast.literal_eval(node.value)
+        if isinstance(node, ast.AnnAssign):
+            target, value = node.target, node.value
+        elif isinstance(node, ast.Assign) and len(node.targets) == 1:
+            target, value = node.targets[0], node.value
+        else:
+            continue
+        if isinstance(target, ast.Name) and target.id == "MEASURED" and value is not None:
+            return ast.literal_eval(value)
     raise ValueError(f"no MEASURED literal in {DISCOVERY_COST_TEST}")
 
 
