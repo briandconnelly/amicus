@@ -30,24 +30,40 @@ if TYPE_CHECKING:  # pragma: no cover
     from amicus.config import Settings
     from amicus.registry import BackendRegistry
 
-_DESC = (
-    f"{_resolve.PAID_MARKER} `backend` implements `task` in a throwaway git worktree "
-    "seeded from tracked state and returns the diff, which amicus does not apply. codex, "
-    "pi (feature delegate); pi has no OS sandbox or network block. "
-    "Egress: "
-    "sends task raw to the backend's provider; a backend sandbox may also write the OS "
-    "temp roots, which are neither in the diff nor cleaned up. Recorded as a job "
-    f"(meta.job_id). {_resolve.RECORD_RETENTION}"
-)
-_ASYNC_DESC = (
-    f"{_resolve.PAID_MARKER} Async twin of amicus_delegate: returns a job handle; poll "
-    "amicus_job_status while status is running, then read it with amicus_job_export_diff "
-    "(the diff to a new file) or amicus_job_result. Same egress "
-    f"and feature gate. Starting a job commits to spend. {_resolve.RECORD_RETENTION} "
-    "Deadline: AMICUS_JOB_MAX_SECONDS (default 1800s); the backend stops a short reserve "
-    "before it and the timeout error carries its incomplete diff as `partial`. Keep slow "
-    "verification such as a full test suite out of the task."
-)
+# Each description as named parts (see `_resolve.describe`), so the twins can be compared.
+DESCRIPTION_PARTS: dict[str, dict[str, str]] = {
+    "amicus_delegate": {
+        "what": (
+            "`backend` implements `task` in a throwaway git worktree seeded from tracked "
+            "state and returns the diff, which amicus does not apply."
+        ),
+        "feature_gate": ("codex, pi (feature delegate); pi has no OS sandbox or network block."),
+        "egress": (
+            "Egress: sends task raw to the backend's provider; a backend sandbox may also "
+            "write the OS temp roots, which are neither in the diff nor cleaned up."
+        ),
+        "job": "Recorded as a job (meta.job_id).",
+        "retention": _resolve.RECORD_RETENTION,
+    },
+    "amicus_delegate_async": {
+        "what": (
+            "Async twin of amicus_delegate: returns a job handle; poll amicus_job_status "
+            "while status is running, then read it with amicus_job_export_diff (the diff to "
+            "a new file) or amicus_job_result."
+        ),
+        "egress": "Same egress and feature gate.",
+        "spend": "Starting a job commits to spend.",
+        "retention": _resolve.RECORD_RETENTION,
+        "deadline": (
+            "Deadline: AMICUS_JOB_MAX_SECONDS (default 1800s); the backend stops a short "
+            "reserve before it and the timeout error carries its incomplete diff as "
+            "`partial`."
+        ),
+        "task_scope": "Keep slow verification such as a full test suite out of the task.",
+    },
+}
+_DESC = _resolve.describe(DESCRIPTION_PARTS["amicus_delegate"])
+_ASYNC_DESC = _resolve.describe(DESCRIPTION_PARTS["amicus_delegate_async"])
 
 
 def register(app: FastMCP, settings: Settings, registry: BackendRegistry) -> tuple[str, ...]:

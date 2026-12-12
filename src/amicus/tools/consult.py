@@ -36,21 +36,36 @@ _EGRESS = (
     "Egress: sends question, extra_context and instructions_append raw to the backend's "
     "provider; the backend can read files outside the workspace."
 )
-_DESC = (
-    f"{_resolve.PAID_MARKER} Read-only second opinion or Q&A from `backend` on a question, "
-    "design, or a diff you paste inline; use amicus_review_changes when the diff is in "
-    f"git. {_EGRESS} Recorded as a job (meta.job_id). {_resolve.RECORD_RETENTION} Prefer "
-    "amicus_consult_async for a "
-    "high-effort or broad repo-grounded consult that can exceed the deadline. pi may "
-    "rename the workspace's .pi/commands/ to .pi/prompts/ at startup."
-)
-_ASYNC_DESC = (
-    f"{_resolve.PAID_MARKER} Async twin of amicus_consult: returns a job handle "
-    "immediately; poll amicus_job_status while status is running, then read "
-    f"amicus_job_result. {_EGRESS} Starting a "
-    f"job commits to spend. {_resolve.RECORD_RETENTION} Deadline: AMICUS_JOB_MAX_SECONDS "
-    "(default 1800s)."
-)
+# Each description as named parts (see `_resolve.describe`), so the twins can be compared.
+DESCRIPTION_PARTS: dict[str, dict[str, str]] = {
+    "amicus_consult": {
+        "what": (
+            "Read-only second opinion or Q&A from `backend` on a question, design, or a diff "
+            "you paste inline; use amicus_review_changes when the diff is in git."
+        ),
+        "egress": _EGRESS,
+        "job": "Recorded as a job (meta.job_id).",
+        "retention": _resolve.RECORD_RETENTION,
+        "prefer_async": (
+            "Prefer amicus_consult_async for a high-effort or broad repo-grounded consult "
+            "that can exceed the deadline."
+        ),
+        "pi_rename": _resolve.PI_COMMANDS_RENAME,
+    },
+    "amicus_consult_async": {
+        "what": (
+            "Async twin of amicus_consult: returns a job handle immediately; poll "
+            "amicus_job_status while status is running, then read amicus_job_result."
+        ),
+        "egress": _EGRESS,
+        "spend": "Starting a job commits to spend.",
+        "retention": _resolve.RECORD_RETENTION,
+        "deadline": "Deadline: AMICUS_JOB_MAX_SECONDS (default 1800s).",
+        "pi_rename": _resolve.PI_COMMANDS_RENAME,
+    },
+}
+_DESC = _resolve.describe(DESCRIPTION_PARTS["amicus_consult"])
+_ASYNC_DESC = _resolve.describe(DESCRIPTION_PARTS["amicus_consult_async"])
 
 
 def register(app: FastMCP, settings: Settings, registry: BackendRegistry) -> tuple[str, ...]:
