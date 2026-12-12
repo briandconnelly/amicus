@@ -329,3 +329,42 @@ def test_many_small_files_do_not_grow_capture_memory_with_their_number(repo):
     assert captured.stat is not None and captured.stat.files_changed == count
     assert len(captured.omitted_paths) <= 100 and captured.omitted_count == count
     assert peak < _MIB
+
+
+def test_a_budget_that_fits_the_redacted_record_but_not_the_raw_one_keeps_the_placeholder(repo):
+    secret = "sk-" + "e" * 40
+    body = f'TOKEN = "{secret}"\n'
+
+    def edit(root):
+        (root / "conf.txt").write_text(body)
+
+    full = _capture(repo, edit)
+    assert secret not in full.diff and "[redacted" in full.diff
+    raw_patch = full.diff.replace(full.diff.split('TOKEN = "')[1].split('"')[0], secret)
+    cap = len(full.diff.encode())
+    assert len(raw_patch.encode()) > cap  # the raw record could not have fit
+    captured = _capture(repo, edit, cap=cap)
+    assert captured.diff == full.diff and not captured.truncated
+
+
+def test_a_private_key_block_is_sized_after_redaction_at_a_verified_cap(repo):
+    key_lines = [
+        "-----BEGIN " + "PRIVATE KEY-----",
+        "MIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQC7",
+        "abcdefghijklmnopqrstuvwxyz0123456789abcdefghijklmnop",
+        "-----END " + "PRIVATE KEY-----",
+    ]
+
+    def edit(root):
+        (root / "k.txt").write_text("\n".join(key_lines) + "\nx = 1\n")
+
+    full = _capture(repo, edit)
+    assert "MIIEvQ" not in full.diff and "[redacted" in full.diff
+    # Cap at the end of the redacted block's first body line holding the placeholder.
+    head, _, rest = full.diff.partition("[redacted")
+    cap = len((head + "[redacted" + rest.partition("\n")[0] + "\n").encode())
+    raw_through_key = sum(len(f"+{line}\n".encode()) for line in key_lines[:3])
+    assert len(head.encode()) + raw_through_key > cap  # the raw block alone would overrun it
+    captured = _capture(repo, edit, cap=cap)
+    assert "[redacted" in captured.diff and "MIIEvQ" not in captured.diff
+    assert "abcdefghijkl" not in captured.diff and len(captured.diff.encode()) <= cap
