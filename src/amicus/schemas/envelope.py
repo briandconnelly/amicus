@@ -212,6 +212,12 @@ class Meta(BaseModel):
     compat_warnings: list[str] = Field(default_factory=list)
     security_warnings: list[str] = Field(default_factory=list)
     redacted_paths: list[str] = Field(default_factory=list)
+    # A delegate's changed paths the returned patch does not carry: binary changes git cannot
+    # print as text (#683) and files withheld whole for a line over the record ceiling (#686);
+    # a non-empty list also sets `truncated`. A rename reads `old -> new`; a backslash in a path
+    # is doubled and a byte that is not UTF-8 is written `\xNN`, so the text is reversible.
+    # Stored with the result, so it moved RESULT_FORMAT to 12; null on every other envelope.
+    omitted_paths: list[str] | None = None
     usage: Usage | None = None
     context_summary: ContextSummary | None = None
     instructions_append: InstructionsFingerprint | None = None

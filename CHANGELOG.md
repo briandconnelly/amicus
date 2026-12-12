@@ -20,6 +20,65 @@ per-change, as its own lead says.
 
 ## [Unreleased]
 
+### Fixed
+
+- Gathering untracked files for review (`untracked="include"`, or a named untracked path) no
+  longer fails in a SHA-256 repository: the empty tree the throwaway index is diffed against is
+  now asked of git in the repository's own object format, not the SHA-1 constant (#685).
+
+- A `scope="commit"` review of a merge commit now diffs the commit against its first parent, and
+  a root commit against the empty tree, so the summary and the patch describe the same change.
+  A clean merge used to send an empty combined diff while the summary counted files (#682). A
+  commit whose first parent is missing locally, as at a shallow-clone boundary, is refused before
+  spending as `git_unavailable` rather than reviewed as a whole tree. When a summary counts
+  changed files but the patch is empty, the review is now refused before spending (`git_unavailable`)
+  unless the cause is known (truncation or withheld files), in which case it returns `not_run`
+  with that coverage.
+
+- A review gathered from a subdirectory of a repository (a nested `workspace_root`) now uses one
+  boundary, the whole repository: the tracked diff, the untracked enumeration, the coverage counts
+  and the tree-change check all run from the repository's top level, and `paths` are
+  repository-relative (#684). Before, the tracked diff was repository-wide while untracked files
+  were listed from the subdirectory only, so the pieces disagreed. **Behavior change:** from a
+  nested workspace, `untracked="include"` now also gathers, and so sends to the backend,
+  untracked files outside the workspace subdirectory, and `explicit_only` now counts them as
+  omitted.
+
+- A delegate's binary changes are no longer returned as a `Binary files ... differ` stub that does
+  not apply, and no longer pass undisclosed (#683). amicus never sends a binary payload, because a
+  git binary patch is base85 that redaction cannot scan without leaking a secret or corrupting
+  the patch. Each binary file's section is removed from `diff`, so what remains is the text part
+  and applies cleanly; a pure binary rename, which git prints as a rename and no stub, stays. The
+  new `meta.omitted_paths` names the changed paths the patch leaves out (at most 100), and a
+  non-empty list sets `meta.truncated` with a `meta.truncation_hint` that says the patch is
+  incomplete and the files must be recreated by hand. A change that is binary only is no longer
+  reported as "made no changes": it returns `diff: null`, a `diffstat` that counts the files, and
+  the same disclosure, on a finished run, on a stopped run's `partial` and in
+  `amicus_job_export_diff`, which writes only the returned text. `meta.context_summary` and
+  `diffstat` now come from `git diff --numstat` rather than from counting the returned text.
+  **Breaking:** `RESULT_FORMAT` moves from 11 to 12, because a stored result now carries
+  `meta.omitted_paths`, which a 0.20.0 reader's closed `Meta` rejects; fetch or consume results a
+  0.20.0 server stored before upgrading.
+
+- A delegate's diff is no longer read whole before `AMICUS_MAX_DELEGATE_DIFF_BYTES` applies (#686).
+  Capture streams `git diff` through the bounded runner, redacts each line before it counts
+  against the cap, and drops the rest once the cap is reached, on a finished run and on a stopped
+  run's `partial` alike, so a 64 MiB change with a 1 MiB limit peaks near 2.5 MiB of Python memory
+  where it held 128 MiB. The retained patch now ends on a whole line instead of mid-line, so a
+  credential can no longer be split by the cap, and `diffstat` and `meta.context_summary` still
+  count the whole change. A file with a single line over a ceiling that follows the limit (never under
+  64 KiB or over 4 MiB) is withheld whole rather than cut mid-line: its path joins `meta.omitted_paths` and the
+  result is marked incomplete in `meta.truncation_hint`. A change whose retained prefix is empty
+  is reported as truncated, not as "made no changes". A binary file's header no longer uses up
+  the byte limit, a file with a line over the ceiling is withheld even after the limit was
+  reached (and what it had retained is dropped), and an empty patch says why: binary files only,
+  a withheld file, or the byte limit. `meta.truncated` blames the byte limit only when the limit
+  ended the patch, and `meta.omitted_paths` escapes a path git printed in a non-UTF-8 encoding
+  (`\xNN`, with a literal backslash written `\\`) rather than failing to serialize it. A modified
+  binary rename reads `old -> new` there. A file turned into a symlink, or the reverse, is
+  omitted or withheld as one unit, never half a patch. Memory no longer grows with the number of
+  changed files.
+
 ## [0.20.0] - 2026-12-08
 
 This release pins `approval_policy` to `never` on every model-bearing codex run, as codex 0.174

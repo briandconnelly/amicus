@@ -215,6 +215,32 @@ def _git(
     return proc.stdout
 
 
+def _review_root(cwd: str, timeout: float) -> str:
+    """The directory every git call of a review runs from (#684): the work tree's top level,
+    or ``cwd`` itself where there is no work tree (a bare repository, which commit and branch
+    review read objects from). The path is read as bytes and loses exactly the one newline git
+    ends it with, so a directory name with a CR, or ending in a newline, comes back intact."""
+    if _git(cwd, ["rev-parse", "--is-inside-work-tree"], timeout).strip() != "true":
+        return cwd
+    env = _base_git_env()
+    try:
+        proc = subprocess.run(
+            ["git", *_GIT_HARDENING_FLAGS, "rev-parse", "--show-toplevel"],
+            cwd=cwd,
+            capture_output=True,
+            timeout=timeout,
+            check=False,
+            env=env,
+        )
+    except (FileNotFoundError, NotADirectoryError) as exc:
+        raise _spawn_failure(cwd) from exc
+    except subprocess.TimeoutExpired as exc:
+        raise RuntimeError(f"git rev-parse timed out after {timeout}s") from exc
+    if proc.returncode != 0:
+        raise RuntimeError(proc.stderr.decode("utf-8", "replace").strip() or "git failed")
+    return os.fsdecode(proc.stdout.removesuffix(b"\n"))
+
+
 # Generous per-record cap (UTF-8 BYTES) for EVERY git stream this module reads through
 # `_run_git_lines` — both untracked listings, both numstats, and the working-tree state token.
 # A single path or numstat record far larger than any real one (a genuine path is < PATH_MAX)
@@ -527,6 +553,29 @@ def _require_head(cwd: str, timeout: int) -> str:
     return head
 
 
+def _commit_base(cwd: str, commit_sha: str, timeout: int) -> str:
+    """The tree-ish a commit-scope review diffs ``commit_sha`` against: its first parent, or the
+    repository's empty tree for a root commit (#682).
+
+    The parents come from the commit object's own ``parent`` headers, not from a history walk,
+    because a shallow boundary hides parents from ``rev-list`` while the object still names
+    them. A named first parent that is not present locally fails the gather (a ``RuntimeError``,
+    mapped to ``git_unavailable``) instead of falling back to the empty tree, which would review
+    the whole tree as if the commit had introduced it."""
+    for line in _git(cwd, ["cat-file", "commit", commit_sha], timeout).split("\n"):
+        if not line:  # end of the headers
+            break
+        if line.startswith("parent "):
+            parent = line[len("parent ") :].strip()
+            if _resolve_commit(cwd, parent, timeout) is None:
+                raise RuntimeError(
+                    "the commit's first parent is not present locally (a shallow clone?); "
+                    "fetch more history to review it"
+                )
+            return parent
+    return _empty_tree(cwd, timeout)
+
+
 def _diff_args(
     cwd: str, scope: str, base: str | None, commit: str | None, timeout: int
 ) -> tuple[list[str], str | None]:
@@ -575,19 +624,36 @@ def _diff_args(
         commit_sha = _resolve_commit(cwd, commit, timeout)
         if commit_sha is None:
             raise InvalidCommitError(f"commit does not resolve: {commit!r}")
-        # `git show` (not diff) gives the commit's own change set and handles root
-        # commits (which have no parent for a `^!`/`^..` form to resolve against).
-        return ["show", "--format=", "--no-ext-diff", "--no-textconv", commit_sha], None
+        # #682: a commit is reviewed against its FIRST parent (for a merge, what landed on the
+        # branch it was merged into), or against the empty tree for a root. `git show` printed a
+        # combined diff for a merge, which is empty for a clean one while --numstat still counted
+        # files. One `git diff <base> <sha>` argument list now feeds both the summary and patch.
+        return [
+            *common,
+            "--end-of-options",
+            _commit_base(cwd, commit_sha, timeout),
+            commit_sha,
+        ], None
     raise InvalidScopeError(f"invalid scope: {scope}")
 
 
-# Git's well-known empty-tree object; diffing a temp index against it yields exactly
-# the index's entries as `new file` patches.
-_EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
+def _empty_tree(cwd: str, timeout: float, env: dict[str, str] | None = None) -> str:
+    """The empty tree's object ID in ``cwd``'s own object format (#685).
+
+    Diffing a temp index or a root commit against it yields exactly the entries as ``new file``
+    patches. The id differs between SHA-1 and SHA-256 repositories, so it is asked of git
+    (``hash-object -t tree --stdin`` on empty input, without ``-w``: nothing is written) under
+    the same hardened environment as every other gather call, once per gather, and never cached
+    across calls because one process can serve repositories of both formats."""
+    return _git(cwd, ["hash-object", "-t", "tree", "--stdin"], timeout, env, stdin="").strip()
 
 
 def _untracked_new_file_diff(
-    cwd: str, norm_paths: list[str], timeout: int, acc: _BoundedDiffAccumulator
+    cwd: str,
+    norm_paths: list[str],
+    timeout: int,
+    acc: _BoundedDiffAccumulator,
+    empty_tree: str,
 ) -> tuple[int, int]:
     """Build new-file patches for the untracked files among ``norm_paths`` and feed
     them into ``acc``.
@@ -720,7 +786,7 @@ def _untracked_new_file_diff(
         )
         if indexed == 0:
             return 0, 0
-        diff_args = ["diff", "--no-ext-diff", "--no-textconv", "--cached", _EMPTY_TREE]
+        diff_args = ["diff", "--no-ext-diff", "--no-textconv", "--cached", empty_tree]
         # F1b: stream through the bounded redactor instead of materialising the whole
         # patch as a string; extra_env carries GIT_INDEX_FILE / GIT_OBJECT_DIRECTORY.
         _stream_redacted_diff(cwd, diff_args, timeout, acc, extra_env=env)
@@ -1011,6 +1077,10 @@ def count_untracked(cwd: str, paths: list[str] | None, timeout: int) -> int:
     as it would for a gathered diff.
     """
     norm_paths = normalize_paths(paths)
+    # #684: count from the repository's top level, as `gather_diff` gathers, so a nested
+    # directory's count (the delegate preview passes one) uses the same boundary and
+    # root-relative `paths`.
+    cwd = _review_root(cwd, timeout)
     excludes = _global_excludes_flags(cwd, timeout)
     args = ["ls-files", "--others", "--exclude-standard", "-z"]
     if norm_paths:
@@ -1128,7 +1198,8 @@ def gather_diff(
     - ``"explicit_only"`` (default): include only untracked files named in ``paths``
       (#74). Untracked files not named are omitted (and disclosed via the counts).
     - ``"include"``: include every non-ignored untracked file in scope. This gathers —
-      and therefore transmits — their contents, so it is an explicit opt-in.
+      and therefore transmits — their contents, so it is an explicit opt-in. Scope is the whole
+      repository, not the workspace subdirectory (#684).
     - ``"exclude"``: never include untracked files, even when named.
     """
     if untracked not in _UNTRACKED_POLICIES:
@@ -1136,6 +1207,11 @@ def gather_diff(
             f"untracked must be one of {sorted(_UNTRACKED_POLICIES)}, got {untracked!r}"
         )
     norm_paths = normalize_paths(paths)
+    # #684: the review boundary is the whole repository. Every git call below runs from the
+    # work tree's top level, so the tracked diff (already repository-wide), the state token, the
+    # untracked enumeration and the throwaway index all describe the same file set whether the
+    # workspace is the root or a subdirectory, and `paths` are root-relative pathspecs.
+    cwd = _review_root(cwd, timeout)
     # #355: `_diff_args` resolves every ref (HEAD, base, commit) to an immutable object ID here,
     # once, so the summary and the transmitted diff below cannot describe different objects under
     # a concurrent ref move. It also raises InvalidBaseError/InvalidCommitError for an
@@ -1171,7 +1247,9 @@ def gather_diff(
             # Everything in the gathered scope IS included, so detected == included from this
             # ONE enumeration — no second count_untracked call whose result could disagree
             # under concurrent mutation (which would break detected==included+omitted). (#322 F3)
-            u_files, u_added = _untracked_new_file_diff(cwd, norm_paths or [], timeout, acc)
+            u_files, u_added = _untracked_new_file_diff(
+                cwd, norm_paths or [], timeout, acc, _empty_tree(cwd, timeout)
+            )
             summary.files_changed += u_files
             summary.lines_added += u_added
             untracked_included = u_files

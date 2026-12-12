@@ -88,7 +88,7 @@ class DirectSite:
     def __exit__(self, *exc: object) -> bool:
         return False
 
-    def capture_diff(self) -> str | None:
+    def capture_diff(self) -> worktree.Capture | None:
         return None
 
 
@@ -115,7 +115,7 @@ class EmptyDirSite:
             self._tmp.cleanup()
         return False
 
-    def capture_diff(self) -> str | None:
+    def capture_diff(self) -> worktree.Capture | None:
         return None
 
 
@@ -128,12 +128,14 @@ class WorktreeSite:
         on_parent: Callable[[str], None] | None = None,
         private_root: str | None = None,
         capture: bool = True,
+        max_diff_bytes: int | None = None,
     ) -> None:
         self._repo = repo
         self._timeout = git_timeout
         self._on_parent = on_parent
         self._private_root = private_root
         self._capture = capture
+        self._max_diff_bytes = max_diff_bytes
         self._wt: worktree.Worktree | None = None
         self.cwd = repo
         self.aliases: tuple[str, ...] = ()
@@ -196,7 +198,7 @@ class WorktreeSite:
             seed=self._wt.seed,  # ty: ignore[invalid-argument-type]
         )
 
-    def capture_diff(self) -> str | None:
+    def capture_diff(self) -> worktree.Capture | None:
         assert self._wt is not None
         try:
             captured = worktree.capture(
@@ -205,6 +207,7 @@ class WorktreeSite:
                 baseline=self._wt.baseline,
                 capture_dir=self._wt.capture_dir,
                 config=WORKTREE_CONFIG,
+                max_diff_bytes=self._max_diff_bytes,
             )
         except worktree.WorktreeError as exc:
             raise SiteError(
@@ -214,7 +217,7 @@ class WorktreeSite:
             warning = hidden_paths_warning(len(captured.hidden))
             if warning not in self.security_warnings:
                 self.security_warnings = (*self.security_warnings, warning)
-        return captured.diff
+        return captured
 
 
 def select_site(
@@ -243,4 +246,5 @@ def select_site(
         on_parent=on_parent,
         private_root=private_root,
         capture=spec.kind == "delegate",
+        max_diff_bytes=spec.max_diff_bytes,
     )
