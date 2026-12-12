@@ -198,6 +198,14 @@ A `null` there means no loaded plugin declares one.
 The `amicus://backends/{backend}` resource is always the full entry.
 `amicus_capabilities(detail="contracts")` is removed: pass `include_tool_details=false` for the same rowless payload, and `detail` now selects only how much each `tool_details` row carries (`summary` is `name`, `cost`, `stability`, `backends`; `full` adds the rest, including `error_codes`).
 
+## Upgrading from 0.20.0
+
+The fingerprint moves to `amicus/0.1/schema-88`, so a fingerprint-aware client re-reads the catalog.
+`RESULT_FORMAT` moves to 12, because a stored delegate result can carry the new `meta.omitted_paths` (#683); fetch or consume any result a 0.20.0 server stored before upgrading.
+A delegate's binary changes are no longer returned as a stub that does not apply: they are left out of `diff`, named in `meta.omitted_paths` and flagged by `meta.truncated`, so recreate those files by hand.
+A `scope="commit"` review of a merge now reviews the merge against its first parent (#682), and a review whose summary counts changes but whose patch is empty is refused before spending as `git_unavailable`.
+From a nested `workspace_root`, review gathering now uses the whole repository as its boundary (#684): `untracked="include"` also gathers and sends untracked files outside the workspace subdirectory.
+
 ## Upgrading from 0.19.0
 
 The fingerprint moves to `amicus/0.1/schema-87`, so a fingerprint-aware client re-reads the catalog.
