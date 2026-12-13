@@ -179,11 +179,12 @@ APPROVAL_POLICY_FACT = (
 # --- Managed-requirements probe (#672) ---------------------------------------------------
 # `codex app-server --print-startup-config` (codex 0.170+) composes every managed
 # requirements layer, starts no thread and makes no model request, and prints one JSON
-# object. It reads requirements from its cwd, so it runs in the run's own cwd. It is
-# help-gated on `app-server --help`; `--strict-config` is deliberately NOT sent, because at
+# object. It reads requirements from its cwd, so it runs in the run's own cwd. It is waived
+# only for a `codex --version` that parses as older than 0.170, where the flag does not
+# exist; `--strict-config` is deliberately NOT sent, because at
 # ignore-config isolation the run itself skips the user's config.toml and a strict probe would
 # refuse a run that codex would start.
-APP_SERVER_HELP_ARGS = ("app-server", "--help")
+REQUIREMENTS_PROBE_MIN_VERSION = (0, 170)
 PRINT_STARTUP_CONFIG_FLAG = "--print-startup-config"
 REQUIREMENTS_PROBE_TIMEOUT_SECONDS = 30  # codex's own cloud-policy startup timeout is 20 s
 REQUIREMENTS_PROBE_MAX_BYTES = 256 * 1024
@@ -210,7 +211,7 @@ def parse_allowed_approval_policies(stdout: str) -> tuple[str, list[object] | No
     """
     try:
         doc = json.loads(stdout)
-    except ValueError:
+    except (ValueError, RecursionError):  # a deeply nested document raises the latter
         return "malformed", None
     if not isinstance(doc, dict) or "configRequirements" not in doc:
         return "malformed", None

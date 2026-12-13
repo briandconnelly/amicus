@@ -13,7 +13,11 @@ from typing import TYPE_CHECKING
 
 from amicus.backends.codex import cli, contract, normalize
 from amicus.backends.codex.binary import BinaryNotFoundError
-from amicus.backends.codex.config import reasoning_effort_shape_error, sandbox_for_kind
+from amicus.backends.codex.config import (
+    parse_version,
+    reasoning_effort_shape_error,
+    sandbox_for_kind,
+)
 from amicus.backends.codex.models import CodexModels
 from amicus.schemas import instructions
 from amicus.sdk.backend.protocol import (
@@ -43,14 +47,15 @@ class CodexBackend:
         config: CodexConfig,
         binary: CodexBinary,
         help_probe: HelpProbe,
-        app_server_help_probe: HelpProbe | None = None,
+        *,
+        check_approval_requirements: bool = False,
     ) -> None:
         self._config = config
         self._binary = binary
         self._help_probe = help_probe
-        # `codex app-server --help`, which says whether the requirements probe exists
-        # (#672). None only for a direct construction that opts out of the check.
-        self._app_server_help_probe = app_server_help_probe
+        # The managed-requirements check of the approval pin (#672); the plugin factory
+        # turns it on, and only a direct construction in a test leaves it off.
+        self._check_approval_requirements = check_approval_requirements
 
     # --- resolution the adapter and the classifier must agree on ----------------------------
     def _sandbox(self, request: RunRequest) -> str:
@@ -132,7 +137,7 @@ class CodexBackend:
         """Every codex run is model-bearing and carries the approval pin, so every run is
         checked. A binary without the probe (codex 0.152-0.169) runs as before: the
         disclosure names that gap. An unresolved binary is left to backend_not_found."""
-        if self._app_server_help_probe is None:
+        if not self._check_approval_requirements:
             return None
         if not Path(request.cwd).is_absolute():
             # Only a run's own resolved directory is a place to read requirements from: the
@@ -143,11 +148,10 @@ class CodexBackend:
         binary = self._binary.resolve()
         if binary is None:
             return None
-        support = self._app_server_help_probe.flag_support()
-        # An unreadable help must not pass for a CLI without the probe, so the probe runs
-        # anyway: a missing binary still falls to backend_not_found, and a CLI that rejects
-        # the flag fails closed as probe_failed.
-        if support.help_parsed and contract.PRINT_STARTUP_CONFIG_FLAG not in support.supported:
+        # Waived only for a version that parses as older than the probe: an unreadable
+        # version is no evidence of an old CLI, so the probe runs and fails closed.
+        parsed = parse_version(cli.codex_version(binary))
+        if parsed is not None and parsed < contract.REQUIREMENTS_PROBE_MIN_VERSION:
             return None
         return cli.check_approval_requirements(
             binary,

@@ -77,13 +77,9 @@ def plugin(environ: Mapping[str, str] | None = None) -> BackendPlugin:
         always_send_flags=contract.CONTRACT.always_send_flags,
         cache_ttl_seconds=contract.HELP_CACHE_TTL_SECONDS,
     )
-    app_server_help_probe = HelpProbe(
-        help_argv=(token, *contract.APP_SERVER_HELP_ARGS),
-        cache_ttl_seconds=contract.HELP_CACHE_TTL_SECONDS,
-    )
     return BackendPlugin(
         contract=contract.CONTRACT,
-        backend=CodexBackend(cfg, binary, help_probe, app_server_help_probe),
+        backend=CodexBackend(cfg, binary, help_probe, check_approval_requirements=True),
         options=options_for(cfg),
         status=CodexStatus(cfg, binary, help_probe),
         models=CodexModels(cfg),

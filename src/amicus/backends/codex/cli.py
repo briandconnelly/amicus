@@ -4,7 +4,9 @@ SDK ClassifiedFailure (ported from codex-in-claude `codex.py`)."""
 from __future__ import annotations
 
 import json
+import os
 import re
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 from amicus.backends.codex import contract, normalize
@@ -191,7 +193,16 @@ def check_approval_requirements(
         max_output_bytes=contract.REQUIREMENTS_PROBE_MAX_BYTES,
     )
     if run.binary_missing:
-        return None  # the run reports backend_not_found on its own path
+        # The sentinel covers every spawn OSError. Only a binary that is genuinely not an
+        # executable file is left to the run's backend_not_found; any other spawn failure
+        # may be transient, and the paid spawn after it could succeed unchecked.
+        if not (Path(binary).is_file() and os.access(binary, os.X_OK)):
+            return None
+        return approval_pin_refusal(
+            "probe_failed",
+            "codex's managed-requirements probe could not be started, so amicus cannot "
+            "confirm that the approval_policy=never pin holds.",
+        )
     if run.timed_out:
         return approval_pin_refusal(
             "probe_timeout",

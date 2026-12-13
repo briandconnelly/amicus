@@ -53,6 +53,8 @@ _ALLOWS_NEVER = json.dumps(
         ('{"error": {"message": "cloud policy unavailable"}}', ("malformed", None)),
         ("not json", ("malformed", None)),
         ("[]", ("malformed", None)),
+        # Deeply nested, yet well inside the capture bound: RecursionError, not a crash.
+        ("[" * 100_000 + "]" * 100_000, ("malformed", None)),
     ],
 )
 def test_parse_allowed_approval_policies(stdout, expected):
@@ -74,11 +76,12 @@ def probe_env(monkeypatch, tmp_path):
         "FAKE_CODEX_STARTUP_CONFIG",
         "FAKE_CODEX_STARTUP_EXIT",
         "FAKE_CODEX_STARTUP_SLEEP",
-        "FAKE_CODEX_NO_STARTUP_CONFIG",
-        "FAKE_CODEX_APP_SERVER_HELP_EMPTY",
+        "FAKE_CODEX_VERSION",
     ):
         monkeypatch.delenv(key, raising=False)
     monkeypatch.setenv("FAKE_CODEX_PROBE_FILE", str(tmp_path / "probe.jsonl"))
+    # A CLI new enough to have the probe; a test that wants an old one overrides it.
+    monkeypatch.setenv("FAKE_CODEX_VERSION", "0.174.0")
     return monkeypatch
 
 
@@ -142,13 +145,28 @@ def test_a_missing_binary_is_left_to_backend_not_found(tmp_path):
     assert cli.check_approval_requirements(str(missing), cwd=str(tmp_path), env={}) is None
 
 
+def test_a_failed_spawn_of_a_real_binary_fails_closed(fake_codex, tmp_path, monkeypatch):
+    # The spawn sentinel covers every OSError; for an executable that exists, the failure
+    # may be transient, and the paid spawn after it must not run unchecked.
+    from amicus.sdk.core import runtime
+
+    monkeypatch.setattr(
+        runtime,
+        "run_sync_capture",
+        lambda *a, **k: runtime.CommandRun("", runtime.BINARY_NOT_FOUND, 127, 0, False),
+    )
+    failure = cli.check_approval_requirements(str(fake_codex), cwd=str(tmp_path), env={})
+    assert failure is not None
+    assert failure.details == {"reason": "probe_failed"}
+
+
 # --- end to end: refused before exec, and help-gated -----------------------------------------
 
 
 @pytest.fixture
 def make_app(tmp_path, fake_codex, probe_env):
-    """Build the app only after a test has set the fake's env: the registry's load-time
-    checks already read (and cache) `app-server --help`."""
+    """Build the app only after a test has set the fake's env, so every probe the app
+    spawns sees it."""
     probe_env.setenv("AMICUS_CODEX_BIN", str(fake_codex))
     probe_env.setenv("AMICUS_STATE_DIR", str(tmp_path / "state"))
     probe_env.setenv("FAKE_CODEX_ARGV_FILE", str(tmp_path / "argv.jsonl"))
@@ -201,10 +219,10 @@ async def test_an_allowed_pin_runs(make_app, tmp_path, probe_env):
     assert (tmp_path / "probe.jsonl").exists()
 
 
-async def test_a_cli_without_the_probe_runs_unchecked(make_app, tmp_path, probe_env):
-    # codex 0.152-0.169: no --print-startup-config, so the run goes ahead as before (the
+async def test_a_cli_older_than_the_probe_runs_unchecked(make_app, tmp_path, probe_env):
+    # codex 0.152-0.169 has no --print-startup-config, so the run goes ahead as before (the
     # disclosure names that gap) and no probe is spawned.
-    probe_env.setenv("FAKE_CODEX_NO_STARTUP_CONFIG", "1")
+    probe_env.setenv("FAKE_CODEX_VERSION", "0.169.0")
     probe_env.setenv("FAKE_CODEX_STARTUP_CONFIG", _ALLOWS_ONLY_ON_REQUEST)
     result = await _consult(make_app(), tmp_path)
     assert not result.is_error
@@ -220,10 +238,10 @@ def test_the_disclosure_names_the_check_and_both_gaps():
     assert "approval_pin_overridden" in codex_backend.LOCAL_CODES
 
 
-async def test_an_unreadable_app_server_help_still_probes(make_app, tmp_path, probe_env):
-    # Help that cannot be read is not evidence of a CLI without the probe, so the probe
-    # runs anyway; a CLI that then rejects the flag is refused, never run unchecked.
-    probe_env.setenv("FAKE_CODEX_APP_SERVER_HELP_EMPTY", "1")
+async def test_an_unreadable_version_still_probes(make_app, tmp_path, probe_env):
+    # A version that does not parse is no evidence of an old CLI, so the probe runs; a CLI
+    # that then rejects the flag is refused, never run unchecked.
+    probe_env.setenv("FAKE_CODEX_VERSION", "garbage")
     probe_env.setenv("FAKE_CODEX_STARTUP_EXIT", "2")
     result = await _consult(make_app(), tmp_path)
     assert result.is_error
@@ -233,8 +251,8 @@ async def test_an_unreadable_app_server_help_still_probes(make_app, tmp_path, pr
     assert _exec_lines(tmp_path) == []
 
 
-async def test_an_unreadable_help_with_an_answering_probe_runs(make_app, tmp_path, probe_env):
-    probe_env.setenv("FAKE_CODEX_APP_SERVER_HELP_EMPTY", "1")
+async def test_an_unreadable_version_with_an_answering_probe_runs(make_app, tmp_path, probe_env):
+    probe_env.setenv("FAKE_CODEX_VERSION", "garbage")
     probe_env.setenv("FAKE_CODEX_STARTUP_CONFIG", _ALLOWS_NEVER)
     result = await _consult(make_app(), tmp_path)
     assert not result.is_error
