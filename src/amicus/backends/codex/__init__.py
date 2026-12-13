@@ -39,6 +39,18 @@ LOCAL_CODES: dict[str, RepairRule] = {
         "'ignore-config' to skip your config file for one run), then retry. No model call "
         "was made.",
     ),
+    contract.APPROVAL_PIN_OVERRIDDEN_CODE: RepairRule(
+        "correct_config",
+        None,
+        False,
+        "amicus pins codex's approval_policy to never, and codex's managed requirements "
+        "(an administrator's requirements.toml, MDM or cloud policy) disallow that or could "
+        "not be read, so the run was refused. details.reason says which: disallowed, "
+        "probe_failed, probe_timeout or probe_malformed. Ask the administrator to allow "
+        "never, or use another backend. A probe failure can also come from a config.toml "
+        "codex cannot load, which the probe reads whatever backend_options.isolation says; "
+        "fix it and retry. No model call was made.",
+    ),
 }
 EGRESS = (
     "Sends your question/task, extra_context and instructions_append raw, and the "
@@ -67,7 +79,7 @@ def plugin(environ: Mapping[str, str] | None = None) -> BackendPlugin:
     )
     return BackendPlugin(
         contract=contract.CONTRACT,
-        backend=CodexBackend(cfg, binary, help_probe),
+        backend=CodexBackend(cfg, binary, help_probe, check_approval_requirements=True),
         options=options_for(cfg),
         status=CodexStatus(cfg, binary, help_probe),
         models=CodexModels(cfg),

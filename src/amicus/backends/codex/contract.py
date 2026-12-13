@@ -37,6 +37,7 @@ defers Codex `transfer`.
 
 from __future__ import annotations
 
+import json
 import re
 from dataclasses import dataclass
 from typing import Literal
@@ -167,10 +168,99 @@ APPROVAL_POLICY_PINNED_VALUE = '"never"'
 APPROVAL_POLICY_FACT = (
     "Every model-bearing run pins approval_policy to never, whatever the user's Codex "
     "config or isolation option says, so a command that would need approval is declined. "
-    "Managed requirements (an administrator's requirements.toml) that disallow never "
-    "override the pin with a startup warning, and then an approval reviewer they allow "
-    "can still widen the sandbox; amicus does not detect that."
+    "Managed requirements (an administrator's requirements.toml, MDM or cloud policy) that "
+    "disallow never would override the pin, so on codex 0.170 and later amicus reads the "
+    "composed requirements before each run and refuses it, pre-spend, when they do. Two "
+    "gaps remain: on codex 0.152 through 0.169, which cannot report its requirements, amicus "
+    "does not check; and a legacy managed_config.toml can still make another policy "
+    "effective while the requirements permit never, which amicus does not detect."
 )
+
+# --- Managed-requirements probe (#672) ---------------------------------------------------
+# `codex app-server --print-startup-config` (codex 0.170+) composes every managed
+# requirements layer, starts no thread and makes no model request, and prints one JSON
+# object. It reads requirements from its cwd, so it runs in the run's own cwd. It is waived
+# only for a `codex --version` that parses as older than 0.170, where the flag does not
+# exist; `--strict-config` is deliberately NOT sent, because at
+# ignore-config isolation the run itself skips the user's config.toml and a strict probe would
+# refuse a run that codex would start.
+REQUIREMENTS_PROBE_MIN_VERSION = (0, 170)
+OLDEST_SUPPORTED_MINOR = 152
+_LEGACY_VERSION_LINE = re.compile(r"codex-cli 0\.(?P<minor>\d{1,6})\.\d{1,6}")
+
+
+def predates_requirements_probe(version_output: str | None) -> bool:
+    """True only for an unambiguous `codex-cli 0.M.P` with 152 <= M < 170: the releases
+    that lack `--print-startup-config`. Anything else (a development build's 0.0.0, a
+    wrapper's extra lines, an unreadable or oversized version) is probed, and fails closed."""
+    if version_output is None:
+        return False
+    match = _LEGACY_VERSION_LINE.fullmatch(version_output.strip())
+    if match is None:
+        return False
+    minor = int(match.group("minor"))
+    return OLDEST_SUPPORTED_MINOR <= minor < REQUIREMENTS_PROBE_MIN_VERSION[1]
+
+
+PRINT_STARTUP_CONFIG_FLAG = "--print-startup-config"
+REQUIREMENTS_PROBE_TIMEOUT_SECONDS = 30  # codex's own cloud-policy startup timeout is 20 s
+REQUIREMENTS_PROBE_MAX_BYTES = 256 * 1024
+APPROVAL_PIN_OVERRIDDEN_CODE = "approval_pin_overridden"
+NEVER_APPROVAL_POLICY = "never"
+
+
+_PROBE_FORWARDED_FLAGS = frozenset({"-c", "--config", "--enable", "--disable"})
+
+
+def requirements_probe_args(extra_args: tuple[str, ...] = ()) -> tuple[str, ...]:
+    """The probe's argv after the binary: the same pin the run sends, the operator's
+    validated config and feature overrides from AMICUS_CODEX_EXTRA_ARGS (which the run also
+    receives, and which can never name approval_policy), then the subcommand.
+
+    `extra_args` is ExtraArgs.tokens, always flag/value pairs. A profile is not forwarded:
+    codex accepts --profile only on runtime subcommands, not app-server."""
+    forwarded: list[str] = []
+    for flag, value in zip(extra_args[::2], extra_args[1::2], strict=True):
+        if flag in _PROBE_FORWARDED_FLAGS:
+            forwarded += [flag, value]
+    return (
+        "-c",
+        f"{APPROVAL_POLICY_CONFIG_KEY}={APPROVAL_POLICY_PINNED_VALUE}",
+        *forwarded,
+        "app-server",
+        PRINT_STARTUP_CONFIG_FLAG,
+    )
+
+
+def parse_allowed_approval_policies(stdout: str) -> tuple[str, list[object] | None]:
+    """Read a startup-config probe's stdout.
+
+    Returns ("ok", allowlist) where allowlist is None when no requirement restricts the
+    policy, or ("malformed", None) when the output is not the documented shape. A key that
+    is missing is malformed; a key that is present and null is unrestricted.
+    """
+    try:
+        doc = json.loads(stdout)
+    except (ValueError, RecursionError):  # a deeply nested document raises the latter
+        return "malformed", None
+    if not isinstance(doc, dict) or "configRequirements" not in doc:
+        return "malformed", None
+    reqs_read = doc["configRequirements"]
+    if not isinstance(reqs_read, dict) or "requirements" not in reqs_read:
+        return "malformed", None
+    reqs = reqs_read["requirements"]
+    if reqs is None:
+        return "ok", None
+    if not isinstance(reqs, dict) or "allowedApprovalPolicies" not in reqs:
+        return "malformed", None
+    allowed = reqs["allowedApprovalPolicies"]
+    if allowed is None:
+        return "ok", None
+    if not isinstance(allowed, list):
+        return "malformed", None
+    return "ok", allowed
+
+
 PLUGIN_OWNED_CONFIG_KEYS = frozenset(
     {
         APPROVAL_POLICY_CONFIG_KEY,

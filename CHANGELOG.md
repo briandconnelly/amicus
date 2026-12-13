@@ -22,6 +22,17 @@ per-change, as its own lead says.
 
 ### Fixed
 
+- **Breaking:** on codex 0.170 and later, amicus now reads codex's composed managed
+  requirements (`codex app-server --print-startup-config`) before every run, and refuses the
+  run pre-spend with the new codex-local code `approval_pin_overridden` when they disallow
+  `approval_policy = "never"`, which would otherwise replace amicus's pin and let an allowed
+  approval reviewer grant escalations (#672). A probe that fails, times out or prints another
+  shape is refused the same way, with `details.reason` saying which. Codex 0.152 through 0.169
+  cannot report its requirements and runs unchecked, as before; a legacy `managed_config.toml`
+  that makes another policy effective while the requirements still permit `never` is not
+  detected. Both gaps are disclosed. `RESULT_FORMAT` moves to 13, since a stored job result can
+  carry the new code.
+
 - **Surface:** the server instructions and `amicus_capabilities.issues_url`'s description now say
   the public tracker is for ordinary defects, and that a suspected security vulnerability goes
   through private vulnerability reporting as `SECURITY.md` describes (#692). `issues_url` is

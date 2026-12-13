@@ -11,7 +11,7 @@ import tempfile
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from amicus.backends.codex import cli, normalize
+from amicus.backends.codex import cli, contract, normalize
 from amicus.backends.codex.binary import BinaryNotFoundError
 from amicus.backends.codex.config import reasoning_effort_shape_error, sandbox_for_kind
 from amicus.backends.codex.models import CodexModels
@@ -38,10 +38,20 @@ _INSTRUCTION_KINDS = frozenset({"consult", "review_changes"})
 
 
 class CodexBackend:
-    def __init__(self, config: CodexConfig, binary: CodexBinary, help_probe: HelpProbe) -> None:
+    def __init__(
+        self,
+        config: CodexConfig,
+        binary: CodexBinary,
+        help_probe: HelpProbe,
+        *,
+        check_approval_requirements: bool = False,
+    ) -> None:
         self._config = config
         self._binary = binary
         self._help_probe = help_probe
+        # The managed-requirements check of the approval pin (#672); the plugin factory
+        # turns it on, and only a direct construction in a test leaves it off.
+        self._check_approval_requirements = check_approval_requirements
 
     # --- resolution the adapter and the classifier must agree on ----------------------------
     def _sandbox(self, request: RunRequest) -> str:
@@ -60,6 +70,13 @@ class CodexBackend:
         return self._config.reasoning_effort
 
     def validate_request(self, request: RunRequest) -> ClassifiedFailure | None:
+        if (local := self._local_refusal(request)) is not None:
+            return local
+        return self._approval_requirements_refusal(request)
+
+    def _local_refusal(self, request: RunRequest) -> ClassifiedFailure | None:
+        """The checks that spawn nothing; prepare repeats only these, so a run probes its
+        managed requirements once (in the orchestration's validate_request)."""
         if self._config.home_error is not None:
             # Refused pre-spend (#193): codex would resolve it against request.cwd, a
             # directory the readiness probe never looked at.
@@ -112,10 +129,36 @@ class CodexBackend:
                 )
         return None
 
+    def _approval_requirements_refusal(self, request: RunRequest) -> ClassifiedFailure | None:
+        """Every codex run is model-bearing and carries the approval pin, so every run is
+        checked. A legacy release without the probe (codex 0.152-0.169) runs as before: the
+        disclosure names that gap. An unresolved binary is left to backend_not_found."""
+        if not self._check_approval_requirements:
+            return None
+        if not Path(request.cwd).is_absolute():
+            # Only a run's own resolved directory is a place to read requirements from: the
+            # orchestration and the dry run always pass an absolute cwd, and the SDK's
+            # load-time conformance request ("."), which never runs, would otherwise spawn
+            # a probe at every registry load.
+            return None
+        binary = self._binary.resolve()
+        if binary is None:
+            return None
+        # Waived only for an unambiguous legacy release; anything else is probed.
+        if contract.predates_requirements_probe(cli.codex_version(binary)):
+            return None
+        return cli.check_approval_requirements(
+            binary,
+            cwd=request.cwd,
+            env=self.scrub_env(dict(os.environ), request.config_mode),
+            extra_args=self._config.extra_args.tokens,
+        )
+
     @contextlib.asynccontextmanager
     async def prepare(self, request: RunRequest) -> AsyncGenerator[PreparedRun]:
-        # Fail closed for a direct caller that skipped validate_request.
-        if (invalid := self.validate_request(request)) is not None:
+        # Fail closed for a direct caller that skipped validate_request. Only the checks that
+        # spawn nothing: the requirements probe ran in the orchestration's validate_request.
+        if (invalid := self._local_refusal(request)) is not None:
             raise ValueError(invalid.detail)
         resolved_bin = self._binary.resolve()
         if resolved_bin is None:

@@ -19,6 +19,7 @@
       "answer_unavailable",
       "api_key_invalid",
       "api_key_missing",
+      "approval_pin_overridden",
       "backend_auth_indeterminate",
       "backend_auth_required",
       "backend_not_found",
@@ -158,7 +159,7 @@
     ],
     "protocol_revision": "2026-07-28",
     "resource_error_carrier": "JSON-RPC error; the envelope (machine_code/human_message/backend/temporary/retry_after_ms/repair/resource_uri/request_id) is in error.data. Classify by error.data.machine_code: the numeric is era-bound (-32002 on a 2025-11-25 connection, -32602 on 2026-07-28; -32603 for a read failure on both).",
-    "result_format": 12,
+    "result_format": 13,
     "result_meta_resource": "amicus://result-meta",
     "scope": [
       "Second opinions, git-change reviews, adversarial critiques and delegated diffs from Codex, Claude Code or Pi, selected per call.",
@@ -197,6 +198,7 @@
           "cli_contract_changed",
           "extra_args_rejected",
           "user_config_rejected",
+          "approval_pin_overridden",
           "budget_exceeded",
           "claude_permission_error",
           "api_key_invalid",
@@ -261,6 +263,7 @@
           "cli_contract_changed",
           "extra_args_rejected",
           "user_config_rejected",
+          "approval_pin_overridden",
           "budget_exceeded",
           "claude_permission_error",
           "api_key_invalid",
@@ -319,6 +322,7 @@
           "cli_contract_changed",
           "extra_args_rejected",
           "user_config_rejected",
+          "approval_pin_overridden",
           "budget_exceeded",
           "claude_permission_error",
           "api_key_invalid",
@@ -395,6 +399,7 @@
           "cli_contract_changed",
           "extra_args_rejected",
           "user_config_rejected",
+          "approval_pin_overridden",
           "budget_exceeded",
           "claude_permission_error",
           "api_key_invalid",
@@ -465,6 +470,7 @@
           "cli_contract_changed",
           "extra_args_rejected",
           "user_config_rejected",
+          "approval_pin_overridden",
           "budget_exceeded",
           "claude_permission_error",
           "api_key_invalid",
@@ -529,6 +535,7 @@
           "cli_contract_changed",
           "extra_args_rejected",
           "user_config_rejected",
+          "approval_pin_overridden",
           "budget_exceeded",
           "claude_permission_error",
           "api_key_invalid",
@@ -586,6 +593,7 @@
           "cli_contract_changed",
           "extra_args_rejected",
           "user_config_rejected",
+          "approval_pin_overridden",
           "budget_exceeded",
           "claude_permission_error",
           "api_key_invalid",
@@ -656,6 +664,7 @@
           "cli_contract_changed",
           "extra_args_rejected",
           "user_config_rejected",
+          "approval_pin_overridden",
           "budget_exceeded",
           "claude_permission_error",
           "api_key_invalid",
@@ -726,6 +735,7 @@
           "invalid_model",
           "backend_auth_required",
           "user_config_rejected",
+          "approval_pin_overridden",
           "model_denied",
           "model_policy_invalid",
           "api_key_missing",
@@ -771,6 +781,7 @@
           "invalid_model",
           "backend_auth_required",
           "user_config_rejected",
+          "approval_pin_overridden",
           "model_denied",
           "model_policy_invalid",
           "internal_error"
@@ -918,6 +929,7 @@
           "cli_contract_changed",
           "extra_args_rejected",
           "user_config_rejected",
+          "approval_pin_overridden",
           "budget_exceeded",
           "claude_permission_error",
           "api_key_invalid",
@@ -985,6 +997,7 @@
           "cli_contract_changed",
           "extra_args_rejected",
           "user_config_rejected",
+          "approval_pin_overridden",
           "budget_exceeded",
           "claude_permission_error",
           "api_key_invalid",
@@ -1052,6 +1065,7 @@
           "cli_contract_changed",
           "extra_args_rejected",
           "user_config_rejected",
+          "approval_pin_overridden",
           "budget_exceeded",
           "claude_permission_error",
           "api_key_invalid",
@@ -1487,6 +1501,7 @@
                   "answer_unavailable",
                   "api_key_invalid",
                   "api_key_missing",
+                  "approval_pin_overridden",
                   "backend_auth_indeterminate",
                   "backend_auth_required",
                   "backend_not_found",
@@ -1830,7 +1845,7 @@
                 "type": "integer"
               },
               "fingerprint": {
-                "default": "amicus/0.1/schema-90",
+                "default": "amicus/0.1/schema-91",
                 "title": "Fingerprint",
                 "type": "string"
               },
@@ -2414,7 +2429,7 @@
         "description": "Full semantics for parameters whose tools/list description is a compressed summary. Each entry's `summary` ships inline; `full` is the authoritative contract.",
         "params": {
           "backend_options": {
-            "full": "A key the selected backend does not accept, or a value it does not accept for a key it does, fails pre-spend as invalid_arguments naming backend_options.<key>. isolation — codex: inherit|ignore-config|ignore-rules (drop $CODEX_HOME config, then also execpolicy rules). config_mode — claude: inherit|scoped|safe|bare (how much of the user's Claude config the run inherits). Claude adversarial_review defaults to safe (bare when AMICUS_CLAUDE_CONFIG_MODE=bare); other verbs use the configured default. Explicit config_mode overrides are honored. Discovery reports default_by_verb when verbs differ, with default null. access — claude: toolless|readonly; review_changes defaults to readonly and other verbs to toolless unless AMICUS_CLAUDE_ACCESS is set, which then applies to every verb. max_budget_usd — claude, pi: per-call stop threshold in USD, 0.01–5.00, checked only between model calls, so the cost can exceed it by one call (pi: or one compaction). claude enforces it itself and defaults to AMICUS_CLAUDE_MAX_BUDGET_USD (1.00); amicus enforces it for pi from pi's stream, with no cap unless AMICUS_PI_MAX_BUDGET_USD is set, and stops as budget_exceeded a pi run that would continue after a model call whose cost the provider did not report. Unset keys take the backend's defaults; amicus_review_changes_dry_run echoes review_changes values.",
+            "full": "A key the selected backend does not accept, or a value it does not accept for a key it does, fails pre-spend as invalid_arguments naming backend_options.<key>. isolation — codex: inherit|ignore-config|ignore-rules (the run drops $CODEX_HOME config, then also execpolicy rules; the pre-run requirements check still loads that config). config_mode — claude: inherit|scoped|safe|bare (how much of the user's Claude config the run inherits). Claude adversarial_review defaults to safe (bare when AMICUS_CLAUDE_CONFIG_MODE=bare); other verbs use the configured default. Explicit config_mode overrides are honored. Discovery reports default_by_verb when verbs differ, with default null. access — claude: toolless|readonly; review_changes defaults to readonly and other verbs to toolless unless AMICUS_CLAUDE_ACCESS is set, which then applies to every verb. max_budget_usd — claude, pi: per-call stop threshold in USD, 0.01–5.00, checked only between model calls, so the cost can exceed it by one call (pi: or one compaction). claude enforces it itself and defaults to AMICUS_CLAUDE_MAX_BUDGET_USD (1.00); amicus enforces it for pi from pi's stream, with no cap unless AMICUS_PI_MAX_BUDGET_USD is set, and stops as budget_exceeded a pi run that would continue after a model call whose cost the provider did not report. Unset keys take the backend's defaults; amicus_review_changes_dry_run echoes review_changes values.",
             "summary": "One closed object of backend knobs: isolation (codex); config_mode, access (claude); max_budget_usd (claude, pi). A key or value the backend rejects fails pre-spend. Values: amicus://params."
           },
           "detail": {
@@ -2486,6 +2501,14 @@
           },
           "next_step": "correct_config",
           "tool": "amicus_backends"
+        },
+        "temporary": false
+      },
+      "approval_pin_overridden": {
+        "repair": {
+          "arguments": null,
+          "next_step": "correct_config",
+          "tool": null
         },
         "temporary": false
       },
@@ -2920,6 +2943,14 @@
           },
           "next_step": "correct_config",
           "tool": "amicus_backends"
+        },
+        "temporary": false
+      },
+      "approval_pin_overridden": {
+        "repair": {
+          "arguments": null,
+          "next_step": "correct_config",
+          "tool": null
         },
         "temporary": false
       },
@@ -3364,6 +3395,14 @@
         },
         "temporary": false
       },
+      "approval_pin_overridden": {
+        "repair": {
+          "arguments": null,
+          "next_step": "correct_config",
+          "tool": null
+        },
+        "temporary": false
+      },
       "backend_auth_indeterminate": {
         "repair": {
           "arguments": null,
@@ -3783,6 +3822,14 @@
           },
           "next_step": "correct_config",
           "tool": "amicus_backends"
+        },
+        "temporary": false
+      },
+      "approval_pin_overridden": {
+        "repair": {
+          "arguments": null,
+          "next_step": "correct_config",
+          "tool": null
         },
         "temporary": false
       },
@@ -4249,7 +4296,7 @@
       "description": "The full ErrorResult schema; tool outputSchemas carry only an opaque error branch.",
       "mimeType": "application/schema+json",
       "name": "amicus-error-envelope",
-      "size": 20491,
+      "size": 20518,
       "title": "amicus error envelope schema",
       "uri": "amicus://error-envelope"
     },
@@ -4262,7 +4309,7 @@
       "description": "Full semantics for parameters whose inline description is a compressed summary.",
       "mimeType": "application/json",
       "name": "amicus-params",
-      "size": 11857,
+      "size": 11922,
       "title": "amicus parameter contracts",
       "uri": "amicus://params"
     },
@@ -4704,7 +4751,7 @@
             "type": "integer"
           },
           "fingerprint": {
-            "default": "amicus/0.1/schema-90",
+            "default": "amicus/0.1/schema-91",
             "title": "Fingerprint",
             "type": "string"
           },

@@ -151,6 +151,14 @@ _LOCAL_RULES: dict[str, RepairRule] = {
         "The backend CLI refused to start because of a key or value in the user's own CLI "
         "config; fix that setting (the message names it), then retry. No model call was made.",
     ),
+    "approval_pin_overridden": RepairRule(
+        "correct_config",
+        None,
+        False,
+        "The backend's managed requirements disallow the approval policy amicus pins, or "
+        "could not be read to confirm it, so the run was refused; details.reason says which. "
+        "Ask the administrator to allow it, or use another backend. No model call was made.",
+    ),
     "budget_exceeded": RepairRule(
         "reduce_input",
         None,

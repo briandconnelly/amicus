@@ -1,17 +1,22 @@
 #!/usr/bin/env python3
 """A stand-in `codex` executable for end-to-end tests without spend (stdlib only).
 
-Probes: `--version` prints `codex-cli 0.153.4`; `login status` prints `Logged in using
-ChatGPT`; `exec --help` lists every ALWAYS_SEND flag plus `--model`. An `exec` run reads the
-prompt from stdin when the last token is `-`, writes FAKE_CODEX_ANSWER (default: a
-structured review/consult JSON) to the `--output-last-message` path, optionally writes a
-file under `--cd` (FAKE_CODEX_WRITE=relative/path, holding FAKE_CODEX_WRITE_CONTENT, default
-`changed` and a newline; parent directories are created), prints FAKE_CODEX_EVENTS (default: a
-session + token_count JSONL) to stdout and FAKE_CODEX_STDERR to stderr, sleeps
-FAKE_CODEX_SLEEP seconds, and exits FAKE_CODEX_EXIT (default 0). FAKE_CODEX_ARGV_FILE gets
-one JSON line per invocation; FAKE_CODEX_STDIN_FILE receives the prompt.
-FAKE_CODEX_ANSWER_MODE (oversize | symlink | absent) shapes the answer FILE; see
-`_write_answer`."""
+Probes: `--version` prints `codex-cli 0.153.4` (FAKE_CODEX_VERSION overrides the number);
+`login status` prints `Logged in using ChatGPT`; `exec --help` lists every ALWAYS_SEND flag
+plus `--model`. An `exec` run reads the prompt from stdin when the last token is `-`, writes
+FAKE_CODEX_ANSWER (default: a structured review/consult JSON) to the `--output-last-message`
+path, optionally writes a file under `--cd` (FAKE_CODEX_WRITE=relative/path, holding
+FAKE_CODEX_WRITE_CONTENT, default `changed` and a newline; parent directories are created),
+prints FAKE_CODEX_EVENTS (default: a session + token_count JSONL) to stdout and
+FAKE_CODEX_STDERR to stderr, sleeps FAKE_CODEX_SLEEP seconds, and exits FAKE_CODEX_EXIT
+(default 0). FAKE_CODEX_ARGV_FILE gets one JSON line per invocation; FAKE_CODEX_STDIN_FILE
+receives the prompt. FAKE_CODEX_ANSWER_MODE (oversize | symlink | absent) shapes the answer
+FILE; see `_write_answer`.
+
+The managed-requirements probe (#672) prints FAKE_CODEX_STARTUP_CONFIG (default: no
+requirements), sleeps FAKE_CODEX_STARTUP_SLEEP seconds and exits FAKE_CODEX_STARTUP_EXIT
+(default 0). Neither is written to FAKE_CODEX_ARGV_FILE; FAKE_CODEX_PROBE_FILE gets one JSON
+line per probe, holding its argv and cwd."""
 
 from __future__ import annotations
 
@@ -35,6 +40,9 @@ _DEFAULT_ANSWER = json.dumps(
         "assumptions": [],
         "next_steps": [],
     }
+)
+_DEFAULT_STARTUP_CONFIG = json.dumps(
+    {"appServerVersion": "0.153.4", "configRequirements": {"requirements": None}}
 )
 _DEFAULT_EVENTS = (
     '{"type":"session.created","session_id":"sess-fake"}\n'
@@ -66,7 +74,8 @@ def _write_answer(path: Path) -> None:
 def main() -> int:
     argv = sys.argv[1:]
     if argv[:1] == ["--version"]:
-        print("codex-cli 0.153.4")
+        override = os.environ.get("FAKE_CODEX_VERSION")
+        print(f"codex-cli {override}" if override else "codex-cli 0.153.4")
         return 0
     if argv[:2] == ["login", "status"]:
         print("Logged in using ChatGPT")
@@ -77,6 +86,14 @@ def main() -> int:
         rows = [f"      {flag}\n          (fake)" for flag in f"{_ALWAYS} --model".split()]
         print("Usage: codex exec [OPTIONS] [PROMPT]\n\nOptions:\n" + "\n".join(rows))
         return 0
+    if "--print-startup-config" in argv:
+        probe_file = os.environ.get("FAKE_CODEX_PROBE_FILE")
+        if probe_file:
+            with Path(probe_file).open("a", encoding="utf-8") as fh:
+                fh.write(json.dumps({"argv": argv, "cwd": str(Path.cwd())}) + "\n")
+        time.sleep(float(os.environ.get("FAKE_CODEX_STARTUP_SLEEP", "0")))
+        print(os.environ.get("FAKE_CODEX_STARTUP_CONFIG", _DEFAULT_STARTUP_CONFIG))
+        return int(os.environ.get("FAKE_CODEX_STARTUP_EXIT", "0"))
     argv_file = os.environ.get("FAKE_CODEX_ARGV_FILE")
     if argv_file:
         with Path(argv_file).open("a", encoding="utf-8") as fh:

@@ -57,6 +57,9 @@ LOCAL_CODES = frozenset(
         # Codex-local (M1): the user's own CLI config carries a key or value the installed
         # CLI refuses at startup; zero spend. Preserved verbatim, never generalized.
         "user_config_rejected",
+        # Codex-local (#672): codex's managed requirements disallow the approval_policy=never
+        # pin, or could not be read to confirm it; refused pre-spend.
+        "approval_pin_overridden",
         # Claude-local (M4), all preserved verbatim: the best-effort spend threshold stopped
         # the run (a failure envelope on either exit code; MAY have spent, past the threshold) ...
         "budget_exceeded",
@@ -82,6 +85,7 @@ ERROR_CODES: tuple[str, ...] = tuple(
 ErrorCode = Literal[
     "answer_unavailable",
     "api_key_invalid",
+    "approval_pin_overridden",
     "api_key_missing",
     "backend_auth_indeterminate",
     "backend_auth_required",
