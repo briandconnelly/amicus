@@ -74,6 +74,11 @@ def _write_answer(path: Path) -> None:
 def main() -> int:
     argv = sys.argv[1:]
     if argv[:1] == ["--version"]:
+        version_file = os.environ.get("FAKE_CODEX_VERSION_FILE")
+        if version_file:
+            with Path(version_file).open("a", encoding="utf-8") as fh:
+                fh.write(json.dumps({"pid": os.getpid()}) + "\n")
+        time.sleep(float(os.environ.get("FAKE_CODEX_VERSION_SLEEP", "0")))
         override = os.environ.get("FAKE_CODEX_VERSION")
         print(f"codex-cli {override}" if override else "codex-cli 0.153.4")
         return 0
@@ -90,7 +95,9 @@ def main() -> int:
         probe_file = os.environ.get("FAKE_CODEX_PROBE_FILE")
         if probe_file:
             with Path(probe_file).open("a", encoding="utf-8") as fh:
-                fh.write(json.dumps({"argv": argv, "cwd": str(Path.cwd())}) + "\n")
+                fh.write(
+                    json.dumps({"argv": argv, "cwd": str(Path.cwd()), "pid": os.getpid()}) + "\n"
+                )
         time.sleep(float(os.environ.get("FAKE_CODEX_STARTUP_SLEEP", "0")))
         print(os.environ.get("FAKE_CODEX_STARTUP_CONFIG", _DEFAULT_STARTUP_CONFIG))
         return int(os.environ.get("FAKE_CODEX_STARTUP_EXIT", "0"))

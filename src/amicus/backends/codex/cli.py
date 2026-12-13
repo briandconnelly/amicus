@@ -129,6 +129,20 @@ def codex_version(binary: str, timeout_seconds: int = 10) -> str | None:
     return run.stdout.strip() or None
 
 
+async def codex_version_async(binary: str, *, cwd: str, timeout_seconds: int = 10) -> str | None:
+    """`codex_version`, cancellable: the requirements gate runs it on the event loop (#713)."""
+    # stdin_text="": EOF, never the server's own stdin (the MCP stdio channel).
+    run = await runtime.run_async(
+        [binary, *contract.VERSION_ARGS], cwd, timeout_seconds, stdin_text=""
+    )
+    if run.binary_missing or run.timed_out or run.exit_code != 0:
+        return None
+    if run.stdout_truncated or run.stdout_capture_failed:
+        # A partial line could read as a legacy release and waive the probe: unknown instead.
+        return None
+    return run.stdout.strip() or None
+
+
 def login_status(binary: str, timeout_seconds: int = 10) -> tuple[bool | None, str | None]:
     """(logged_in, status detail). None when the probe could not answer."""
     run = runtime.run_sync_capture(
@@ -174,7 +188,7 @@ def approval_pin_refusal(reason: str, detail: str) -> ClassifiedFailure:
     )
 
 
-def check_approval_requirements(
+async def check_approval_requirements(
     binary: str, *, cwd: str, env: dict[str, str], extra_args: tuple[str, ...] = ()
 ) -> ClassifiedFailure | None:
     """Refuse pre-spend when codex's managed requirements disallow the approval pin (#672).
@@ -182,11 +196,14 @@ def check_approval_requirements(
     The caller has ruled out only a legacy release without the probe. Any probe outcome
     other than a well-formed answer fails closed: a run whose pin cannot be
     confirmed is not started. Only the allowlist is ever echoed, never the probe's output.
+    Async so a job cancel kills the probe's process group rather than waiting out its
+    timeout (#713); cancellation propagates and is never read as a refusal.
     """
-    run = runtime.run_sync_capture(
+    run = await runtime.run_async(
         [binary, *contract.requirements_probe_args(extra_args)],
-        timeout_seconds=contract.REQUIREMENTS_PROBE_TIMEOUT_SECONDS,
-        cwd=cwd,
+        cwd,
+        contract.REQUIREMENTS_PROBE_TIMEOUT_SECONDS,
+        stdin_text="",
         env=env,
         max_output_bytes=contract.REQUIREMENTS_PROBE_MAX_BYTES,
     )

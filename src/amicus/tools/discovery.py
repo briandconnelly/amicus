@@ -149,7 +149,8 @@ _IDEMPOTENCY_CODES = [
     "idempotency_in_progress",
     "idempotency_result_unavailable",
 ]
-# What a dry run's call to the backend's validate_request can refuse with (#439), beyond the
+# What a dry run's pre-spend validation (validate_request, then validate_request_async)
+# can refuse with (#439), beyond the
 # invalid_arguments and invalid_reasoning_effort the rows already list: pi's model and auth
 # checks, a refused CODEX_HOME or PI_CODING_AGENT_DIR, and codex's managed-requirements
 # check of its approval pin (#672). backend_not_found is not among
