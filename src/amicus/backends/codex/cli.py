@@ -166,6 +166,66 @@ def login_status(binary: str, timeout_seconds: int = 10) -> tuple[bool | None, s
     return True, detail
 
 
+def _approval_pin_refusal(reason: str, detail: str) -> ClassifiedFailure:
+    return ClassifiedFailure(
+        code=contract.APPROVAL_PIN_OVERRIDDEN_CODE,
+        detail=f"{detail} No model call was made.",
+        details={"reason": reason},
+    )
+
+
+def check_approval_requirements(
+    binary: str, *, cwd: str, env: dict[str, str]
+) -> ClassifiedFailure | None:
+    """Refuse pre-spend when codex's managed requirements disallow the approval pin (#672).
+
+    The caller has already established that the binary advertises the probe. Any probe
+    outcome other than a well-formed answer fails closed: a run whose pin cannot be
+    confirmed is not started. Only the allowlist is ever echoed, never the probe's output.
+    """
+    run = runtime.run_sync_capture(
+        [binary, *contract.requirements_probe_args()],
+        timeout_seconds=contract.REQUIREMENTS_PROBE_TIMEOUT_SECONDS,
+        cwd=cwd,
+        env=env,
+        max_output_bytes=contract.REQUIREMENTS_PROBE_MAX_BYTES,
+    )
+    if run.binary_missing:
+        return None  # the run reports backend_not_found on its own path
+    if run.timed_out:
+        return _approval_pin_refusal(
+            "probe_timeout",
+            "codex's managed-requirements probe timed out, so amicus cannot confirm that "
+            "the approval_policy=never pin holds.",
+        )
+    if run.exit_code != 0:
+        return _approval_pin_refusal(
+            "probe_failed",
+            f"codex's managed-requirements probe exited {run.exit_code}, so amicus cannot "
+            "confirm that the approval_policy=never pin holds.",
+        )
+    if run.stdout_truncated or run.stdout_capture_failed:
+        return _approval_pin_refusal(
+            "probe_malformed",
+            "codex's managed-requirements probe output was too large to read.",
+        )
+    state, allowed = contract.parse_allowed_approval_policies(run.stdout)
+    if state != "ok":
+        return _approval_pin_refusal(
+            "probe_malformed",
+            "codex's managed-requirements probe output did not have the expected shape, so "
+            "amicus cannot confirm that the approval_policy=never pin holds.",
+        )
+    if allowed is None or contract.NEVER_APPROVAL_POLICY in allowed:
+        return None
+    shown = ", ".join(safe_echo(json.dumps(v)) for v in allowed[:8]) or "none"
+    return _approval_pin_refusal(
+        "disallowed",
+        "An administrator's codex requirements disallow approval_policy=never (allowed: "
+        f"{shown}), so codex would replace amicus's pin and could grant escalations.",
+    )
+
+
 _ECHO_MAX_CHARS = 200
 _ECHO_TRUNC_MARKER = "…[truncated]"
 

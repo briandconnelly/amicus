@@ -100,6 +100,7 @@ _COMMON_PAID_CODES = [
     "cli_contract_changed",
     "extra_args_rejected",
     "user_config_rejected",
+    "approval_pin_overridden",
     "budget_exceeded",
     "claude_permission_error",
     "api_key_invalid",
@@ -150,10 +151,16 @@ _IDEMPOTENCY_CODES = [
 ]
 # What a dry run's call to the backend's validate_request can refuse with (#439), beyond the
 # invalid_arguments and invalid_reasoning_effort the rows already list: pi's model and auth
-# checks, and a refused CODEX_HOME or PI_CODING_AGENT_DIR. backend_not_found is not among
+# checks, a refused CODEX_HOME or PI_CODING_AGENT_DIR, and codex's managed-requirements
+# check of its approval pin (#672). backend_not_found is not among
 # them: the paid call checks the binary after validating, and binary readiness is what
 # amicus_backends reports.
-_PREVIEW_VALIDATION_CODES = ["invalid_model", "backend_auth_required", "user_config_rejected"]
+_PREVIEW_VALIDATION_CODES = [
+    "invalid_model",
+    "backend_auth_required",
+    "user_config_rejected",
+    "approval_pin_overridden",
+]
 TOOL_DETAILS: dict[str, dict[str, Any]] = {
     "amicus_consult": {
         "cost": "active",

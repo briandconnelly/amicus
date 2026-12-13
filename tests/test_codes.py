@@ -52,6 +52,7 @@ def test_error_codes_cover_the_universal_taxonomy_and_generalized_backend_codes(
                 "backend_unavailable",
                 "feature_unsupported",
                 "user_config_rejected",
+                "approval_pin_overridden",
                 "budget_exceeded",
                 "claude_permission_error",
                 "api_key_invalid",

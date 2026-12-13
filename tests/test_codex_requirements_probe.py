@@ -1,0 +1,219 @@
+"""The managed-requirements check of codex's approval pin (#672), spend-free: the parser, the
+probe against the fake codex, the help gate, and an MCP call that is refused before exec."""
+
+from __future__ import annotations
+
+import json
+
+import pytest
+from fastmcp import Client
+
+from amicus import config, server
+from amicus.backends import codex as codex_backend
+from amicus.backends.codex import cli, contract
+from amicus.registry import BackendRegistry
+
+_ALLOWS_ONLY_ON_REQUEST = json.dumps(
+    {
+        "appServerVersion": "0.177.4",
+        "configRequirements": {"requirements": {"allowedApprovalPolicies": ["on-request"]}},
+    }
+)
+_ALLOWS_NEVER = json.dumps(
+    {
+        "appServerVersion": "0.177.4",
+        "configRequirements": {
+            "requirements": {"allowedApprovalPolicies": ["on-request", "never"]}
+        },
+    }
+)
+
+
+# --- the parser ------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("stdout", "expected"),
+    [
+        ('{"configRequirements": {"requirements": null}}', ("ok", None)),
+        (
+            '{"configRequirements": {"requirements": {"allowedApprovalPolicies": null}}}',
+            ("ok", None),
+        ),
+        (_ALLOWS_ONLY_ON_REQUEST, ("ok", ["on-request"])),
+        (_ALLOWS_NEVER, ("ok", ["on-request", "never"])),
+        # A key that is missing is not the same as a key that is null.
+        ("{}", ("malformed", None)),
+        ('{"configRequirements": {}}', ("malformed", None)),
+        ('{"configRequirements": {"requirements": {}}}', ("malformed", None)),
+        (
+            '{"configRequirements": {"requirements": {"allowedApprovalPolicies": "never"}}}',
+            ("malformed", None),
+        ),
+        ('{"error": {"message": "cloud policy unavailable"}}', ("malformed", None)),
+        ("not json", ("malformed", None)),
+        ("[]", ("malformed", None)),
+    ],
+)
+def test_parse_allowed_approval_policies(stdout, expected):
+    assert contract.parse_allowed_approval_policies(stdout) == expected
+
+
+def test_probe_argv_carries_the_pin_and_no_strict_config():
+    args = contract.requirements_probe_args()
+    assert args == ("-c", 'approval_policy="never"', "app-server", "--print-startup-config")
+    assert contract.STRICT_CONFIG_FLAG not in args
+
+
+# --- the probe against the fake codex --------------------------------------------------------
+
+
+@pytest.fixture
+def probe_env(monkeypatch, tmp_path):
+    for key in (
+        "FAKE_CODEX_STARTUP_CONFIG",
+        "FAKE_CODEX_STARTUP_EXIT",
+        "FAKE_CODEX_STARTUP_SLEEP",
+        "FAKE_CODEX_NO_STARTUP_CONFIG",
+    ):
+        monkeypatch.delenv(key, raising=False)
+    monkeypatch.setenv("FAKE_CODEX_PROBE_FILE", str(tmp_path / "probe.jsonl"))
+    return monkeypatch
+
+
+def _check(fake_codex, tmp_path):
+    import os
+
+    return cli.check_approval_requirements(str(fake_codex), cwd=str(tmp_path), env=dict(os.environ))
+
+
+def test_no_requirements_pass(fake_codex, tmp_path, probe_env):
+    assert _check(fake_codex, tmp_path) is None
+    (line,) = (tmp_path / "probe.jsonl").read_text().splitlines()
+    probe = json.loads(line)
+    assert probe["argv"] == list(contract.requirements_probe_args())
+    # The probe reads requirements relative to its cwd, so it runs in the run's cwd.
+    assert probe["cwd"] == str(tmp_path.resolve())
+
+
+def test_an_allowlist_with_never_passes(fake_codex, tmp_path, probe_env):
+    probe_env.setenv("FAKE_CODEX_STARTUP_CONFIG", _ALLOWS_NEVER)
+    assert _check(fake_codex, tmp_path) is None
+
+
+def test_an_allowlist_without_never_is_refused(fake_codex, tmp_path, probe_env):
+    probe_env.setenv("FAKE_CODEX_STARTUP_CONFIG", _ALLOWS_ONLY_ON_REQUEST)
+    failure = _check(fake_codex, tmp_path)
+    assert failure is not None
+    assert failure.code == "approval_pin_overridden"
+    assert failure.details == {"reason": "disallowed"}
+    assert '"on-request"' in failure.detail
+    assert "No model call was made." in failure.detail
+
+
+@pytest.mark.parametrize(
+    ("env", "reason"),
+    [
+        ({"FAKE_CODEX_STARTUP_EXIT": "1"}, "probe_failed"),
+        ({"FAKE_CODEX_STARTUP_CONFIG": "garbage"}, "probe_malformed"),
+        ({"FAKE_CODEX_STARTUP_CONFIG": "{}"}, "probe_malformed"),
+    ],
+)
+def test_a_probe_that_cannot_answer_fails_closed(fake_codex, tmp_path, probe_env, env, reason):
+    for key, value in env.items():
+        probe_env.setenv(key, value)
+    failure = _check(fake_codex, tmp_path)
+    assert failure is not None
+    assert failure.code == "approval_pin_overridden"
+    assert failure.details == {"reason": reason}
+
+
+def test_a_probe_that_times_out_fails_closed(fake_codex, tmp_path, probe_env):
+    probe_env.setenv("FAKE_CODEX_STARTUP_SLEEP", "5")
+    probe_env.setattr(contract, "REQUIREMENTS_PROBE_TIMEOUT_SECONDS", 1)
+    failure = _check(fake_codex, tmp_path)
+    assert failure is not None
+    assert failure.details == {"reason": "probe_timeout"}
+
+
+def test_a_missing_binary_is_left_to_backend_not_found(tmp_path):
+    missing = tmp_path / "no-such-codex"
+    assert cli.check_approval_requirements(str(missing), cwd=str(tmp_path), env={}) is None
+
+
+# --- end to end: refused before exec, and help-gated -----------------------------------------
+
+
+@pytest.fixture
+def make_app(tmp_path, fake_codex, probe_env):
+    """Build the app only after a test has set the fake's env: the registry's load-time
+    checks already read (and cache) `app-server --help`."""
+    probe_env.setenv("AMICUS_CODEX_BIN", str(fake_codex))
+    probe_env.setenv("AMICUS_STATE_DIR", str(tmp_path / "state"))
+    probe_env.setenv("FAKE_CODEX_ARGV_FILE", str(tmp_path / "argv.jsonl"))
+    probe_env.setenv("FAKE_CODEX_STDIN_FILE", str(tmp_path / "prompt.txt"))
+    for key in ("FAKE_CODEX_EXIT", "FAKE_CODEX_STDERR", "FAKE_CODEX_ANSWER", "FAKE_CODEX_EVENTS"):
+        probe_env.delenv(key, raising=False)
+
+    def build():
+        settings = config.settings()
+        return server.create_app(
+            settings, BackendRegistry.load(settings.enabled_backends, entry_points=())
+        )
+
+    return build
+
+
+def _exec_lines(tmp_path):
+    p = tmp_path / "argv.jsonl"
+    return p.read_text().splitlines() if p.exists() else []
+
+
+async def _consult(app, tmp_path):
+    async with Client(app) as c:
+        return await c.call_tool(
+            "amicus_consult",
+            {"backend": "codex", "question": "why?", "workspace_root": str(tmp_path)},
+            raise_on_error=False,
+        )
+
+
+async def test_a_disallowed_pin_is_refused_before_exec(make_app, tmp_path, probe_env):
+    probe_env.setenv("FAKE_CODEX_STARTUP_CONFIG", _ALLOWS_ONLY_ON_REQUEST)
+    result = await _consult(make_app(), tmp_path)
+    assert result.is_error
+    error = result.structured_content["error"]
+    assert error["code"] == "approval_pin_overridden"
+    assert error["backend"] == "codex"
+    assert error["details"]["reason"] == "disallowed"
+    assert error["repair"]["next_step"] == "correct_config"
+    assert _exec_lines(tmp_path) == []
+    # The prompt never reached a codex process.
+    assert not (tmp_path / "prompt.txt").exists()
+
+
+async def test_an_allowed_pin_runs(make_app, tmp_path, probe_env):
+    probe_env.setenv("FAKE_CODEX_STARTUP_CONFIG", _ALLOWS_NEVER)
+    result = await _consult(make_app(), tmp_path)
+    assert not result.is_error
+    assert len(_exec_lines(tmp_path)) == 1
+    assert (tmp_path / "probe.jsonl").exists()
+
+
+async def test_a_cli_without_the_probe_runs_unchecked(make_app, tmp_path, probe_env):
+    # codex 0.152-0.169: no --print-startup-config, so the run goes ahead as before (the
+    # disclosure names that gap) and no probe is spawned.
+    probe_env.setenv("FAKE_CODEX_NO_STARTUP_CONFIG", "1")
+    probe_env.setenv("FAKE_CODEX_STARTUP_CONFIG", _ALLOWS_ONLY_ON_REQUEST)
+    result = await _consult(make_app(), tmp_path)
+    assert not result.is_error
+    assert len(_exec_lines(tmp_path)) == 1
+    assert not (tmp_path / "probe.jsonl").exists()
+
+
+def test_the_disclosure_names_the_check_and_both_gaps():
+    fact = contract.APPROVAL_POLICY_FACT
+    assert "amicus does not detect that." not in fact.split("Two gaps remain")[0]
+    assert "0.170" in fact and "0.152 through 0.169" in fact and "managed_config.toml" in fact
+    assert fact in contract.CONTRACT.readonly_honesty_statement
+    assert "approval_pin_overridden" in codex_backend.LOCAL_CODES

@@ -11,7 +11,7 @@ import tempfile
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from amicus.backends.codex import cli, normalize
+from amicus.backends.codex import cli, contract, normalize
 from amicus.backends.codex.binary import BinaryNotFoundError
 from amicus.backends.codex.config import reasoning_effort_shape_error, sandbox_for_kind
 from amicus.backends.codex.models import CodexModels
@@ -38,10 +38,19 @@ _INSTRUCTION_KINDS = frozenset({"consult", "review_changes"})
 
 
 class CodexBackend:
-    def __init__(self, config: CodexConfig, binary: CodexBinary, help_probe: HelpProbe) -> None:
+    def __init__(
+        self,
+        config: CodexConfig,
+        binary: CodexBinary,
+        help_probe: HelpProbe,
+        app_server_help_probe: HelpProbe | None = None,
+    ) -> None:
         self._config = config
         self._binary = binary
         self._help_probe = help_probe
+        # `codex app-server --help`, which says whether the requirements probe exists
+        # (#672). None only for a direct construction that opts out of the check.
+        self._app_server_help_probe = app_server_help_probe
 
     # --- resolution the adapter and the classifier must agree on ----------------------------
     def _sandbox(self, request: RunRequest) -> str:
@@ -110,7 +119,25 @@ class CodexBackend:
                     detail=f"instructions_append {boundary[0]}",
                     details={"field": "instructions_append"},
                 )
-        return None
+        return self._approval_requirements_refusal(request)
+
+    def _approval_requirements_refusal(self, request: RunRequest) -> ClassifiedFailure | None:
+        """Every codex run is model-bearing and carries the approval pin, so every run is
+        checked. A binary without the probe (codex 0.152-0.169) runs as before: the
+        disclosure names that gap. An unresolved binary is left to backend_not_found."""
+        if self._app_server_help_probe is None:
+            return None
+        binary = self._binary.resolve()
+        if binary is None:
+            return None
+        support = self._app_server_help_probe.flag_support()
+        if contract.PRINT_STARTUP_CONFIG_FLAG not in support.supported:
+            return None
+        return cli.check_approval_requirements(
+            binary,
+            cwd=request.cwd,
+            env=self.scrub_env(dict(os.environ), request.config_mode),
+        )
 
     @contextlib.asynccontextmanager
     async def prepare(self, request: RunRequest) -> AsyncGenerator[PreparedRun]:

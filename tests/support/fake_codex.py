@@ -11,7 +11,13 @@ session + token_count JSONL) to stdout and FAKE_CODEX_STDERR to stderr, sleeps
 FAKE_CODEX_SLEEP seconds, and exits FAKE_CODEX_EXIT (default 0). FAKE_CODEX_ARGV_FILE gets
 one JSON line per invocation; FAKE_CODEX_STDIN_FILE receives the prompt.
 FAKE_CODEX_ANSWER_MODE (oversize | symlink | absent) shapes the answer FILE; see
-`_write_answer`."""
+`_write_answer`.
+
+The managed-requirements probe (#672): `app-server --help` lists `--print-startup-config`
+unless FAKE_CODEX_NO_STARTUP_CONFIG is set; the probe prints FAKE_CODEX_STARTUP_CONFIG (default:
+no requirements), sleeps FAKE_CODEX_STARTUP_SLEEP seconds and exits FAKE_CODEX_STARTUP_EXIT
+(default 0). Neither is written to FAKE_CODEX_ARGV_FILE; FAKE_CODEX_PROBE_FILE gets one JSON
+line per probe, holding its argv and cwd."""
 
 from __future__ import annotations
 
@@ -35,6 +41,9 @@ _DEFAULT_ANSWER = json.dumps(
         "assumptions": [],
         "next_steps": [],
     }
+)
+_DEFAULT_STARTUP_CONFIG = json.dumps(
+    {"appServerVersion": "0.153.4", "configRequirements": {"requirements": None}}
 )
 _DEFAULT_EVENTS = (
     '{"type":"session.created","session_id":"sess-fake"}\n'
@@ -77,6 +86,20 @@ def main() -> int:
         rows = [f"      {flag}\n          (fake)" for flag in f"{_ALWAYS} --model".split()]
         print("Usage: codex exec [OPTIONS] [PROMPT]\n\nOptions:\n" + "\n".join(rows))
         return 0
+    if argv[:2] == ["app-server", "--help"]:
+        rows = ["      --listen <URL>\n          (fake)"]
+        if not os.environ.get("FAKE_CODEX_NO_STARTUP_CONFIG"):
+            rows.append("      --print-startup-config\n          (fake)")
+        print("Usage: codex app-server [OPTIONS]\n\nOptions:\n" + "\n".join(rows))
+        return 0
+    if "--print-startup-config" in argv:
+        probe_file = os.environ.get("FAKE_CODEX_PROBE_FILE")
+        if probe_file:
+            with Path(probe_file).open("a", encoding="utf-8") as fh:
+                fh.write(json.dumps({"argv": argv, "cwd": str(Path.cwd())}) + "\n")
+        time.sleep(float(os.environ.get("FAKE_CODEX_STARTUP_SLEEP", "0")))
+        print(os.environ.get("FAKE_CODEX_STARTUP_CONFIG", _DEFAULT_STARTUP_CONFIG))
+        return int(os.environ.get("FAKE_CODEX_STARTUP_EXIT", "0"))
     argv_file = os.environ.get("FAKE_CODEX_ARGV_FILE")
     if argv_file:
         with Path(argv_file).open("a", encoding="utf-8") as fh:
