@@ -21,9 +21,12 @@ it is a stop threshold checked between model calls, not a ceiling. A run can exc
 one model call, or by one whole compaction, which pi runs as up to two summary calls with
 its own retries and reports only once they are done.
 
-It fails closed. A cost pi did not get from the provider (`totalFromProvider` not true: pi
-priced it from its own table, or not at all) cannot be measured against the cap, so a run
-that would continue past such a call is stopped as `unverifiable`; so is one with a stream
+It fails closed. On the default `provider` basis a cost pi did not get from the provider
+(`totalFromProvider` not true: pi priced it from its own table, or not at all) cannot be
+measured against the cap, so a run that would continue past such a call is stopped as
+`unverifiable`. On the opt-in `estimate` basis (#716) such a call counts at pi's own
+positive price instead, and only a call with neither figure (pi's zero, which it writes for
+an unpriced model and for the usage of a run it aborted) is unverifiable; so is one with a stream
 line cut at the capture cap, since what it held is lost. A total that is not a finite,
 non-negative number is no measurement either: NaN would make every later comparison false
 and a negative one would refund the cap. A line that names one of these events and does
@@ -39,6 +42,11 @@ from dataclasses import dataclass
 from amicus.sdk.core import streamcap
 
 BUDGET = "budget"
+# What the cap measures (#716): `provider`, the default, counts only provider-reported cost;
+# `estimate` falls back to pi's own price for a call whose provider reported none.
+PROVIDER_BASIS = "provider"
+ESTIMATE_BASIS = "estimate"
+BASES = (PROVIDER_BASIS, ESTIMATE_BASIS)
 UNVERIFIABLE = "budget_unverifiable"
 REASONS = frozenset({BUDGET, UNVERIFIABLE})
 # A stop of work pi starts after the run has settled: the answer stands (#454 review).
@@ -84,7 +92,8 @@ def estimated_cost(usage: object) -> float | None:
     """The cost pi priced one model call at from its own table (#710), or None when the
     provider reported it, or pi's figure is not a positive finite number. Zero is not a
     price: pi spells both an unpriced model and the empty usage it puts on a run it
-    aborted as zero, so a zero is unknown, never free. Never used against the cap."""
+    aborted as zero, so a zero is unknown, never free. Measured against the cap only on the
+    `estimate` basis."""
     cost = usage.get("cost") if isinstance(usage, dict) else None
     if not isinstance(cost, dict) or cost.get("totalFromProvider") is True:
         return None
@@ -92,11 +101,21 @@ def estimated_cost(usage: object) -> float | None:
     return total if total else None
 
 
+def call_cost(usage: object, basis: str) -> float | None:
+    """One call's cost as the cap on `basis` measures it, or None when it cannot. A
+    provider figure always wins, and a malformed one is never replaced by an estimate."""
+    cost = provider_cost(usage)
+    if cost is None and basis == ESTIMATE_BASIS:
+        return estimated_cost(usage)
+    return cost
+
+
 @dataclass
 class SpendProbe:
     """One run's running spend; a fresh instance per run (`PreparedRun.stop_on_line`)."""
 
     cap_usd: float
+    basis: str = PROVIDER_BASIS
     spent_usd: float = 0.0
     unverified: bool = False
     # The stopReason of the latest assistant message, which says whether a compaction
@@ -134,7 +153,9 @@ class SpendProbe:
             return self._verdict()
         if kind == "compaction_end":
             result = event.get("result")
-            if isinstance(result, dict) and "usage" in result:
+            if isinstance(result, dict):
+                # A completed compaction with no usage spent an unknown amount (#716 review);
+                # a failed one carries no result and counts nothing.
                 self._count(result.get("usage"))
             # pi calls agent.continue() after a compaction that will retry, with no other event
             # first, so this is the last point before that call (#454 review).
@@ -164,7 +185,7 @@ class SpendProbe:
         return BUDGET if self.spent_usd >= self.cap_usd else None
 
     def _count(self, usage: object) -> None:
-        cost = provider_cost(usage)
+        cost = call_cost(usage, self.basis)
         if cost is None:
             self.unverified = True
         else:

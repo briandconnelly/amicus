@@ -199,8 +199,10 @@ from pi's stream, where a whole context compaction also counts as one step), so
 `meta.usage.cost_usd` can exceed `max_budget_usd`; read the threshold as a
 stop, never as a ceiling. pi has no cap unless one is passed or `AMICUS_PI_MAX_BUDGET_USD` is
 set, and a capped pi run is also stopped when a call's cost was not reported by the provider:
-the cap never runs on pi's own estimate, so such a stop can report an estimated `cost_usd`
-below the cap.
+by default the cap never runs on pi's own estimate, so such a stop can report an estimated
+`cost_usd` below the cap. Passing `backend_options.budget_basis: "estimate"` lets the cap count
+pi's own price for such a call, a weaker measure because the price table can be wrong; offer it
+to the user rather than choosing it for them. The stop's message names the basis it measured on.
 
 A backend a verb does not accept — a delegate routed to `claude`, for example, or any id outside
 the tool's `backend` enum, in-tree or not — is rejected at the boundary as `invalid_arguments` with

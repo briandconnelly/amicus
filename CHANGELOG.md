@@ -31,12 +31,21 @@ per-change, as its own lead says.
   not) and `peak_input_tokens` (the largest single assistant prompt, cache included) show why a
   run's input dwarfs its output; they are `null` on codex and claude. A capture loss anywhere in
   pi's stream now makes every whole-run usage figure `null`, since the lost line may have been a
-  model call. `max_budget_usd` still measures only provider-reported cost, so a capped pi run still
+  model call. `max_budget_usd` still measures only provider-reported cost by default, so a capped pi run still
   makes no further model call after a self-priced one, though a finished answer stands. `RESULT_FORMAT` moves to 14, since a stored result
   carries the new fields.
+- **Surface:** pi gains `backend_options.budget_basis`, `provider` (the default) or `estimate`
+  (#716). On `estimate`, `max_budget_usd` counts pi's own per-call price for a call whose provider
+  reported no cost, so the cap works on every priced model rather than only on OpenRouter. It is a
+  weaker cap, since pi's price table can be stale or wrong; a call with neither figure, including
+  pi's zero for an unpriced model or an aborted run, still stops the run as unverifiable. A
+  `budget_exceeded` message now says which basis the cap measured on, and the resolved basis rides
+  `meta.backend_details.budget_basis`.
 
 ### Fixed
 
+- pi's spend cap now stops a run as unverifiable after a completed compaction that reports no
+  usage, rather than continuing on an incomplete total (#716).
 - **Breaking:** on codex 0.170 and later, amicus now reads codex's composed managed
   requirements (`codex app-server --print-startup-config`) before every run, and refuses the
   run pre-spend with the new codex-local code `approval_pin_overridden` when they disallow

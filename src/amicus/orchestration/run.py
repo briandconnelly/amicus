@@ -372,6 +372,7 @@ def build_request(
         sanitize_aliases=aliases,
         instructions_append=spec.instructions_append,
         require_model_flag=spec.require_model_flag,
+        budget_basis=spec.options.get("budget_basis"),
     )
 
 

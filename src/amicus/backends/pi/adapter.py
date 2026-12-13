@@ -141,6 +141,10 @@ class PiBackend:
         return request.budget_usd if request.budget_usd is not None else self._config.max_budget_usd
 
     @staticmethod
+    def _basis(request: RunRequest) -> str:
+        return request.budget_basis or budget.PROVIDER_BASIS
+
+    @staticmethod
     def _read_only(request: RunRequest) -> bool:
         # Fail closed: the tool allowlist is the only thing making a pi consult read-only,
         # so only the explicit write posture, or a delegate with none set, drops it.
@@ -394,7 +398,9 @@ class PiBackend:
             if len(request.cwd) >= runtime.MIN_ORPHAN_MARKER_LENGTH
             else None,
             stop_on_line=(
-                budget.SpendProbe(cap) if (cap := self._budget(request)) is not None else None
+                budget.SpendProbe(cap, self._basis(request))
+                if (cap := self._budget(request)) is not None
+                else None
             ),
         )
 
@@ -462,7 +468,7 @@ class PiBackend:
                 return None
             return ClassifiedFailure(code="empty_response", detail=EMPTY_RESPONSE_DETAIL)
         if run.stop_reason in budget.REASONS:
-            return cli.budget_failure(run.stop_reason, self._budget(request))
+            return cli.budget_failure(run.stop_reason, self._budget(request), self._basis(request))
         if normalize.failed_stop(self._events(outcome)) is not None:
             return self._classify(outcome, request)
         if run.exit_code != 0 or run.timed_out or run.binary_missing:

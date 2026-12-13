@@ -539,6 +539,17 @@ descriptions are byte for byte what they were. All eight are now assembled from 
 so that tests/test_twin_disclosures.py can compare the twins, which costs nothing on the
 wire. Measured on the wire. MEASURED and BUDGET both move up by the 216 bytes, so the budget
 keeps no headroom.
+
+The schema-93 raise (+1910 bytes on every profile: all 123088 -> 124998) is #716, pi's
+`backend_options.budget_basis`, and it is 191 bytes on each of the ten tools that carry the
+closed `backend_options` object, which every tool inlines rather than referencing. The new
+property, its two-value enum with a null branch, and a one-line description that sends the
+detail to amicus://params are most of it; the rest is the `backend_options` summary naming the
+key, which stays inside its 200-byte ceiling only by shortening "A key or value the backend
+rejects" to "A rejected key or value". A first draft of the property description, which
+explained both bases inline, cost 3300 bytes, and that explanation now lives in the params
+contract. Measured on the wire. MEASURED and BUDGET both move up by the 1910 bytes, so the
+budget keeps no headroom.
 """
 
 from __future__ import annotations
@@ -549,10 +560,10 @@ from tests.conftest import spawned_server_env
 from amicus import manifest
 
 MEASURED: dict[str, int] = {
-    "all": 123088,
-    "codex": 123096,
-    "codex-pi": 123088,
-    "claude": 123088,
+    "all": 124998,
+    "codex": 125006,
+    "codex-pi": 124998,
+    "claude": 124998,
 }
 # The budget is a literal, not MEASURED rounded up to the next kilobyte as it was until
 # 2026-09-14. The rounding left up to 1 KB of growth per bucket that no PR had to own, and
@@ -562,10 +573,10 @@ MEASURED: dict[str, int] = {
 # Any growth now fails until a PR raises BUDGET and says why; a shrink passes and shows as
 # drift against MEASURED. Raising one means re-measuring and moving both.
 BUDGET: dict[str, int] = {
-    "all": 123088,
-    "codex": 123096,
-    "codex-pi": 123088,
-    "claude": 123088,
+    "all": 124998,
+    "codex": 125006,
+    "codex-pi": 124998,
+    "claude": 124998,
 }
 
 

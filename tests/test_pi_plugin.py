@@ -63,8 +63,9 @@ def test_options_carry_the_configured_defaults():
         }
     )
     by_name = {o.name: o for o in plugin.options}
-    assert set(by_name) == {"max_budget_usd", "model", "reasoning_effort"}
+    assert set(by_name) == {"max_budget_usd", "budget_basis", "model", "reasoning_effort"}
     assert by_name["max_budget_usd"].default is None
+    assert by_name["budget_basis"].default == "provider"
     assert by_name["model"].default == MODEL and by_name["reasoning_effort"].default == "high"
 
 

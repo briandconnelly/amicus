@@ -56,7 +56,8 @@ ENV = EnvNamespace(
             f"{PREFIX}MAX_BUDGET_USD",
             "Default backend_options.max_budget_usd (0.01-5.00) for pi. Unset, the default, "
             "means no cap. amicus enforces it from pi's stream between model calls and stops a "
-            "run whose spend the provider did not report.",
+            "run whose spend the provider did not report, unless the call passes "
+            'backend_options.budget_basis "estimate".',
             None,
         ),
         EnvVar(

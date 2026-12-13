@@ -264,6 +264,7 @@ def test_a_stopped_run_is_budget_exceeded(reason, phrase):
     assert failure is not None and failure.code == "budget_exceeded"
     assert phrase in failure.detail and "0.50 USD" in failure.detail
     assert failure.details == {"field": "backend_options.max_budget_usd"}
+    assert "provider-reported cost only" in failure.detail
 
 
 def test_the_spend_so_far_rides_usage():
@@ -384,3 +385,95 @@ async def test_a_stop_lands_before_a_quick_next_call(tmp_path):
     )
     assert run.stop_reason == budget.BUDGET
     assert run.stdout.count("message_end") == 1
+
+
+# --- the budget basis (#716) ----------------------------------------------------------------
+
+E = budget.ESTIMATE_BASIS
+
+
+def test_estimate_basis_counts_pi_own_price():
+    probe = budget.SpendProbe(1.0, E)
+    assert probe(_end("toolUse", 0.4, from_provider=False)) is None
+    assert probe(_end("toolUse", 0.7, from_provider=False)) == budget.BUDGET
+    assert probe.spent_usd == pytest.approx(1.1)
+
+
+def test_provider_basis_still_fails_closed_on_pi_own_price():
+    probe = budget.SpendProbe(1.0)
+    assert probe(_end("toolUse", 0.4, from_provider=False)) == budget.UNVERIFIABLE
+
+
+def test_estimate_basis_mixes_provider_and_estimate_calls():
+    probe = budget.SpendProbe(1.0, E)
+    assert probe(_end("toolUse", 0.3)) is None
+    assert probe(_end("toolUse", 0.3, from_provider=False)) is None
+    assert probe(_end("toolUse", 0.4)) == budget.BUDGET
+
+
+@pytest.mark.parametrize("cost", [0, None])
+def test_estimate_basis_is_unverifiable_without_a_positive_self_price(cost):
+    # pi writes zero for an unpriced model and for an aborted run's usage.
+    probe = budget.SpendProbe(5.0, E)
+    assert probe(_end("toolUse", cost, from_provider=False)) == budget.UNVERIFIABLE
+
+
+def test_estimate_basis_keeps_a_provider_zero_and_never_replaces_a_bad_provider_figure():
+    probe = budget.SpendProbe(1.0, E)
+    assert probe(_end("toolUse", 0)) is None
+    assert probe(_end("toolUse", float("nan"))) == budget.UNVERIFIABLE
+
+
+def test_an_aborted_final_message_is_let_through_on_either_basis():
+    for basis in budget.BASES:
+        assert budget.SpendProbe(0.1, basis)(_end("aborted", 0, from_provider=False)) is None
+
+
+def test_estimate_basis_counts_a_self_priced_compaction():
+    probe = budget.SpendProbe(0.5, E)
+    usage = {"cost": {"total": 0.6, "totalFromProvider": False}}
+    end = {"type": "compaction_end", "result": {"usage": usage}, "willRetry": True}
+    assert probe(pf.line(end)) == budget.BUDGET
+
+
+@pytest.mark.parametrize("basis", budget.BASES)
+def test_a_completed_compaction_without_usage_is_unverifiable(basis):
+    probe = budget.SpendProbe(5.0, basis)
+    end = {"type": "compaction_end", "result": {}, "willRetry": True}
+    assert probe(pf.line(end)) == budget.UNVERIFIABLE
+
+
+async def test_the_adapter_hands_the_probe_the_requested_basis():
+    backend = pf.make_backend()
+    async with backend.prepare(_req(budget_usd=0.25, budget_basis=E)) as prep:
+        assert isinstance(prep.stop_on_line, budget.SpendProbe)
+        assert prep.stop_on_line.basis == E
+    async with backend.prepare(_req(budget_usd=0.25)) as prep:
+        assert isinstance(prep.stop_on_line, budget.SpendProbe)
+        assert prep.stop_on_line.basis == budget.PROVIDER_BASIS
+
+
+async def test_a_basis_without_a_cap_creates_no_probe():
+    async with pf.make_backend().prepare(_req(budget_basis=E)) as prep:
+        assert prep.stop_on_line is None
+
+
+@pytest.mark.parametrize(
+    ("reason", "phrase"),
+    [(budget.BUDGET, "max-budget threshold"), (budget.UNVERIFIABLE, "raising the cap cannot")],
+)
+def test_an_estimate_basis_stop_names_its_basis(reason, phrase):
+    stream = pf.SESSION + _end("toolUse", 0.6, from_provider=False)
+    run = CommandRun(stream, "", -9, 5, False, stop_reason=reason)
+    failure = pf.make_backend().inspect_outcome(
+        RunOutcome(run=run, events=stream), _req(budget_usd=0.5, budget_basis=E)
+    )
+    assert failure is not None and failure.code == "budget_exceeded"
+    assert phrase in failure.detail
+    assert "falling back to pi's own price estimate" in failure.detail
+
+
+def test_budget_basis_is_a_pi_option_defaulting_to_provider():
+    specs = {s.name: s for s in options_for(pc.load_config({}))}
+    assert specs["budget_basis"].default == budget.PROVIDER_BASIS
+    assert specs["budget_basis"].maps_to == "budget_basis"

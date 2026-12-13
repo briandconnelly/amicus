@@ -62,6 +62,7 @@ def test_supported_versions_and_version_parsing():
 def test_no_isolation_option():
     assert {o.name for o in options_for(pc.load_config({}))} == {
         "max_budget_usd",
+        "budget_basis",
         "model",
         "reasoning_effort",
     }
