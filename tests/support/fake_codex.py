@@ -74,7 +74,8 @@ def _write_answer(path: Path) -> None:
 def main() -> int:
     argv = sys.argv[1:]
     if argv[:1] == ["--version"]:
-        print(f"codex-cli {os.environ.get('FAKE_CODEX_VERSION', '0.153.4')}")
+        override = os.environ.get("FAKE_CODEX_VERSION")
+        print(f"codex-cli {override}" if override else "codex-cli 0.153.4")
         return 0
     if argv[:2] == ["login", "status"]:
         print("Logged in using ChatGPT")
