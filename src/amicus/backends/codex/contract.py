@@ -26,7 +26,12 @@ pin probes; 0.172.0 the same zero-spend checks against 0.171.0, including the mo
 catalog of every model in KNOWN_MODEL_SLUGS with both controls passing on both binaries, the
 served catalog and upstream's SandboxWorkspaceWrite struct, plus the spending workspace-write
 network and writable-roots pin probes; 0.174.0 the same zero-spend checks against 0.172.0,
-but not the spending pin probes).
+but not the spending pin probes; 0.177.4 the same zero-spend checks against 0.174.0, with the
+override form of the strict-config grammar reworded and the pins-and-disables probe stopping at
+a local `Not logged in` refusal instead of the 401, the served catalog, upstream's
+SandboxWorkspaceWrite struct and the requirements-probe surface, and the model-facing tool
+catalog of every model in KNOWN_MODEL_SLUGS with both controls passing on both binaries, the
+goals control reading 0.177.4's `goals.`-namespaced goal tools; not the spending pin probes).
 
 Every assumption amicus makes about the `codex` CLI — subcommands, flags, sandbox values,
 config keys it pins, the event/result extraction surface, and the stderr phrasings that
@@ -71,7 +76,8 @@ VALID_SANDBOXES = (SANDBOX_READ_ONLY, SANDBOX_WORKSPACE_WRITE, SANDBOX_DANGER_FU
 # channel outside the sandbox); sleep_tool (0.152+, a native sleep of up to 12h that can
 # burn a run's budget into `timeout`; 0.154.0's gpt-6-astra advertises `clock`, so its default
 # exec path offers `clock.sleep`); and goals (#222: `stable` on 0.152.0, 0.153.4, 0.154.0,
-# 0.155.1, 0.156.1, 0.157.0, 0.157.1 through 0.167.0, 0.169.0, 0.171.0, 0.172.0 and 0.174.0, and
+# 0.155.1, 0.156.1, 0.157.0, 0.157.1 through 0.167.0, 0.169.0, 0.171.0, 0.172.0, 0.174.0 and
+# 0.177.4, and
 # 0.156.1 onward also offers its create/get/update_goal tools to gpt-5.5).
 # Under the `--ephemeral` amicus always sends, create_goal is refused ("Goal tools require a
 # persistent thread"); on a persistent thread an active goal can make exec send a "continue
@@ -274,15 +280,27 @@ PLUGIN_OWNED_CONFIG_KEYS = frozenset(
 # --- Strict-config rejection grammar ------------------------------------------------------
 # Two stderr shapes for an unknown key (verified live on 0.148.0): an OVERRIDE form naming a
 # key from argv, and a FILE form naming a key in a user-owned config file. Anchored to whole
-# lines and matched on stderr ALONE so model-produced text cannot impersonate it.
+# lines and matched on stderr ALONE so model-produced text cannot impersonate it. codex 0.177
+# rewords the OVERRIDE form (observed on 0.177.4, `utils/cli/src/config_override.rs` at
+# rust-v0.177.4); the FILE form is unchanged, and both override wordings are accepted.
 STRICT_CONFIG_ERROR_PREFIX = "Error loading config.toml"
 STRICT_CONFIG_OVERRIDE_ORIGIN_PHRASE = "in -c/--config override"
+STRICT_CONFIG_OVERRIDE_PREFIX_0_177 = "Error: unknown configuration field"
+STRICT_CONFIG_OVERRIDE_ORIGIN_PHRASE_0_177 = (
+    "for -c/--config. Use a dedicated flag or set the key in config.toml."
+)
 STRICT_CONFIG_KEY_MAX_CHARS = 256
 STRICT_CONFIG_PATH_MAX_CHARS = 4096
 _STRICT_CONFIG_OVERRIDE_PATTERN = re.compile(
     rf"^{re.escape(STRICT_CONFIG_ERROR_PREFIX)}: unknown configuration field "
     rf"`(?P<key>[^`\n]{{1,{STRICT_CONFIG_KEY_MAX_CHARS}}})` "
     rf"{re.escape(STRICT_CONFIG_OVERRIDE_ORIGIN_PHRASE)}[ \t\r]*$",
+    re.MULTILINE,
+)
+_STRICT_CONFIG_OVERRIDE_PATTERN_0_177 = re.compile(
+    rf"^{re.escape(STRICT_CONFIG_OVERRIDE_PREFIX_0_177)} "
+    rf"`(?P<key>[^`\n]{{1,{STRICT_CONFIG_KEY_MAX_CHARS}}})` "
+    rf"{re.escape(STRICT_CONFIG_OVERRIDE_ORIGIN_PHRASE_0_177)}[ \t\r]*$",
     re.MULTILINE,
 )
 _STRICT_CONFIG_FILE_PATTERN = re.compile(
@@ -307,11 +325,14 @@ class StrictConfigRejection:
 
 def parse_strict_config_rejection(text: str | None) -> StrictConfigRejection | None:
     """Parse the unknown-key rejection out of STDERR alone, else None."""
-    if not text or STRICT_CONFIG_ERROR_PREFIX not in text:
+    if not text:
         return None
-    override = _STRICT_CONFIG_OVERRIDE_PATTERN.search(text)
-    if override is not None:
-        return StrictConfigRejection(origin="override", key=override.group("key"))
+    for pattern in (_STRICT_CONFIG_OVERRIDE_PATTERN, _STRICT_CONFIG_OVERRIDE_PATTERN_0_177):
+        override = pattern.search(text)
+        if override is not None:
+            return StrictConfigRejection(origin="override", key=override.group("key"))
+    if STRICT_CONFIG_ERROR_PREFIX not in text:
+        return None
     in_file = _STRICT_CONFIG_FILE_PATTERN.search(text)
     if in_file is not None:
         return StrictConfigRejection(
@@ -426,7 +447,9 @@ MODEL_SLUG_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
 # 0.169.0 and 0.171.0 on 2026-11-21. On 2026-11-25 0.169.0, 0.171.0 and 0.172.0 were all served
 # gpt-6.2-sol and gpt-6.2-astra first, then gpt-6.1-terra, gpt-reserve and gpt-6.1-sol ahead of
 # gpt-6-astra, so the 6.2 models are a server-side addition; the tuple follows that order. On
-# 2026-12-06 0.172.0 and 0.174.0 were served the same catalog.
+# 2026-12-06 0.172.0 and 0.174.0 were served the same catalog. On 2026-12-13 0.174.0 and
+# 0.177.4 were both served gpt-reserve ahead of gpt-6.1-terra, and 0.177.4 alone was served
+# gpt-6.3-astra first, so it is gated on the client version; the tuple is not yet updated.
 KNOWN_MODEL_SLUGS: tuple[str, ...] = (
     "gpt-6.2-sol",
     "gpt-6.2-astra",
@@ -467,6 +490,7 @@ SUPPORTED_VERSIONS = frozenset(
         (0, 171),
         (0, 172),
         (0, 174),
+        (0, 177),
     }
 )
 

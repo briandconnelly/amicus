@@ -60,6 +60,15 @@ def test_strict_config_override_grammar():
     assert got == c.StrictConfigRejection(origin="override", key="model_reasoning_effort")
 
 
+def test_strict_config_override_grammar_0_177():
+    text = (
+        "Error: unknown configuration field `model_reasoning_effort` for -c/--config. "
+        "Use a dedicated flag or set the key in config.toml.\n"
+    )
+    got = c.parse_strict_config_rejection(text)
+    assert got == c.StrictConfigRejection(origin="override", key="model_reasoning_effort")
+
+
 def test_strict_config_file_grammar():
     text = (
         "Error loading config.toml:\n"
@@ -85,6 +94,13 @@ def test_strict_config_file_grammar():
             "quoted: 'Error loading config.toml: unknown configuration field `k` "
             "in -c/--config override' trailing"
         ),
+        (
+            "quoted: 'Error: unknown configuration field `k` for -c/--config. "
+            "Use a dedicated flag or set the key in config.toml.' trailing"
+        ),
+        # A hybrid of the two wordings is neither.
+        "Error loading config.toml: unknown configuration field `k` for -c/--config.\n",
+        "Error: unknown configuration field `k` in -c/--config override\n",
     ],
 )
 def test_strict_config_grammar_rejects_non_matches(text):

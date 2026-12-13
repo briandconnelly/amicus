@@ -139,6 +139,9 @@ CONTROLLED: dict[str, frozenset[str]] = {
     codex_contract.SLEEP_TOOL_FEATURE: frozenset({"clock.sleep"}),
     codex_contract.GOALS_FEATURE: frozenset({"create_goal", "get_goal", "update_goal"}),
 }
+# codex 0.177.4 offers the goal tools inside a `goals` namespace (`goals.create_goal`) where
+# 0.174.0 offered them bare; either spelling is the same controlled tool.
+CONTROLLED_NAMESPACE: dict[str, str] = {codex_contract.GOALS_FEATURE: "goals."}
 UNCONTROLLED: dict[str, str] = {
     codex_contract.REMOTE_PLUGIN_FEATURE: (
         "the plugin-tool family never appears in a scratch home with no login, so this "
@@ -152,6 +155,12 @@ BASELINE, DISABLED = "baseline", "disabled"
 def leaf(name: str) -> str:
     """A tool's name with code mode's spelling undone: `exec/clock__sleep` -> `clock.sleep`."""
     return name.removeprefix(NESTED_PREFIX).replace("__", ".")
+
+
+def controlled_as(feature: str, name: str) -> str:
+    """The controlled tool `name` stands for under `feature`, by leaf, with the feature's
+    namespace (if any) undone: `goals.create_goal` -> `create_goal`."""
+    return leaf(name).removeprefix(CONTROLLED_NAMESPACE.get(feature, "\0"))
 
 
 def _digest(value: Any) -> str:
@@ -537,15 +546,16 @@ def judge_controls(side: Side, models: tuple[str, ...], omitted: bool) -> None:
             if not off.ok:
                 continue
             # A survivor fails the control whatever this model's baseline showed.
-            kept = sorted(n for n in off.tools if leaf(n) in tools)
+            kept = sorted(n for n in off.tools if controlled_as(feature, n) in tools)
             if kept:
                 failed.append((model, kept))
                 continue
             if not base.ok:
                 continue
             for name in base.tools:
-                if leaf(name) in tools and not name.startswith(NESTED_PREFIX):
-                    removed[leaf(name)].append(model)
+                tool = controlled_as(feature, name)
+                if tool in tools and not name.startswith(NESTED_PREFIX):
+                    removed[tool].append(model)
         if failed:
             side.controls[feature] = "failed"
             why = " (--omit-disables: the disable was not sent)" if omitted else ""

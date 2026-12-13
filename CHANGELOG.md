@@ -22,6 +22,12 @@ per-change, as its own lead says.
 
 ### Added
 
+- codex-cli 0.177 is a supported version, so `amicus_backends` no longer warns on it (#720).
+  0.177.4 rewords the strict-config rejection of an unknown `-c` key, and amicus now parses both
+  wordings, so a drifted pin on 0.177 still fails as `cli_contract_changed` and an operator's bad
+  `-c` as `extra_args_rejected` rather than as a generic `nonzero_exit`. 0.175 and 0.176 were
+  never checked and stay outside the supported set.
+
 - **Breaking:** `meta.usage` gains `cost_source` and, on pi, the agent loop's shape (#710).
   A pi run whose provider reports no cost now carries pi's own per-call price in `cost_usd`,
   marked `cost_source: "estimate"`, where it used to be `null`; claude's `total_cost_usd`, which

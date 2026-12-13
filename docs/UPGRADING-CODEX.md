@@ -147,6 +147,7 @@ Work from step 2's evidence and the release notes for every release between the 
 
 Step 2's `compare` runs each of these on both binaries except the logged-in `login status` forms, and reports each under `CHECKED` or as a `FAIL`; the list below is what each of its probes asserts.
 Every probe gets its own empty scratch `CODEX_HOME`, `login status` there must report logged out before the probe starts, and no API key or access token is passed, so a run that gets past config loading stops at the unauthenticated 401 instead of spending.
+From 0.177 it stops earlier, at codex's local ``Error: Not logged in. Run `codex login` or set CODEX_API_KEY.``, which codex reaches only after loading config under `--strict-config` and validating every `--disable`, so the probes accept that exact line too and no request is made.
 That stopping point is the expected result, and an exported key would turn it into a real turn, which is why a probe run by hand must unset `OPENAI_API_KEY`, `CODEX_API_KEY` and `CODEX_ACCESS_TOKEN` too.
 macOS has no `timeout`, so bound a probe run by hand with `perl -e 'alarm 90; exec @ARGV' <command>`, where exit 142 means the alarm fired.
 
@@ -154,7 +155,8 @@ macOS has no `timeout`, so bound a probe run by hand with `perl -e 'alarm 90; ex
   The five `PLUGIN_OWNED_CONFIG_KEYS` pins and every `--disable` in `MODEL_RUN_DISABLED_FEATURES`, sent together under `--strict-config`, must get past config loading on both binaries.
   `--strict-config` turns a renamed or removed key into a startup failure, and an unknown `--disable` name fails as `Error: Unknown feature flag`, which amicus classifies as `cli_contract_changed`.
 - **Strict-config grammar.**
-  An unknown key in a `-c` override and an unknown key in the scratch `config.toml` must each still produce `STRICT_CONFIG_ERROR_PREFIX` and the unknown-field phrase, and the override form must still name `STRICT_CONFIG_OVERRIDE_ORIGIN_PHRASE`; `parse_strict_config_rejection` must parse both.
+  An unknown key in a `-c` override and an unknown key in the scratch `config.toml` must each still produce a form `parse_strict_config_rejection` parses with the right origin and key.
+  The file form starts with `STRICT_CONFIG_ERROR_PREFIX`; the override form is the older `STRICT_CONFIG_ERROR_PREFIX` line ending in `STRICT_CONFIG_OVERRIDE_ORIGIN_PHRASE`, or, from 0.177, the line starting `STRICT_CONFIG_OVERRIDE_PREFIX_0_177` and ending in `STRICT_CONFIG_OVERRIDE_ORIGIN_PHRASE_0_177`.
   As a positive control, `--strict-config --ignore-user-config` beside that same bad file must get past config loading.
   If the wording moves, a pin drift degrades from `cli_contract_changed` to a generic `nonzero_exit`: the run still fails, but the diagnosis is lost.
 - **Invalid-value and retired-setting grammars.**
@@ -176,7 +178,7 @@ Encode only phrasings seen in real output, and never a guessed one.
   If the notes touch the sandbox, re-read `WORKSPACE_WRITE_SCOPE_FACT` and `READ_SCOPE_FACT` against them.
   `READ_SCOPE_FACT` is a ceiling claim, so if a release did confine reads the disclosure would be over-broad rather than unsafe, and the response is to re-probe before narrowing anything.
   Also diff upstream's complete `SandboxWorkspaceWrite` struct (`codex-rs` `config/src/types.rs`) between the previous checked release tag and the new one.
-  At `rust-v0.174.0`, as at `rust-v0.172.0`, `rust-v0.171.0`, `rust-v0.169.0`, `rust-v0.167.0`, `rust-v0.166.0`, `rust-v0.165.0`, `rust-v0.164.0` and `rust-v0.163.0`, it has four fields: `writable_roots` and `network_access`, which amicus pins, and `exclude_tmpdir_env_var` and `exclude_slash_tmp`, which amicus leaves alone because they only narrow the writable scope.
+  At `rust-v0.177.4`, as at `rust-v0.174.0`, `rust-v0.172.0`, `rust-v0.171.0`, `rust-v0.169.0`, `rust-v0.167.0`, `rust-v0.166.0`, `rust-v0.165.0`, `rust-v0.164.0` and `rust-v0.163.0`, it has four fields: `writable_roots` and `network_access`, which amicus pins, and `exclude_tmpdir_env_var` and `exclude_slash_tmp`, which amicus leaves alone because they only narrow the writable scope.
   An added field, or a changed type or default on any of the four, is a finding to read for widening behavior, because a new widening key would arrive unpinned.
 - **Implicit context.**
   `SKILLS_DISCOVERY_FACT` and `SKILL_BODY_FACT` describe what codex loads with no flag at all: `AGENTS.md` files and discovered skills.
@@ -211,7 +213,7 @@ They guard the case `--strict-config` cannot see: a key that keeps its name whil
   Whether the pin wins over a profile that sets another policy and `approvals_reviewer = "auto_review"` is a paid probe: run it under rule 5 only when the maintainer asks.
   `codex exec --json` emits no approval-decision event, so ask for a command that needs escalation, such as a write outside the workspace and both temp roots, and judge each run by that command's `exit_code` and whether its effect exists afterward, never the model's prose.
   Run it twice: unpinned, where the reviewer must grant the escalation (the positive control, without which a blocked pinned run proves nothing), and pinned, where it must be declined.
-  Managed requirements that disallow `never` override the pin with a startup warning (`apply_requirement_constrained_value` at `rust-v0.174.0`); re-read that path upstream, since the disclosure names this exception.
+  Managed requirements that disallow `never` override the pin with a startup warning (`apply_requirement_constrained_value` at `rust-v0.174.0` and `rust-v0.177.4`); re-read that path upstream, since the disclosure names this exception.
   Before every run amicus reads the composed requirements with `codex -c 'approval_policy="never"' app-server --print-startup-config` (#672), waived only for a `codex --version` that parses as older than 0.170 (`REQUIREMENTS_PROBE_MIN_VERSION`), and refuses the run as `approval_pin_overridden` when `configRequirements.requirements.allowedApprovalPolicies` is a list without `never`, or when the probe fails, times out or prints another shape.
   On a new minor, confirm `app-server --help` still lists the flag, that it still starts no thread and makes no model request (`app-server/src/startup_config.rs`), and that the JSON path and the `never` spelling (`AskForApproval` in `app-server-protocol`) are unchanged; `contract.parse_allowed_approval_policies` reads them.
 - **Workspace-write network pin.**
