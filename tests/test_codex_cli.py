@@ -523,6 +523,41 @@ def test_strict_config_attribution_0_177_wording():
     assert _classify(CommandRun("", op, 1, 1, False), extra_args=ea).code == "extra_args_rejected"
 
 
+def test_strict_config_attributes_a_truncated_dotted_override_key():
+    # codex names only the first unknown segment of a dotted -c key (#722).
+    # Observed on 0.174.0 (first wording) and 0.177.4 (second).
+    wordings = (
+        "Error loading config.toml: unknown configuration field `{}` in -c/--config override\n",
+        "Error: unknown configuration field `{}` for -c/--config. "
+        "Use a dedicated flag or set the key in config.toml.\n",
+    )
+    ea = cc.parse_extra_args("-c amicus_unknown.child=1 -c tui.bogus.x=1")
+    assert ea.valid
+    for wording in wordings:
+
+        def rejected(key: str, wording: str = wording) -> CommandRun:
+            return CommandRun("", wording.format(key), 1, 1, False)
+
+        for key in ("amicus_unknown", "tui.bogus", "tui"):
+            assert _classify(rejected(key), extra_args=ea).code == "extra_args_rejected"
+            assert _classify(rejected(key)).code == "cli_contract_changed"
+        # An ancestor of a key amicus pins blames amicus even when it is also an ancestor of
+        # an operator key; parse_extra_args refuses that namespace, so build one directly.
+        sharing = cc.ExtraArgs(configured=True, config_keys=("sandbox_workspace_write.bogus.x",))
+        assert sharing.owns_config_key("sandbox_workspace_write", ancestors=True)
+        assert _classify(rejected("sandbox_workspace_write"), extra_args=sharing).code == (
+            "cli_contract_changed"
+        )
+        # Plugin precedence is case-sensitive, as codex's key matching is.
+        upper = cc.parse_extra_args("-c MODEL_REASONING_EFFORT.child=1")
+        assert upper.valid
+        assert _classify(rejected("MODEL_REASONING_EFFORT"), extra_args=upper).code == (
+            "extra_args_rejected"
+        )
+        # A sibling that is not on a dot boundary is not the operator's.
+        assert _classify(rejected("amicus_unknow"), extra_args=ea).code == "cli_contract_changed"
+
+
 def test_retired_and_invalid_value_attribution():
     retired = "Error: approval_policy = untrusted is no longer supported; remove this setting\n"
     out = _classify(CommandRun("", retired, 1, 1, False))
