@@ -280,7 +280,8 @@ class AgentBackend(Protocol):
     def validate_request(self, request: RunRequest) -> ClassifiedFailure | None:
         """Pre-spend local validation. MUST reject what the upstream CLI would
         silently ignore (the contract's ``effort_silently_ignored_upstream``
-        flag makes that obligatory for effort). None means "safe to spend"."""
+        flag makes that obligatory for effort). None means "safe to spend", unless the
+        backend also implements :class:`AsyncRequestValidator`, whose check must pass too."""
         ...
 
     def prepare(self, request: RunRequest) -> AbstractAsyncContextManager[PreparedRun]:
@@ -365,4 +366,36 @@ def inspect_outcome(
     """
     if isinstance(backend, OutcomeInspector):
         return backend.inspect_outcome(outcome, request)
+    return None
+
+
+@runtime_checkable
+class AsyncRequestValidator(Protocol):
+    """OPTIONAL capability: a pre-spend check that spawns a subprocess and so must stay
+    cancellable (#713). Codex's managed-requirements probe can take up to its timeout; run
+    synchronously on the event loop, it held off a job cancel until the worker was
+    force-killed and its probe's process group escaped.
+
+    The consumer awaits :func:`validate_request_async` once, after ``validate_request``
+    returned ``None``, and treats a returned failure exactly like one from
+    ``validate_request``: a request is safe to spend only when both pass. Cancellation
+    propagates; an implementation must clean up any child it started (``runtime.run_async``
+    kills the child's process group on cancel) and must not turn it into a refusal.
+
+    A backend without the capability is unaffected: the base ``AgentBackend`` protocol
+    did not grow.
+    """
+
+    async def validate_request_async(self, request: RunRequest) -> ClassifiedFailure | None:
+        """Return a pre-spend refusal that needed a subprocess to find, else ``None``."""
+        ...
+
+
+async def validate_request_async(backend: object, request: RunRequest) -> ClassifiedFailure | None:
+    """Await the backend's :class:`AsyncRequestValidator` if it has one, else ``None``.
+
+    The same naming trap as :func:`inspect_outcome`: inside an adapter's own
+    ``validate_request_async`` the bare name resolves to THIS function."""
+    if isinstance(backend, AsyncRequestValidator):
+        return await backend.validate_request_async(request)
     return None

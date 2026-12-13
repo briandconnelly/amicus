@@ -5,6 +5,7 @@ before exec."""
 from __future__ import annotations
 
 import json
+import os
 
 import pytest
 from fastmcp import Client
@@ -100,14 +101,14 @@ def probe_env(monkeypatch, tmp_path):
     return monkeypatch
 
 
-def _check(fake_codex, tmp_path):
-    import os
+async def _check(fake_codex, tmp_path):
+    return await cli.check_approval_requirements(
+        str(fake_codex), cwd=str(tmp_path), env=dict(os.environ)
+    )
 
-    return cli.check_approval_requirements(str(fake_codex), cwd=str(tmp_path), env=dict(os.environ))
 
-
-def test_no_requirements_pass(fake_codex, tmp_path, probe_env):
-    assert _check(fake_codex, tmp_path) is None
+async def test_no_requirements_pass(fake_codex, tmp_path, probe_env):
+    assert await _check(fake_codex, tmp_path) is None
     (line,) = (tmp_path / "probe.jsonl").read_text().splitlines()
     probe = json.loads(line)
     assert probe["argv"] == list(contract.requirements_probe_args())
@@ -115,14 +116,14 @@ def test_no_requirements_pass(fake_codex, tmp_path, probe_env):
     assert probe["cwd"] == str(tmp_path.resolve())
 
 
-def test_an_allowlist_with_never_passes(fake_codex, tmp_path, probe_env):
+async def test_an_allowlist_with_never_passes(fake_codex, tmp_path, probe_env):
     probe_env.setenv("FAKE_CODEX_STARTUP_CONFIG", _ALLOWS_NEVER)
-    assert _check(fake_codex, tmp_path) is None
+    assert await _check(fake_codex, tmp_path) is None
 
 
-def test_an_allowlist_without_never_is_refused(fake_codex, tmp_path, probe_env):
+async def test_an_allowlist_without_never_is_refused(fake_codex, tmp_path, probe_env):
     probe_env.setenv("FAKE_CODEX_STARTUP_CONFIG", _ALLOWS_ONLY_ON_REQUEST)
-    failure = _check(fake_codex, tmp_path)
+    failure = await _check(fake_codex, tmp_path)
     assert failure is not None
     assert failure.code == "approval_pin_overridden"
     assert failure.details == {"reason": "disallowed"}
@@ -138,27 +139,29 @@ def test_an_allowlist_without_never_is_refused(fake_codex, tmp_path, probe_env):
         ({"FAKE_CODEX_STARTUP_CONFIG": "{}"}, "probe_malformed"),
     ],
 )
-def test_a_probe_that_cannot_answer_fails_closed(fake_codex, tmp_path, probe_env, env, reason):
+async def test_a_probe_that_cannot_answer_fails_closed(
+    fake_codex, tmp_path, probe_env, env, reason
+):
     for key, value in env.items():
         probe_env.setenv(key, value)
-    failure = _check(fake_codex, tmp_path)
+    failure = await _check(fake_codex, tmp_path)
     assert failure is not None
     assert failure.code == "approval_pin_overridden"
     assert failure.details == {"reason": reason}
 
 
-def test_a_probe_that_times_out_fails_closed(fake_codex, tmp_path, probe_env):
+async def test_a_probe_that_times_out_fails_closed(fake_codex, tmp_path, probe_env):
     probe_env.setenv("FAKE_CODEX_STARTUP_SLEEP", "5")
     probe_env.setattr(contract, "REQUIREMENTS_PROBE_TIMEOUT_SECONDS", 1)
-    failure = _check(fake_codex, tmp_path)
+    failure = await _check(fake_codex, tmp_path)
     assert failure is not None
     assert failure.details == {"reason": "probe_timeout"}
 
 
-def test_a_probe_that_cannot_start_fails_closed(tmp_path):
+async def test_a_probe_that_cannot_start_fails_closed(tmp_path):
     # The run resolves its binary again, so a probe that could not start is never success.
     missing = tmp_path / "no-such-codex"
-    failure = cli.check_approval_requirements(str(missing), cwd=str(tmp_path), env={})
+    failure = await cli.check_approval_requirements(str(missing), cwd=str(tmp_path), env={})
     assert failure is not None
     assert failure.details == {"reason": "probe_failed"}
 
@@ -185,17 +188,16 @@ def test_only_an_unambiguous_legacy_release_is_waived(output, waived):
     assert contract.predates_requirements_probe(output) is waived
 
 
-def test_a_failed_spawn_of_a_real_binary_fails_closed(fake_codex, tmp_path, monkeypatch):
+async def test_a_failed_spawn_of_a_real_binary_fails_closed(fake_codex, tmp_path, monkeypatch):
     # The spawn sentinel covers every OSError; for an executable that exists, the failure
     # may be transient, and the paid spawn after it must not run unchecked.
     from amicus.sdk.core import runtime
 
-    monkeypatch.setattr(
-        runtime,
-        "run_sync_capture",
-        lambda *a, **k: runtime.CommandRun("", runtime.BINARY_NOT_FOUND, 127, 0, False),
-    )
-    failure = cli.check_approval_requirements(str(fake_codex), cwd=str(tmp_path), env={})
+    async def spawn_failed(*_a, **_k):
+        return runtime.CommandRun("", runtime.BINARY_NOT_FOUND, 127, 0, False)
+
+    monkeypatch.setattr(runtime, "run_async", spawn_failed)
+    failure = await cli.check_approval_requirements(str(fake_codex), cwd=str(tmp_path), env={})
     assert failure is not None
     assert failure.details == {"reason": "probe_failed"}
 
@@ -306,3 +308,114 @@ async def test_a_run_probes_its_requirements_once(make_app, tmp_path, probe_env)
     result = await _consult(app, tmp_path)
     assert not result.is_error
     assert len(probe_file.read_text().splitlines()) - before == 1
+
+
+async def test_a_dry_run_reports_the_probe_refusal(make_app, tmp_path, probe_env):
+    import subprocess
+
+    probe_env.setenv("FAKE_CODEX_STARTUP_CONFIG", _ALLOWS_ONLY_ON_REQUEST)
+    git = ["git", "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false"]
+    subprocess.run([*git, "init", "-q", str(tmp_path)], check=True)
+    subprocess.run(
+        [*git, "-C", str(tmp_path), "commit", "-q", "--allow-empty", "-m", "x"], check=True
+    )
+    async with Client(make_app()) as c:
+        result = await c.call_tool(
+            "amicus_delegate_dry_run",
+            {"backend": "codex", "task": "do it", "workspace_root": str(tmp_path)},
+            raise_on_error=False,
+        )
+    assert result.is_error
+    assert result.structured_content["error"]["code"] == "approval_pin_overridden"
+    assert _exec_lines(tmp_path) == []
+
+
+def test_sync_validation_spawns_no_probe(tmp_path, fake_codex, probe_env):
+    # The probe moved to validate_request_async (#713): the sync half is local-only, so
+    # a caller on the event loop can never block on a subprocess there.
+    probe_env.setenv("AMICUS_CODEX_BIN", str(fake_codex))
+    plugin = BackendRegistry.load(("codex",), entry_points=()).get("codex")
+    from amicus.sdk.backend.protocol import AsyncRequestValidator
+
+    assert isinstance(plugin.backend, AsyncRequestValidator)
+    request = _request(tmp_path)
+    assert plugin.backend.validate_request(request) is None
+    assert not (tmp_path / "probe.jsonl").exists()
+
+
+def _request(tmp_path):
+    from amicus.sdk.backend.protocol import RunRequest
+
+    return RunRequest(kind="consult", prompt="p", cwd=str(tmp_path), timeout_seconds=60)
+
+
+def _alive(pid: int) -> bool:
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    # A zombie still answers kill(0); only a reaped or exited process counts as gone here,
+    # and the worker reaps its child on the cancel path.
+    return True
+
+
+async def _wait_for_pid(path, deadline_s: float = 15.0) -> int:
+    import asyncio
+    import time
+
+    deadline = time.monotonic() + deadline_s
+    while time.monotonic() < deadline:
+        if path.exists() and (lines := path.read_text().splitlines()):
+            return json.loads(lines[-1])["pid"]
+        await asyncio.sleep(0.05)
+    raise AssertionError(f"no probe recorded in {path}")
+
+
+@pytest.mark.parametrize("stall", ["startup_config", "version"])
+async def test_a_cancelled_job_kills_a_stalled_probe(make_app, tmp_path, probe_env, stall):
+    """#713: cancelling a job while its pre-spend probe stalls kills the probe rather than
+    orphaning it, and no model run starts."""
+    import asyncio
+    import time
+
+    app = make_app()  # the registry's own load-time probes run before the stall is set
+    if stall == "version":
+        marker = tmp_path / "version.jsonl"
+        probe_env.setenv("FAKE_CODEX_VERSION_FILE", str(marker))
+        probe_env.setenv("FAKE_CODEX_VERSION_SLEEP", "60")
+    else:
+        marker = tmp_path / "probe.jsonl"
+        probe_env.setenv("FAKE_CODEX_STARTUP_SLEEP", "60")
+    ws = {"workspace_root": str(tmp_path)}
+    pid = None
+    try:
+        async with Client(app) as c:
+            started = await c.call_tool(
+                "amicus_consult_async", {"backend": "codex", "question": "why?", **ws}
+            )
+            job_id = started.structured_content["job_id"]
+            pid = await _wait_for_pid(marker)
+            cancelled = (
+                await c.call_tool("amicus_job_cancel", {"job_id": job_id, **ws})
+            ).structured_content
+            assert cancelled["status"] == "cancelled"
+            t0 = time.monotonic()
+            while _alive(pid) and time.monotonic() - t0 < 3:
+                await asyncio.sleep(0.05)
+            assert not _alive(pid), "the stalled probe outlived its cancelled job"
+        assert _exec_lines(tmp_path) == []
+        assert not (tmp_path / "prompt.txt").exists()
+    finally:
+        if pid is not None and _alive(pid):
+            os.kill(pid, 9)
+
+
+async def test_a_partial_version_capture_is_unknown_not_legacy(monkeypatch, tmp_path):
+    # A captured prefix that reads as a legacy release must not waive the probe.
+    from amicus.sdk.core import runtime
+
+    async def lossy(*_a, **_k):
+        return runtime.CommandRun("codex-cli 0.160.0", "", 0, 0, False, stdout_capture_failed=True)
+
+    monkeypatch.setattr(runtime, "run_async", lossy)
+    assert await cli.codex_version_async("codex", cwd=str(tmp_path)) is None

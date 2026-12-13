@@ -22,7 +22,12 @@ from amicus.orchestration.isolation import SiteError, select_site
 from amicus.orchestration.worktree import Capture
 from amicus.request import meta_for
 from amicus.schemas.envelope import DelegateBaseline, ErrorDetail
-from amicus.sdk.backend.protocol import RunOutcome, RunRequest, inspect_outcome
+from amicus.sdk.backend.protocol import (
+    RunOutcome,
+    RunRequest,
+    inspect_outcome,
+    validate_request_async,
+)
 from amicus.sdk.core import runtime
 
 if TYPE_CHECKING:  # pragma: no cover
@@ -463,7 +468,10 @@ async def run_request(
             if site.security_warnings:
                 meta.security_warnings = list(site.security_warnings)
             request = build_request(spec, prompt, schema, cwd=site.cwd, aliases=site.aliases)
-            invalid = plugin.backend.validate_request(request)
+            # The async half is awaited so a job cancel reaches a probe's subprocess (#713).
+            invalid = plugin.backend.validate_request(request) or await validate_request_async(
+                plugin.backend, request
+            )
             if invalid is not None:
                 return render_failure(
                     plugin,

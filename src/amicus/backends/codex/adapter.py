@@ -70,13 +70,15 @@ class CodexBackend:
         return self._config.reasoning_effort
 
     def validate_request(self, request: RunRequest) -> ClassifiedFailure | None:
-        if (local := self._local_refusal(request)) is not None:
-            return local
-        return self._approval_requirements_refusal(request)
+        return self._local_refusal(request)
+
+    async def validate_request_async(self, request: RunRequest) -> ClassifiedFailure | None:
+        """The managed-requirements probe, awaited so a job cancel kills it (#713)."""
+        return await self._approval_requirements_refusal(request)
 
     def _local_refusal(self, request: RunRequest) -> ClassifiedFailure | None:
         """The checks that spawn nothing; prepare repeats only these, so a run probes its
-        managed requirements once (in the orchestration's validate_request)."""
+        managed requirements once (in the orchestration's validate_request_async)."""
         if self._config.home_error is not None:
             # Refused pre-spend (#193): codex would resolve it against request.cwd, a
             # directory the readiness probe never looked at.
@@ -129,7 +131,7 @@ class CodexBackend:
                 )
         return None
 
-    def _approval_requirements_refusal(self, request: RunRequest) -> ClassifiedFailure | None:
+    async def _approval_requirements_refusal(self, request: RunRequest) -> ClassifiedFailure | None:
         """Every codex run is model-bearing and carries the approval pin, so every run is
         checked. A legacy release without the probe (codex 0.152-0.169) runs as before: the
         disclosure names that gap. An unresolved binary is left to backend_not_found."""
@@ -145,9 +147,10 @@ class CodexBackend:
         if binary is None:
             return None
         # Waived only for an unambiguous legacy release; anything else is probed.
-        if contract.predates_requirements_probe(cli.codex_version(binary)):
+        version = await cli.codex_version_async(binary, cwd=request.cwd)
+        if contract.predates_requirements_probe(version):
             return None
-        return cli.check_approval_requirements(
+        return await cli.check_approval_requirements(
             binary,
             cwd=request.cwd,
             env=self.scrub_env(dict(os.environ), request.config_mode),
@@ -157,7 +160,7 @@ class CodexBackend:
     @contextlib.asynccontextmanager
     async def prepare(self, request: RunRequest) -> AsyncGenerator[PreparedRun]:
         # Fail closed for a direct caller that skipped validate_request. Only the checks that
-        # spawn nothing: the requirements probe ran in the orchestration's validate_request.
+        # spawn nothing: the requirements probe ran in the orchestration's validate_request_async.
         if (invalid := self._local_refusal(request)) is not None:
             raise ValueError(invalid.detail)
         resolved_bin = self._binary.resolve()

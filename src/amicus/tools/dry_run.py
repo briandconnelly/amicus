@@ -40,6 +40,7 @@ from amicus.schemas.results import (
     DryRunResult,
     WorktreePlan,
 )
+from amicus.sdk.backend.protocol import validate_request_async
 from amicus.sdk.core import redaction
 from amicus.tools._guard import guard
 from amicus.tools._meta import annotations_for, lifecycle_meta
@@ -88,6 +89,8 @@ async def _refusal(
     spec = prep.spec
     request = run_mod.build_request(spec, prompt, schema, cwd=spec.cwd)
     invalid = await asyncio.to_thread(prep.plugin.backend.validate_request, request)
+    if invalid is None:
+        invalid = await validate_request_async(prep.plugin.backend, request)
     if invalid is None:
         return None
     return render_failure(
