@@ -139,6 +139,11 @@ def _exec(args: list[str]) -> int:
                 f"Error: approval_policy = {raw} is no longer supported; remove this setting\n"
             )
         if strict and (key not in _KNOWN_KEYS or key in _SPEC.get("reject_keys", [])):
+            if _SPEC.get("override_form") == "0.177":
+                return _fail(
+                    f"Error: unknown configuration field `{key}` for -c/--config. "
+                    "Use a dedicated flag or set the key in config.toml.\n"
+                )
             wording = _SPEC.get("override_wording", "in -c/--config override")
             return _fail(
                 f"Error loading config.toml: unknown configuration field `{key}` {wording}\n"

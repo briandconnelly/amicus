@@ -509,6 +509,20 @@ def test_strict_config_attribution():
     )
 
 
+def test_strict_config_attribution_0_177_wording():
+    def override(key: str) -> str:
+        return (
+            f"Error: unknown configuration field `{key}` for -c/--config. "
+            "Use a dedicated flag or set the key in config.toml.\n"
+        )
+
+    ours = override("model_reasoning_effort")
+    assert _classify(CommandRun("", ours, 1, 1, False)).code == "cli_contract_changed"
+    op = override("model_provider")
+    ea = cc.parse_extra_args("-c model_provider=x")
+    assert _classify(CommandRun("", op, 1, 1, False), extra_args=ea).code == "extra_args_rejected"
+
+
 def test_retired_and_invalid_value_attribution():
     retired = "Error: approval_policy = untrusted is no longer supported; remove this setting\n"
     out = _classify(CommandRun("", retired, 1, 1, False))

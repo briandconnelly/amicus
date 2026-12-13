@@ -232,6 +232,17 @@ def test_a_scratch_home_that_reports_a_login_runs_no_probe(tmp_path, capsys):
     assert _exec_runs(_log(log)) == [], "the guard refused every exec run on that binary"
 
 
+def test_the_0_177_override_wording_passes_its_probe(tmp_path, capsys):
+    old = _fake(tmp_path, "old", version="0.163.0")
+    new = _fake(tmp_path, "new", version="0.164.0", override_form="0.177")
+    docs = tmp_path / "docs"
+    _commit_capture(docs, "0.163.0", _exec_help(old))
+    compat.main(_compare(old, new, docs))
+    out = capsys.readouterr().out
+    assert "FAIL probe strict-config override" not in out
+    assert "probe strict-config override: stderr differs" in _section(out, "DIFFERED")
+
+
 def test_a_grammar_drift_fails_its_probe_and_shows_the_stderr_diff(tmp_path, capsys):
     old = _fake(tmp_path, "old", version="0.163.0")
     new = _fake(tmp_path, "new", version="0.164.0", override_wording="from an override")
@@ -437,7 +448,19 @@ def test_an_unreadable_new_exec_help_stops_before_any_probe(pair, capsys, tmp_pa
             True,
             id="401-jsonl",
         ),
-        # Both match amicus's broad is_auth_failure, and neither reached a server.
+        # codex-cli 0.177.4's local refusal, which it reaches only after loading config.
+        pytest.param({"stderr": f"{compat.NOT_LOGGED_IN_0_177}\n"}, True, id="not-logged-in-0.177"),
+        pytest.param(
+            {"stderr": f"{compat.NOT_LOGGED_IN_0_177}\n", "exit": 2},
+            False,
+            id="not-logged-in-0.177-wrong-exit",
+        ),
+        pytest.param(
+            {"stderr": f"warning: x\n{compat.NOT_LOGGED_IN_0_177}\n"},
+            False,
+            id="not-logged-in-0.177-not-alone",
+        ),
+        # Both match amicus's broad is_auth_failure, and neither shows config loading ended.
         pytest.param({"stderr": "Not logged in\n"}, False, id="not-logged-in"),
         pytest.param(
             {"stderr": "Error: Your access token could not be refreshed. Run `codex login`\n"},
@@ -451,7 +474,7 @@ def test_an_unreadable_new_exec_help_stops_before_any_probe(pair, capsys, tmp_pa
         ),
     ],
 )
-def test_only_the_observed_missing_credential_401_gets_past_config_loading(
+def test_only_the_observed_unauthenticated_endings_get_past_config_loading(
     tmp_path, capsys, end, met
 ):
     # Control: amicus's broad classifier accepts every one of these, the false ones included.

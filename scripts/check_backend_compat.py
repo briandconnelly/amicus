@@ -90,7 +90,8 @@ either binary happens in a fresh scratch HOME and CODEX_HOME with no credentials
 environment that carries PATH and nothing else from the caller's (so no OPENAI_API_KEY,
 CODEX_API_KEY or CODEX_ACCESS_TOKEN). Before each `exec` probe, `login status` in that same
 scratch home must report logged out, or the probe is not run. So the furthest any probe
-can get is codex's unauthenticated 401: no turn can be billed. The only prompt is a
+can get is codex's unauthenticated 401, or on 0.177 its local `Not logged in` refusal: no
+turn can be billed. The only prompt is a
 literal of this script, sent over stdin. See `codex_probes` for the matrix.
 
 The old binary is authenticated first: its `exec --help` must match the capture committed
@@ -597,11 +598,17 @@ CODEX_SURFACES: tuple[tuple[str, tuple[str, ...]], ...] = (
 CONFIG_REJECTED = "rejected its configuration"
 ARGS_REJECTED = "rejected its arguments"
 UNAUTHENTICATED = "got past config loading to the unauthenticated failure"
+# codex-cli 0.177.4 stops before any request when the built-in provider has no credential,
+# exit 1, with exactly this stderr. `exec/src/lib.rs` at rust-v0.177.4 builds the config
+# under --strict-config, and `cli/src/main.rs` validates every --disable name, before that
+# check, so it too shows the run got past config loading, though no request was made. Only
+# this exact line counts: a bare `Not logged in` or a failed token refresh still does not.
+NOT_LOGGED_IN_0_177 = "Error: Not logged in. Run `codex login` or set CODEX_API_KEY."
 # What codex-cli 0.163.0 and 0.164.0 print, exit 1, when a request reaches the server with no
-# credential at all: on stderr, or inside the JSONL on stdout under `--json`. Only this counts
-# as getting past config loading. amicus's own `is_auth_failure` is broader on purpose (it
-# also matches a local `Not logged in` or a failed token refresh), and neither of those
-# shows that the run got as far as a request.
+# credential at all: on stderr, or inside the JSONL on stdout under `--json`. Only this, and
+# NOT_LOGGED_IN_0_177 above, count as getting past config loading. amicus's own
+# `is_auth_failure` is broader on purpose (it also matches any `Not logged in` or a failed
+# token refresh), and neither of those shows on its own that config loading finished.
 MISSING_CREDENTIALS_401 = (
     "unexpected status 401 Unauthorized: Missing bearer or basic authentication in header"
 )
@@ -771,11 +778,15 @@ def ended(run: Run) -> str:
         return "exited 0"
     if codex_contract.STRICT_CONFIG_ERROR_PREFIX in run.stderr:
         return CONFIG_REJECTED
+    if codex_contract.parse_strict_config_rejection(run.stderr) is not None:
+        return CONFIG_REJECTED
     if codex_contract.parse_unsupported_config_setting(run.stderr) is not None:
         return CONFIG_REJECTED
     if codex_contract.is_contract_drift(run.stderr):
         return ARGS_REJECTED
     if run.exit_code == 1 and MISSING_CREDENTIALS_401 in run.stdout + run.stderr:
+        return UNAUTHENTICATED
+    if run.exit_code == 1 and run.stderr.strip() == NOT_LOGGED_IN_0_177:
         return UNAUTHENTICATED
     return f"exited {run.exit_code} some other way"
 
@@ -842,10 +853,7 @@ def _pinned_argv(binary: str, scratch: Scratch) -> list[str]:
 def _rejects(origin: str, key: str) -> Callable[[str], bool]:
     def check(stderr: str) -> bool:
         found = codex_contract.parse_strict_config_rejection(stderr)
-        if found is None or found.origin != origin or found.key != key:
-            return False
-        phrase = codex_contract.STRICT_CONFIG_OVERRIDE_ORIGIN_PHRASE
-        return origin != "override" or phrase in stderr
+        return found is not None and found.origin == origin and found.key == key
 
     return check
 

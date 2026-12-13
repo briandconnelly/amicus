@@ -602,3 +602,27 @@ def test_omit_disables_records_no_disable_sent(tmp_path, capsys):
     sides = json.loads(record.read_text())["sides"]
     assert sides["old"]["disables_sent"] == sides["new"]["disables_sent"] == []
     assert sides["new"]["disables_supported"] == list(codex_contract.MODEL_RUN_DISABLED_FEATURES)
+
+
+def _namespaced_goals_spec(version: str, log: Path) -> dict:
+    """codex 0.177.4's shape: the goal tools inside a `goals` namespace."""
+    spec = _validated_spec(version, log)
+    goals = {"type": "namespace", "name": "goals", "description": "", "tools": _goal_tools()}
+    spec["tools"] = {CLASSIC: [*_classic(update_plan=False, goals=False), goals]}
+    return spec
+
+
+@pytest.mark.parametrize(("ignore", "verdict"), [(False, "passed"), (True, "FAILED")])
+def test_namespaced_goal_tools_are_the_goals_control(tmp_path, capsys, ignore, verdict):
+    log = tmp_path / "calls.jsonl"
+    old = _fake(tmp_path, "old", **_validated_spec("0.174.0", log))
+    new = _fake(tmp_path, "new", **_namespaced_goals_spec("0.177.4", log), ignore_disables=ignore)
+    wire.main(_run(old, new))
+    out = capsys.readouterr().out
+    assert f"new 0.177.4: goals: {verdict}" in out
+
+
+def test_controlled_as_undoes_only_the_features_own_namespace():
+    assert wire.controlled_as("goals", "goals.create_goal") == "create_goal"
+    assert wire.controlled_as("goals", "other.create_goal") == "other.create_goal"
+    assert wire.controlled_as("sleep_tool", "exec/clock__sleep") == "clock.sleep"
