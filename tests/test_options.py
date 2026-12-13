@@ -15,7 +15,13 @@ from amicus.schemas import options as o
 def test_schema_is_closed_and_lists_every_option():
     schema = o.BackendOptions.model_json_schema()
     assert schema["additionalProperties"] is False
-    assert set(schema["properties"]) == {"isolation", "config_mode", "access", "max_budget_usd"}
+    assert set(schema["properties"]) == {
+        "isolation",
+        "config_mode",
+        "access",
+        "max_budget_usd",
+        "budget_basis",
+    }
     with pytest.raises(ValidationError):
         o.BackendOptions(sandbox="read-only")
 

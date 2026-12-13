@@ -200,7 +200,9 @@ The `amicus://backends/{backend}` resource is always the full entry.
 
 ## Upgrading from 0.20.0
 
-The fingerprint moves to `amicus/0.1/schema-92`, so a fingerprint-aware client re-reads the catalog.
+The fingerprint moves to `amicus/0.1/schema-93`, so a fingerprint-aware client re-reads the catalog.
+pi gains `backend_options.budget_basis` (#716): omitted, it is `provider` and the cap behaves as before; `estimate` lets `max_budget_usd` count pi's own price for a call whose provider reported no cost, a weaker cap because that price table can be wrong.
+A keyed pi call made on a 0.20.0 server and repeated with the same `idempotency_key` after the upgrade is refused as a conflict rather than replayed, because the resolved options it is matched on now include the basis; this server cannot read that job's stored result either, so fetch or consume it on 0.20.0 before upgrading.
 Three `_async` descriptions now carry a disclosure their sync twin already made (#697): `amicus_consult_async` that pi may rename the workspace's `.pi/commands/` to `.pi/prompts/` at startup, and `amicus_review_changes_async` and `amicus_adversarial_review_async` that a scope that gathers nothing returns `review_status=not_run` with no spend; no tool's behavior changes.
 `RESULT_FORMAT` moves to 14, because a stored delegate result can carry the new `meta.omitted_paths` (#683), a stored error can carry the new `approval_pin_overridden` code (#672), and a stored result's `meta.usage` can carry the new `cost_source` and loop-shape fields (#710); fetch or consume any result a 0.20.0 server stored before upgrading.
 When the provider reports no cost, a pi run's `meta.usage.cost_usd` now carries pi's own positive price, marked `cost_source: "estimate"`, as claude's cost now is too (#710); where pi has no price either, both stay `null`, so branch on `cost_source` before treating `cost_usd` as billed.

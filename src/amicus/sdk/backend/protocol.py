@@ -68,6 +68,9 @@ class RunRequest:
     # a backend that help-gates its model flag sends it anyway rather than dropping it,
     # so an incompatible CLI fails loudly instead of running its own default (amicus #547).
     require_model_flag: bool = False
+    # What a backend that enforces ``budget_usd`` itself measures it against (amicus #716):
+    # backend vocabulary, ignored by backends that lack the concept.
+    budget_basis: str | None = None
 
 
 @dataclass(frozen=True)

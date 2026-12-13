@@ -269,8 +269,8 @@ PARAMETER_CONTRACTS: dict[str, ParamContract] = {
         name="backend_options",
         summary=(
             "One closed object of backend knobs: isolation (codex); config_mode, "
-            "access (claude); max_budget_usd (claude, pi). A key or value the backend "
-            f"rejects fails pre-spend. Values: {PARAMS_RESOURCE_URI}."
+            "access (claude); max_budget_usd (claude, pi); budget_basis (pi). A rejected "
+            f"key or value fails pre-spend. Values: {PARAMS_RESOURCE_URI}."
         ),
         full=(
             "A key the selected backend does not accept, or a value it does not accept for "
@@ -292,7 +292,12 @@ PARAMETER_CONTRACTS: dict[str, ParamContract] = {
             "amicus enforces it for pi from "
             "pi's stream, with no cap unless AMICUS_PI_MAX_BUDGET_USD is set, and stops as "
             "budget_exceeded a pi run that would continue after a model call whose cost the "
-            "provider did not report. Unset keys "
+            "provider did not report. budget_basis — pi: provider|estimate, default provider; "
+            "estimate measures that cap against pi's own positive price for a call whose "
+            "provider reported no cost; pi's zero is unknown, never free (pi writes it for an "
+            "unpriced model and an aborted run), so a run past a call with neither a provider "
+            "figure nor a positive price still stops as unverifiable, even below the cap. An "
+            "estimate can be stale or wrong, so it is a weaker cap. Unset keys "
             "take the backend's defaults; amicus_review_changes_dry_run echoes review_changes "
             "values."
         ),

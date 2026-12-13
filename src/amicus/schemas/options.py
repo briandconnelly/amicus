@@ -19,6 +19,7 @@ OPTION_ALLOWED_VALUES: dict[str, dict[str, tuple[str, ...] | None]] = {
     "config_mode": {"claude": ("inherit", "scoped", "safe", "bare")},
     "access": {"claude": ("toolless", "readonly")},
     "max_budget_usd": {"claude": None, "pi": None},
+    "budget_basis": {"pi": ("provider", "estimate")},
 }
 
 
@@ -47,6 +48,13 @@ class BackendOptions(BaseModel):
             "claude, pi: per-call USD stop threshold, 0.01–5.00, checked between model "  # noqa: RUF001
             "calls, so cost can exceed it. Omit for the AMICUS_<BACKEND>_MAX_BUDGET_USD "
             "default (claude 1.00, pi none)."
+        ),
+    )
+    budget_basis: Literal["provider", "estimate"] | None = Field(
+        default=None,
+        description=(
+            "pi only: provider|estimate (falls back to pi's price table, weaker), what "
+            "max_budget_usd counts. Omit for provider."
         ),
     )
 

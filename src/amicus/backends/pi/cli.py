@@ -125,9 +125,11 @@ def version_display(version: str | None) -> str | None:
 
 
 BUDGET_REPAIR = (
-    "Before making another call, raise backend_options.max_budget_usd (up to 5.00), narrow the "
-    "request, or, when the stop says the cost was unverifiable, choose a model whose provider "
-    "reports its cost (OpenRouter does) or run uncapped: omit max_budget_usd when "
+    "Before making another call: after a threshold stop, raise backend_options.max_budget_usd "
+    "(up to 5.00) or narrow the request. After an unverifiable stop, raising the cap cannot "
+    "help: choose a model whose provider reports its cost (OpenRouter does), or, on the "
+    'provider basis, pass backend_options.budget_basis "estimate" to measure the cap against '
+    "pi's own price table, which can be stale or wrong, or run uncapped: omit max_budget_usd when "
     "AMICUS_PI_MAX_BUDGET_USD is unset, since that default applies otherwise. amicus checks "
     "the cap only between pi's model calls, so a run can exceed it by one call or one "
     "compaction, and any retry spends again."
@@ -142,15 +144,35 @@ UNVERIFIABLE_DETAIL = (
     "the provider (or its event was lost), so spend could not be checked against "
     "max_budget_usd. A cap fails closed: it never lets a run continue on spend it cannot measure."
 )
+UNVERIFIABLE_ESTIMATE_DETAIL = (
+    "amicus stopped pi before another model call because a call carried neither a "
+    "provider-reported cost nor a positive price from pi's own table (pi writes zero for an "
+    "unpriced model), or its event was lost, so spend could not be checked against "
+    "max_budget_usd; raising the cap cannot help. A cap fails closed: it never lets a run "
+    "continue on spend it cannot measure."
+)
 
 
-def budget_failure(reason: str | None, cap_usd: float | None) -> ClassifiedFailure:
+def budget_failure(
+    reason: str | None, cap_usd: float | None, basis: str = budget.PROVIDER_BASIS
+) -> ClassifiedFailure:
     """The `budget_exceeded` failure for a run the spend probe stopped (#454). The spend so
-    far rides the envelope's `meta.usage`, from the stream; an unverifiable stop can carry pi's
-    own estimate (`cost_source: "estimate"`), which the cap never measures (#710)."""
-    detail = UNVERIFIABLE_DETAIL if reason == budget.UNVERIFIABLE else BUDGET_DETAIL
+    far rides the envelope's `meta.usage`, from the stream; `cost_source` there describes
+    those figures, and the message names the basis the cap measured them on (#716), which
+    `meta.backend_details.budget_basis` also carries."""
+    if reason != budget.UNVERIFIABLE:
+        detail = BUDGET_DETAIL
+    elif basis == budget.ESTIMATE_BASIS:
+        detail = UNVERIFIABLE_ESTIMATE_DETAIL
+    else:
+        detail = UNVERIFIABLE_DETAIL
     if cap_usd is not None:
         detail += f" The cap was {cap_usd:.2f} USD."
+    detail += (
+        " It measured provider-reported cost, falling back to pi's own price estimate."
+        if basis == budget.ESTIMATE_BASIS
+        else " It measured provider-reported cost only."
+    )
     return ClassifiedFailure(
         code="budget_exceeded", detail=detail, details={"field": "backend_options.max_budget_usd"}
     )
