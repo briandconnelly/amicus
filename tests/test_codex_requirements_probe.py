@@ -220,15 +220,25 @@ def test_the_disclosure_names_the_check_and_both_gaps():
     assert "approval_pin_overridden" in codex_backend.LOCAL_CODES
 
 
-async def test_an_unreadable_app_server_help_fails_closed(make_app, tmp_path, probe_env):
+async def test_an_unreadable_app_server_help_still_probes(make_app, tmp_path, probe_env):
+    # Help that cannot be read is not evidence of a CLI without the probe, so the probe
+    # runs anyway; a CLI that then rejects the flag is refused, never run unchecked.
     probe_env.setenv("FAKE_CODEX_APP_SERVER_HELP_EMPTY", "1")
-    probe_env.setenv("FAKE_CODEX_STARTUP_CONFIG", _ALLOWS_NEVER)
+    probe_env.setenv("FAKE_CODEX_STARTUP_EXIT", "2")
     result = await _consult(make_app(), tmp_path)
     assert result.is_error
     error = result.structured_content["error"]
     assert error["code"] == "approval_pin_overridden"
     assert error["details"]["reason"] == "probe_failed"
     assert _exec_lines(tmp_path) == []
+
+
+async def test_an_unreadable_help_with_an_answering_probe_runs(make_app, tmp_path, probe_env):
+    probe_env.setenv("FAKE_CODEX_APP_SERVER_HELP_EMPTY", "1")
+    probe_env.setenv("FAKE_CODEX_STARTUP_CONFIG", _ALLOWS_NEVER)
+    result = await _consult(make_app(), tmp_path)
+    assert not result.is_error
+    assert len(_exec_lines(tmp_path)) == 1
 
 
 async def test_a_run_probes_its_requirements_once(make_app, tmp_path, probe_env):

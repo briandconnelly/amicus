@@ -144,14 +144,10 @@ class CodexBackend:
         if binary is None:
             return None
         support = self._app_server_help_probe.flag_support()
-        if not support.help_parsed:
-            # Fail closed: an unreadable help must not pass for a CLI without the probe.
-            return cli.approval_pin_refusal(
-                "probe_failed",
-                "codex's app-server help could not be read, so amicus cannot tell whether "
-                "it can check that the approval_policy=never pin holds.",
-            )
-        if contract.PRINT_STARTUP_CONFIG_FLAG not in support.supported:
+        # An unreadable help must not pass for a CLI without the probe, so the probe runs
+        # anyway: a missing binary still falls to backend_not_found, and a CLI that rejects
+        # the flag fails closed as probe_failed.
+        if support.help_parsed and contract.PRINT_STARTUP_CONFIG_FLAG not in support.supported:
             return None
         return cli.check_approval_requirements(
             binary,
