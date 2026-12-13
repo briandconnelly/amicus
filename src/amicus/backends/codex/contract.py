@@ -185,6 +185,23 @@ APPROVAL_POLICY_FACT = (
 # ignore-config isolation the run itself skips the user's config.toml and a strict probe would
 # refuse a run that codex would start.
 REQUIREMENTS_PROBE_MIN_VERSION = (0, 170)
+OLDEST_SUPPORTED_MINOR = 152
+_LEGACY_VERSION_LINE = re.compile(r"codex-cli 0\.(?P<minor>\d{1,6})\.\d{1,6}")
+
+
+def predates_requirements_probe(version_output: str | None) -> bool:
+    """True only for an unambiguous `codex-cli 0.M.P` with 152 <= M < 170: the releases
+    that lack `--print-startup-config`. Anything else (a development build's 0.0.0, a
+    wrapper's extra lines, an unreadable or oversized version) is probed, and fails closed."""
+    if version_output is None:
+        return False
+    match = _LEGACY_VERSION_LINE.fullmatch(version_output.strip())
+    if match is None:
+        return False
+    minor = int(match.group("minor"))
+    return OLDEST_SUPPORTED_MINOR <= minor < REQUIREMENTS_PROBE_MIN_VERSION[1]
+
+
 PRINT_STARTUP_CONFIG_FLAG = "--print-startup-config"
 REQUIREMENTS_PROBE_TIMEOUT_SECONDS = 30  # codex's own cloud-policy startup timeout is 20 s
 REQUIREMENTS_PROBE_MAX_BYTES = 256 * 1024

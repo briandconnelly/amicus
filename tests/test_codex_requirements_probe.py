@@ -1,5 +1,6 @@
 """The managed-requirements check of codex's approval pin (#672), spend-free: the parser, the
-probe against the fake codex, the help gate, and an MCP call that is refused before exec."""
+probe against the fake codex, the legacy-version waiver, and an MCP call that is refused
+before exec."""
 
 from __future__ import annotations
 
@@ -140,9 +141,34 @@ def test_a_probe_that_times_out_fails_closed(fake_codex, tmp_path, probe_env):
     assert failure.details == {"reason": "probe_timeout"}
 
 
-def test_a_missing_binary_is_left_to_backend_not_found(tmp_path):
+def test_a_probe_that_cannot_start_fails_closed(tmp_path):
+    # The run resolves its binary again, so a probe that could not start is never success.
     missing = tmp_path / "no-such-codex"
-    assert cli.check_approval_requirements(str(missing), cwd=str(tmp_path), env={}) is None
+    failure = cli.check_approval_requirements(str(missing), cwd=str(tmp_path), env={})
+    assert failure is not None
+    assert failure.details == {"reason": "probe_failed"}
+
+
+@pytest.mark.parametrize(
+    ("output", "waived"),
+    [
+        ("codex-cli 0.152.0", True),
+        ("codex-cli 0.169.1\n", True),
+        ("codex-cli 0.170.0", False),
+        ("codex-cli 0.174.0", False),
+        ("codex-cli 0.151.9", False),
+        # A development build declares 0.0.0 yet has the probe.
+        ("codex-cli 0.0.0", False),
+        # Anything ambiguous is probed rather than waived.
+        ("wrapper 0.1.0\ncodex-cli 0.160.0", False),
+        ("codex-cli 0.160.0-alpha.1", False),
+        ("codex-cli 0." + "1" * 5000 + ".0", False),
+        ("garbage", False),
+        (None, False),
+    ],
+)
+def test_only_an_unambiguous_legacy_release_is_waived(output, waived):
+    assert contract.predates_requirements_probe(output) is waived
 
 
 def test_a_failed_spawn_of_a_real_binary_fails_closed(fake_codex, tmp_path, monkeypatch):
@@ -160,7 +186,7 @@ def test_a_failed_spawn_of_a_real_binary_fails_closed(fake_codex, tmp_path, monk
     assert failure.details == {"reason": "probe_failed"}
 
 
-# --- end to end: refused before exec, and help-gated -----------------------------------------
+# --- end to end: refused before exec, and the legacy-version waiver -------------------------
 
 
 @pytest.fixture

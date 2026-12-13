@@ -13,11 +13,7 @@ from typing import TYPE_CHECKING
 
 from amicus.backends.codex import cli, contract, normalize
 from amicus.backends.codex.binary import BinaryNotFoundError
-from amicus.backends.codex.config import (
-    parse_version,
-    reasoning_effort_shape_error,
-    sandbox_for_kind,
-)
+from amicus.backends.codex.config import reasoning_effort_shape_error, sandbox_for_kind
 from amicus.backends.codex.models import CodexModels
 from amicus.schemas import instructions
 from amicus.sdk.backend.protocol import (
@@ -135,7 +131,7 @@ class CodexBackend:
 
     def _approval_requirements_refusal(self, request: RunRequest) -> ClassifiedFailure | None:
         """Every codex run is model-bearing and carries the approval pin, so every run is
-        checked. A binary without the probe (codex 0.152-0.169) runs as before: the
+        checked. A legacy release without the probe (codex 0.152-0.169) runs as before: the
         disclosure names that gap. An unresolved binary is left to backend_not_found."""
         if not self._check_approval_requirements:
             return None
@@ -148,10 +144,8 @@ class CodexBackend:
         binary = self._binary.resolve()
         if binary is None:
             return None
-        # Waived only for a version that parses as older than the probe: an unreadable
-        # version is no evidence of an old CLI, so the probe runs and fails closed.
-        parsed = parse_version(cli.codex_version(binary))
-        if parsed is not None and parsed < contract.REQUIREMENTS_PROBE_MIN_VERSION:
+        # Waived only for an unambiguous legacy release; anything else is probed.
+        if contract.predates_requirements_probe(cli.codex_version(binary)):
             return None
         return cli.check_approval_requirements(
             binary,

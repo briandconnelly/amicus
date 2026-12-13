@@ -4,9 +4,7 @@ SDK ClassifiedFailure (ported from codex-in-claude `codex.py`)."""
 from __future__ import annotations
 
 import json
-import os
 import re
-from pathlib import Path
 from typing import TYPE_CHECKING
 
 from amicus.backends.codex import contract, normalize
@@ -181,8 +179,8 @@ def check_approval_requirements(
 ) -> ClassifiedFailure | None:
     """Refuse pre-spend when codex's managed requirements disallow the approval pin (#672).
 
-    The caller has already established that the binary advertises the probe. Any probe
-    outcome other than a well-formed answer fails closed: a run whose pin cannot be
+    The caller has ruled out only a legacy release without the probe. Any probe outcome
+    other than a well-formed answer fails closed: a run whose pin cannot be
     confirmed is not started. Only the allowlist is ever echoed, never the probe's output.
     """
     run = runtime.run_sync_capture(
@@ -193,11 +191,8 @@ def check_approval_requirements(
         max_output_bytes=contract.REQUIREMENTS_PROBE_MAX_BYTES,
     )
     if run.binary_missing:
-        # The sentinel covers every spawn OSError. Only a binary that is genuinely not an
-        # executable file is left to the run's backend_not_found; any other spawn failure
-        # may be transient, and the paid spawn after it could succeed unchecked.
-        if not (Path(binary).is_file() and os.access(binary, os.X_OK)):
-            return None
+        # The sentinel covers every spawn OSError, and the run resolves its binary again, so
+        # a probe that could not start is never read as success (#712 review).
         return approval_pin_refusal(
             "probe_failed",
             "codex's managed-requirements probe could not be started, so amicus cannot "
