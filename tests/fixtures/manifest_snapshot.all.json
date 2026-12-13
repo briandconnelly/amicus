@@ -1847,7 +1847,7 @@
                 "type": "integer"
               },
               "fingerprint": {
-                "default": "amicus/0.1/schema-92",
+                "default": "amicus/0.1/schema-93",
                 "title": "Fingerprint",
                 "type": "string"
               },
@@ -2501,8 +2501,8 @@
         "description": "Full semantics for parameters whose tools/list description is a compressed summary. Each entry's `summary` ships inline; `full` is the authoritative contract.",
         "params": {
           "backend_options": {
-            "full": "A key the selected backend does not accept, or a value it does not accept for a key it does, fails pre-spend as invalid_arguments naming backend_options.<key>. isolation — codex: inherit|ignore-config|ignore-rules (the run drops $CODEX_HOME config, then also execpolicy rules; the pre-run requirements check still loads that config). config_mode — claude: inherit|scoped|safe|bare (how much of the user's Claude config the run inherits). Claude adversarial_review defaults to safe (bare when AMICUS_CLAUDE_CONFIG_MODE=bare); other verbs use the configured default. Explicit config_mode overrides are honored. Discovery reports default_by_verb when verbs differ, with default null. access — claude: toolless|readonly; review_changes defaults to readonly and other verbs to toolless unless AMICUS_CLAUDE_ACCESS is set, which then applies to every verb. max_budget_usd — claude, pi: per-call stop threshold in USD, 0.01–5.00, checked only between model calls, so the cost can exceed it by one call (pi: or one compaction). claude enforces it itself and defaults to AMICUS_CLAUDE_MAX_BUDGET_USD (1.00); amicus enforces it for pi from pi's stream, with no cap unless AMICUS_PI_MAX_BUDGET_USD is set, and stops as budget_exceeded a pi run that would continue after a model call whose cost the provider did not report. Unset keys take the backend's defaults; amicus_review_changes_dry_run echoes review_changes values.",
-            "summary": "One closed object of backend knobs: isolation (codex); config_mode, access (claude); max_budget_usd (claude, pi). A key or value the backend rejects fails pre-spend. Values: amicus://params."
+            "full": "A key the selected backend does not accept, or a value it does not accept for a key it does, fails pre-spend as invalid_arguments naming backend_options.<key>. isolation — codex: inherit|ignore-config|ignore-rules (the run drops $CODEX_HOME config, then also execpolicy rules; the pre-run requirements check still loads that config). config_mode — claude: inherit|scoped|safe|bare (how much of the user's Claude config the run inherits). Claude adversarial_review defaults to safe (bare when AMICUS_CLAUDE_CONFIG_MODE=bare); other verbs use the configured default. Explicit config_mode overrides are honored. Discovery reports default_by_verb when verbs differ, with default null. access — claude: toolless|readonly; review_changes defaults to readonly and other verbs to toolless unless AMICUS_CLAUDE_ACCESS is set, which then applies to every verb. max_budget_usd — claude, pi: per-call stop threshold in USD, 0.01–5.00, checked only between model calls, so the cost can exceed it by one call (pi: or one compaction). claude enforces it itself and defaults to AMICUS_CLAUDE_MAX_BUDGET_USD (1.00); amicus enforces it for pi from pi's stream, with no cap unless AMICUS_PI_MAX_BUDGET_USD is set, and stops as budget_exceeded a pi run that would continue after a model call whose cost the provider did not report. budget_basis — pi: provider|estimate, default provider; estimate measures that cap against pi's own price table for a call whose provider reported no cost, still stopping a run past a call with neither figure. An estimate can be stale or wrong, so it is a weaker cap. Unset keys take the backend's defaults; amicus_review_changes_dry_run echoes review_changes values.",
+            "summary": "One closed object of backend knobs: isolation (codex); config_mode, access (claude); max_budget_usd (claude, pi); budget_basis (pi). A rejected key or value fails pre-spend. Values: amicus://params."
           },
           "detail": {
             "full": "The shape is the same either way. detail selects what the call delivers, not what is kept: the job record keeps the whole answer whichever you ask for, until it expires, the per-workspace cap evicts it once returned, or amicus_job_consume_result removes it.",
@@ -4381,7 +4381,7 @@
       "description": "Full semantics for parameters whose inline description is a compressed summary.",
       "mimeType": "application/json",
       "name": "amicus-params",
-      "size": 11922,
+      "size": 12203,
       "title": "amicus parameter contracts",
       "uri": "amicus://params"
     },
@@ -4893,7 +4893,7 @@
             "type": "integer"
           },
           "fingerprint": {
-            "default": "amicus/0.1/schema-92",
+            "default": "amicus/0.1/schema-93",
             "title": "Fingerprint",
             "type": "string"
           },
@@ -5186,6 +5186,21 @@
                     ],
                     "description": "claude only: toolless|readonly. Omit for the server default."
                   },
+                  "budget_basis": {
+                    "anyOf": [
+                      {
+                        "enum": [
+                          "estimate",
+                          "provider"
+                        ],
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "pi only: provider|estimate, what max_budget_usd counts. Omit for provider."
+                  },
                   "config_mode": {
                     "anyOf": [
                       {
@@ -5239,7 +5254,7 @@
                 "type": "null"
               }
             ],
-            "description": "One closed object of backend knobs: isolation (codex); config_mode, access (claude); max_budget_usd (claude, pi). A key or value the backend rejects fails pre-spend. Values: amicus://params."
+            "description": "One closed object of backend knobs: isolation (codex); config_mode, access (claude); max_budget_usd (claude, pi); budget_basis (pi). A rejected key or value fails pre-spend. Values: amicus://params."
           },
           "base": {
             "anyOf": [
@@ -5981,6 +5996,21 @@
                     ],
                     "description": "claude only: toolless|readonly. Omit for the server default."
                   },
+                  "budget_basis": {
+                    "anyOf": [
+                      {
+                        "enum": [
+                          "estimate",
+                          "provider"
+                        ],
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "pi only: provider|estimate, what max_budget_usd counts. Omit for provider."
+                  },
                   "config_mode": {
                     "anyOf": [
                       {
@@ -6034,7 +6064,7 @@
                 "type": "null"
               }
             ],
-            "description": "One closed object of backend knobs: isolation (codex); config_mode, access (claude); max_budget_usd (claude, pi). A key or value the backend rejects fails pre-spend. Values: amicus://params."
+            "description": "One closed object of backend knobs: isolation (codex); config_mode, access (claude); max_budget_usd (claude, pi); budget_basis (pi). A rejected key or value fails pre-spend. Values: amicus://params."
           },
           "base": {
             "anyOf": [
@@ -7159,6 +7189,21 @@
                     ],
                     "description": "claude only: toolless|readonly. Omit for the server default."
                   },
+                  "budget_basis": {
+                    "anyOf": [
+                      {
+                        "enum": [
+                          "estimate",
+                          "provider"
+                        ],
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "pi only: provider|estimate, what max_budget_usd counts. Omit for provider."
+                  },
                   "config_mode": {
                     "anyOf": [
                       {
@@ -7212,7 +7257,7 @@
                 "type": "null"
               }
             ],
-            "description": "One closed object of backend knobs: isolation (codex); config_mode, access (claude); max_budget_usd (claude, pi). A key or value the backend rejects fails pre-spend. Values: amicus://params."
+            "description": "One closed object of backend knobs: isolation (codex); config_mode, access (claude); max_budget_usd (claude, pi); budget_basis (pi). A rejected key or value fails pre-spend. Values: amicus://params."
           },
           "detail": {
             "default": "summary",
@@ -7728,6 +7773,21 @@
                     ],
                     "description": "claude only: toolless|readonly. Omit for the server default."
                   },
+                  "budget_basis": {
+                    "anyOf": [
+                      {
+                        "enum": [
+                          "estimate",
+                          "provider"
+                        ],
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "pi only: provider|estimate, what max_budget_usd counts. Omit for provider."
+                  },
                   "config_mode": {
                     "anyOf": [
                       {
@@ -7781,7 +7841,7 @@
                 "type": "null"
               }
             ],
-            "description": "One closed object of backend knobs: isolation (codex); config_mode, access (claude); max_budget_usd (claude, pi). A key or value the backend rejects fails pre-spend. Values: amicus://params."
+            "description": "One closed object of backend knobs: isolation (codex); config_mode, access (claude); max_budget_usd (claude, pi); budget_basis (pi). A rejected key or value fails pre-spend. Values: amicus://params."
           },
           "extra_context": {
             "anyOf": [
@@ -8103,6 +8163,21 @@
                     ],
                     "description": "claude only: toolless|readonly. Omit for the server default."
                   },
+                  "budget_basis": {
+                    "anyOf": [
+                      {
+                        "enum": [
+                          "estimate",
+                          "provider"
+                        ],
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "pi only: provider|estimate, what max_budget_usd counts. Omit for provider."
+                  },
                   "config_mode": {
                     "anyOf": [
                       {
@@ -8156,7 +8231,7 @@
                 "type": "null"
               }
             ],
-            "description": "One closed object of backend knobs: isolation (codex); config_mode, access (claude); max_budget_usd (claude, pi). A key or value the backend rejects fails pre-spend. Values: amicus://params."
+            "description": "One closed object of backend knobs: isolation (codex); config_mode, access (claude); max_budget_usd (claude, pi); budget_basis (pi). A rejected key or value fails pre-spend. Values: amicus://params."
           },
           "detail": {
             "default": "summary",
@@ -8564,6 +8639,21 @@
                     ],
                     "description": "claude only: toolless|readonly. Omit for the server default."
                   },
+                  "budget_basis": {
+                    "anyOf": [
+                      {
+                        "enum": [
+                          "estimate",
+                          "provider"
+                        ],
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "pi only: provider|estimate, what max_budget_usd counts. Omit for provider."
+                  },
                   "config_mode": {
                     "anyOf": [
                       {
@@ -8617,7 +8707,7 @@
                 "type": "null"
               }
             ],
-            "description": "One closed object of backend knobs: isolation (codex); config_mode, access (claude); max_budget_usd (claude, pi). A key or value the backend rejects fails pre-spend. Values: amicus://params."
+            "description": "One closed object of backend knobs: isolation (codex); config_mode, access (claude); max_budget_usd (claude, pi); budget_basis (pi). A rejected key or value fails pre-spend. Values: amicus://params."
           },
           "idempotency_key": {
             "anyOf": [
@@ -8915,6 +9005,21 @@
                     ],
                     "description": "claude only: toolless|readonly. Omit for the server default."
                   },
+                  "budget_basis": {
+                    "anyOf": [
+                      {
+                        "enum": [
+                          "estimate",
+                          "provider"
+                        ],
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "pi only: provider|estimate, what max_budget_usd counts. Omit for provider."
+                  },
                   "config_mode": {
                     "anyOf": [
                       {
@@ -8968,7 +9073,7 @@
                 "type": "null"
               }
             ],
-            "description": "One closed object of backend knobs: isolation (codex); config_mode, access (claude); max_budget_usd (claude, pi). A key or value the backend rejects fails pre-spend. Values: amicus://params."
+            "description": "One closed object of backend knobs: isolation (codex); config_mode, access (claude); max_budget_usd (claude, pi); budget_basis (pi). A rejected key or value fails pre-spend. Values: amicus://params."
           },
           "model": {
             "anyOf": [
@@ -10713,6 +10818,21 @@
                     ],
                     "description": "claude only: toolless|readonly. Omit for the server default."
                   },
+                  "budget_basis": {
+                    "anyOf": [
+                      {
+                        "enum": [
+                          "estimate",
+                          "provider"
+                        ],
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "pi only: provider|estimate, what max_budget_usd counts. Omit for provider."
+                  },
                   "config_mode": {
                     "anyOf": [
                       {
@@ -10766,7 +10886,7 @@
                 "type": "null"
               }
             ],
-            "description": "One closed object of backend knobs: isolation (codex); config_mode, access (claude); max_budget_usd (claude, pi). A key or value the backend rejects fails pre-spend. Values: amicus://params."
+            "description": "One closed object of backend knobs: isolation (codex); config_mode, access (claude); max_budget_usd (claude, pi); budget_basis (pi). A rejected key or value fails pre-spend. Values: amicus://params."
           },
           "base": {
             "anyOf": [
@@ -11499,6 +11619,21 @@
                     ],
                     "description": "claude only: toolless|readonly. Omit for the server default."
                   },
+                  "budget_basis": {
+                    "anyOf": [
+                      {
+                        "enum": [
+                          "estimate",
+                          "provider"
+                        ],
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "pi only: provider|estimate, what max_budget_usd counts. Omit for provider."
+                  },
                   "config_mode": {
                     "anyOf": [
                       {
@@ -11552,7 +11687,7 @@
                 "type": "null"
               }
             ],
-            "description": "One closed object of backend knobs: isolation (codex); config_mode, access (claude); max_budget_usd (claude, pi). A key or value the backend rejects fails pre-spend. Values: amicus://params."
+            "description": "One closed object of backend knobs: isolation (codex); config_mode, access (claude); max_budget_usd (claude, pi); budget_basis (pi). A rejected key or value fails pre-spend. Values: amicus://params."
           },
           "base": {
             "anyOf": [
@@ -11940,6 +12075,21 @@
                     ],
                     "description": "claude only: toolless|readonly. Omit for the server default."
                   },
+                  "budget_basis": {
+                    "anyOf": [
+                      {
+                        "enum": [
+                          "estimate",
+                          "provider"
+                        ],
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "pi only: provider|estimate, what max_budget_usd counts. Omit for provider."
+                  },
                   "config_mode": {
                     "anyOf": [
                       {
@@ -11993,7 +12143,7 @@
                 "type": "null"
               }
             ],
-            "description": "One closed object of backend knobs: isolation (codex); config_mode, access (claude); max_budget_usd (claude, pi). A key or value the backend rejects fails pre-spend. Values: amicus://params."
+            "description": "One closed object of backend knobs: isolation (codex); config_mode, access (claude); max_budget_usd (claude, pi); budget_basis (pi). A rejected key or value fails pre-spend. Values: amicus://params."
           },
           "base": {
             "anyOf": [
