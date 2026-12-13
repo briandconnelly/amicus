@@ -801,8 +801,9 @@ class Probe:
     args: Callable[[str, Scratch], list[str]]  # the whole argv, for one binary and home
     parses: Callable[[str], bool] | None = None  # a check its stderr must pass
     config_toml: str | None = None  # written to the scratch CODEX_HOME after the login guard
-    # Compare the two binaries' stderr. Not for a run that reaches the 401, whose stderr
-    # carries timestamps and request ids that differ on every run.
+    # Compare the two binaries' stderr. Not for a run that gets past config loading: it ends
+    # at the 401, whose stderr carries timestamps and request ids that differ on every run, or
+    # on 0.177 at the local `Not logged in` refusal, which the older binary never prints.
     same_text: bool = True
 
 

@@ -147,7 +147,7 @@ Work from step 2's evidence and the release notes for every release between the 
 
 Step 2's `compare` runs each of these on both binaries except the logged-in `login status` forms, and reports each under `CHECKED` or as a `FAIL`; the list below is what each of its probes asserts.
 Every probe gets its own empty scratch `CODEX_HOME`, `login status` there must report logged out before the probe starts, and no API key or access token is passed, so a run that gets past config loading stops at the unauthenticated 401 instead of spending.
-From 0.177 it stops earlier, at codex's local `Error: Not logged in. Run `codex login` or set CODEX_API_KEY.`, which codex reaches only after loading config under `--strict-config` and validating every `--disable`, so the probes accept that exact line too and no request is made.
+From 0.177 it stops earlier, at codex's local ``Error: Not logged in. Run `codex login` or set CODEX_API_KEY.``, which codex reaches only after loading config under `--strict-config` and validating every `--disable`, so the probes accept that exact line too and no request is made.
 That stopping point is the expected result, and an exported key would turn it into a real turn, which is why a probe run by hand must unset `OPENAI_API_KEY`, `CODEX_API_KEY` and `CODEX_ACCESS_TOKEN` too.
 macOS has no `timeout`, so bound a probe run by hand with `perl -e 'alarm 90; exec @ARGV' <command>`, where exit 142 means the alarm fired.
 

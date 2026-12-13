@@ -14,6 +14,7 @@ beside itself instead (`codex` reads `codex.json`), which a test writes:
                      {"signal": N} to die by that signal
     exec_help_exit   `exec --help` prints nothing and exits with this status
     override_wording replaces the strict-config override rejection's wording
+    override_form    "0.177" prints that rejection in codex 0.177's wording instead
     accept_unknown_feature   an unknown `--disable` name is not rejected
     reject_keys      `-c` keys rejected as unknown under `--strict-config`
     exec_exit        how a run that gets past config loading exits (default 1, the 401)
@@ -25,7 +26,8 @@ beside itself instead (`codex` reads `codex.json`), which a test writes:
 `exec --help` pads its blank lines with spaces, as codex does, so a committed capture only
 matches it under the whitespace policy. An `exec` run checks its arguments, then its
 features, then its configuration, the order codex reports them in, and a run that gets past
-all three ends the way an unauthenticated codex does: a 401 on stderr."""
+all three ends the way an unauthenticated codex 0.163 does: a 401 on stderr (`exec_end`
+substitutes another ending, such as 0.177's local `Not logged in`)."""
 
 from __future__ import annotations
 
