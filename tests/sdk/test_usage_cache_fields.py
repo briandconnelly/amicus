@@ -40,9 +40,24 @@ def test_cache_fields_carry_integers_verbatim(value: int):
     assert usage.cache_creation_input_tokens == value
 
 
-def test_cache_fields_are_frozen_and_last():
+def test_cache_fields_are_frozen_and_follow_cost():
     usage = Usage(cached_input_tokens=1)
     with pytest.raises(dataclasses.FrozenInstanceError):
         usage.cached_input_tokens = 2  # type: ignore[misc]
     names = [f.name for f in dataclasses.fields(Usage)]
-    assert names[-2:] == ["cached_input_tokens", "cache_creation_input_tokens"]
+    # Later fields are appended after them, so positional construction keeps its meaning.
+    assert names[:6] == [
+        "input_tokens",
+        "output_tokens",
+        "total_tokens",
+        "cost_usd",
+        "cached_input_tokens",
+        "cache_creation_input_tokens",
+    ]
+    assert names[6:] == [
+        "cost_source",
+        "model_calls",
+        "compactions",
+        "tool_calls",
+        "peak_input_tokens",
+    ]

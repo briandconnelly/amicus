@@ -113,8 +113,9 @@ What the listing establishes, and what it does not:
   them for the whole request once its input, counting cached tokens read and written as well
   as uncached ones, exceeds that entry's `input_tokens_above`, the highest such entry
   applying. `null` is unknown, never free: pi reports an unpriced model
-  and a free one alike, and other backends report `null`. What a call was billed is
-  `meta.usage.cost_usd`, where the provider reported it. pi asks for the model's whole
+  and a free one alike, and other backends report `null`. What a call cost is
+  `meta.usage.cost_usd`; `meta.usage.cost_source` says whether the provider reported it
+  (`provider`) or pi priced it from this same table (`estimate`). pi asks for the model's whole
   `max_output_tokens` on every call, so a prepaid provider refuses a call unless the balance
   covers that many tokens at the output rate that applies to the request: `pricing.output`,
   or a tier's `output` when the input exceeds its threshold.
@@ -157,7 +158,10 @@ What the listing establishes, and what it does not:
   `amicus_models(backend="pi")` lists its id as `openrouter/<id>`, and quote prices from this
   session's output, never from memory. Prefer a candidate that supports tool calls, since pi
   gives the model read tools, and write tools on a delegate.
-- **What a call cost is `meta.usage.cost_usd` first.** `null` there is unknown, not zero. For
+- **What a call cost is `meta.usage.cost_usd` first.** `null` there is unknown, not zero, and
+  `cost_source: "estimate"` marks a price-table figure, not a billed one. On pi,
+  `model_calls`, `tool_calls`, `compactions` and `peak_input_tokens` show the agent loop's
+  shape: input far above output with many model calls is the loop resending its context. For
   totals, OpenRouter's `openrouter-analytics` skill reports usage and spend from a management
   key, which a regular key cannot use; a total covers whatever the chosen filters select, which
   includes other traffic on the same account or key, so attribute it to amicus calls only where

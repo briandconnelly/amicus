@@ -21,6 +21,7 @@ from amicus.jobs import delivery, lifecycle, lookup
 from amicus.jobs import store as job_store_mod
 from amicus.jobs.store import DiscardOutcome, JobStore, ResultUnreadable
 from amicus.registry import BackendRegistry
+from amicus.schemas.fingerprint import RESULT_FORMAT
 
 # Linux's MAX_ARG_STRLEN: one argv element or environment string longer than this fails
 # the spawn with E2BIG there, while macOS limits only the total, so a test can pass on one
@@ -1370,7 +1371,7 @@ async def test_a_stored_kimi_result_is_still_fetchable(app, store, tmp_path):
         payload["meta"]["backend"] = "kimi"
         (jd / "result.json").write_text(json.dumps(payload))
         record = json.loads((jd / "meta.json").read_text())
-        record["extra"].update(backend="kimi", result_format=13)
+        record["extra"].update(backend="kimi", result_format=RESULT_FORMAT)
         (jd / "meta.json").write_text(json.dumps(record))
         result = (
             await c.call_tool(
@@ -1416,7 +1417,7 @@ async def test_a_stored_error_repair_naming_a_removed_backend_is_made_callable(
         }
         (jd / "result.json").write_text(json.dumps(stored))
         record = json.loads((jd / "meta.json").read_text())
-        record["extra"].update(backend="kimi", result_format=13)
+        record["extra"].update(backend="kimi", result_format=RESULT_FORMAT)
         (jd / "meta.json").write_text(json.dumps(record))
         res = await c.call_tool(
             "amicus_job_result",

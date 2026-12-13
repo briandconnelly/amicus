@@ -162,9 +162,13 @@ async def test_delegate_stops_at_the_budget_cap_live(live_pi, tmp_path):
         f"the cap did not stop the run (code={code}); if it finished, AMICUS_PI_MODEL is too "
         "cheap to reach the cap on this task"
     )
-    cost = (body["meta"].get("usage") or {}).get("cost_usd")
-    # A reported spend reached the cap; None is the fail-closed stop on an unreported cost.
-    assert cost is None or cost >= BUDGET_CAP_USD, "stopped below the cap"
+    usage = body["meta"].get("usage") or {}
+    cost = usage.get("cost_usd")
+    # A provider-reported spend reached the cap; None, or pi's own estimate (#710), is the
+    # fail-closed stop on a cost the provider did not report, which can sit below the cap.
+    assert cost is None or usage.get("cost_source") == "estimate" or cost >= BUDGET_CAP_USD, (
+        "stopped below the cap"
+    )
     assert body["partial"]["incomplete"] is True
     assert not list(tmp_path.glob("f*.txt"))
     listed = subprocess.run(

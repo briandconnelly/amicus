@@ -296,14 +296,20 @@ def test_a_post_answer_stop_with_no_answer_is_empty():
     assert failure is not None and failure.code == "empty_response"
 
 
-def test_compaction_spend_rides_usage_and_an_unpriced_one_makes_it_unknown():
+def test_compaction_spend_rides_usage_and_a_self_priced_one_makes_it_an_estimate():
     cost = {"total": 0.6, "totalFromProvider": True}
     compaction = {"type": "compaction_end", "result": {"usage": {"input": 100, "cost": cost}}}
     run = CommandRun("", "", -9, 5, False, stop_reason=budget.BUDGET)
     stream = pf.SESSION + _end("toolUse", 0.5) + pf.line(compaction)
     result = pf.make_backend().finalize(RunOutcome(run=run, events=stream), _req())
     assert result.usage is not None and result.usage.cost_usd == pytest.approx(1.1)
+    assert result.usage.cost_source == "provider"
     compaction["result"]["usage"]["cost"] = {"total": 0.6}
+    stream = pf.SESSION + _end("toolUse", 0.5) + pf.line(compaction)
+    result = pf.make_backend().finalize(RunOutcome(run=run, events=stream), _req())
+    assert result.usage is not None and result.usage.cost_usd == pytest.approx(1.1)
+    assert result.usage.cost_source == "estimate"
+    compaction["result"]["usage"]["cost"] = {"total": 0}
     stream = pf.SESSION + _end("toolUse", 0.5) + pf.line(compaction)
     result = pf.make_backend().finalize(RunOutcome(run=run, events=stream), _req())
     assert result.usage is not None and result.usage.cost_usd is None

@@ -87,9 +87,14 @@
           "usage": {
             "cache_creation_input_tokens": null,
             "cached_input_tokens": 3,
+            "compactions": null,
+            "cost_source": null,
             "cost_usd": null,
             "input_tokens": 4,
+            "model_calls": null,
             "output_tokens": 2,
+            "peak_input_tokens": null,
+            "tool_calls": null,
             "total_tokens": 6
           },
           "workspace_source": "param"
@@ -140,9 +145,14 @@
           "usage": {
             "cache_creation_input_tokens": null,
             "cached_input_tokens": 3,
+            "compactions": null,
+            "cost_source": null,
             "cost_usd": null,
             "input_tokens": 4,
+            "model_calls": null,
             "output_tokens": 2,
+            "peak_input_tokens": null,
+            "tool_calls": null,
             "total_tokens": 6
           },
           "workspace_source": "param"
@@ -201,9 +211,14 @@
           "usage": {
             "cache_creation_input_tokens": null,
             "cached_input_tokens": 3,
+            "compactions": null,
+            "cost_source": null,
             "cost_usd": null,
             "input_tokens": 4,
+            "model_calls": null,
             "output_tokens": 2,
+            "peak_input_tokens": null,
+            "tool_calls": null,
             "total_tokens": 6
           },
           "workspace_source": "param"
@@ -307,9 +322,14 @@
           "usage": {
             "cache_creation_input_tokens": null,
             "cached_input_tokens": 3,
+            "compactions": null,
+            "cost_source": null,
             "cost_usd": null,
             "input_tokens": 4,
+            "model_calls": null,
             "output_tokens": 2,
+            "peak_input_tokens": null,
+            "tool_calls": null,
             "total_tokens": 6
           },
           "workspace_source": "param"
@@ -386,9 +406,14 @@
           "usage": {
             "cache_creation_input_tokens": null,
             "cached_input_tokens": 3,
+            "compactions": null,
+            "cost_source": null,
             "cost_usd": null,
             "input_tokens": 4,
+            "model_calls": null,
             "output_tokens": 2,
+            "peak_input_tokens": null,
+            "tool_calls": null,
             "total_tokens": 6
           },
           "workspace_source": "cwd",
@@ -474,9 +499,14 @@
           "usage": {
             "cache_creation_input_tokens": null,
             "cached_input_tokens": 3,
+            "compactions": null,
+            "cost_source": null,
             "cost_usd": null,
             "input_tokens": 4,
+            "model_calls": null,
             "output_tokens": 2,
+            "peak_input_tokens": null,
+            "tool_calls": null,
             "total_tokens": 6
           },
           "workspace_source": "param"
@@ -550,9 +580,14 @@
           "usage": {
             "cache_creation_input_tokens": null,
             "cached_input_tokens": 3,
+            "compactions": null,
+            "cost_source": null,
             "cost_usd": null,
             "input_tokens": 4,
+            "model_calls": null,
             "output_tokens": 2,
+            "peak_input_tokens": null,
+            "tool_calls": null,
             "total_tokens": 6
           },
           "workspace_source": "param"
@@ -603,9 +638,14 @@
           "usage": {
             "cache_creation_input_tokens": null,
             "cached_input_tokens": 3,
+            "compactions": null,
+            "cost_source": null,
             "cost_usd": null,
             "input_tokens": 4,
+            "model_calls": null,
             "output_tokens": 2,
+            "peak_input_tokens": null,
+            "tool_calls": null,
             "total_tokens": 6
           },
           "workspace_source": "param"
@@ -664,9 +704,14 @@
           "usage": {
             "cache_creation_input_tokens": null,
             "cached_input_tokens": 3,
+            "compactions": null,
+            "cost_source": null,
             "cost_usd": null,
             "input_tokens": 4,
+            "model_calls": null,
             "output_tokens": 2,
+            "peak_input_tokens": null,
+            "tool_calls": null,
             "total_tokens": 6
           },
           "workspace_source": "param"
@@ -770,9 +815,14 @@
           "usage": {
             "cache_creation_input_tokens": null,
             "cached_input_tokens": 3,
+            "compactions": null,
+            "cost_source": null,
             "cost_usd": null,
             "input_tokens": 4,
+            "model_calls": null,
             "output_tokens": 2,
+            "peak_input_tokens": null,
+            "tool_calls": null,
             "total_tokens": 6
           },
           "workspace_source": "param"
@@ -849,9 +899,14 @@
           "usage": {
             "cache_creation_input_tokens": null,
             "cached_input_tokens": 3,
+            "compactions": null,
+            "cost_source": null,
             "cost_usd": null,
             "input_tokens": 4,
+            "model_calls": null,
             "output_tokens": 2,
+            "peak_input_tokens": null,
+            "tool_calls": null,
             "total_tokens": 6
           },
           "workspace_source": "cwd",
@@ -937,9 +992,14 @@
           "usage": {
             "cache_creation_input_tokens": null,
             "cached_input_tokens": 3,
+            "compactions": null,
+            "cost_source": null,
             "cost_usd": null,
             "input_tokens": 4,
+            "model_calls": null,
             "output_tokens": 2,
+            "peak_input_tokens": null,
+            "tool_calls": null,
             "total_tokens": 6
           },
           "workspace_source": "param"
@@ -1005,9 +1065,14 @@
         "usage": {
           "cache_creation_input_tokens": null,
           "cached_input_tokens": 3,
+          "compactions": null,
+          "cost_source": null,
           "cost_usd": null,
           "input_tokens": 4,
+          "model_calls": null,
           "output_tokens": 2,
+          "peak_input_tokens": null,
+          "tool_calls": null,
           "total_tokens": 6
         },
         "workspace_source": "param"
@@ -1338,7 +1403,7 @@
       "error": {
         "backend": null,
         "code": "job_result_incompatible",
-        "message": "stored job result was written under a different result format (result_format 14; this release reads 13, producer server_version 0.0.0): stored under another result format",
+        "message": "stored job result was written under a different result format (result_format 15; this release reads 14, producer server_version 0.0.0): stored under another result format",
         "repair": {
           "alternative": "The stored result predates this server version; start a new job.",
           "next_step": "start_new_job"

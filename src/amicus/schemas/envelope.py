@@ -57,12 +57,48 @@ class Usage(BaseModel):
             "input_tokens + output_tokens; otherwise their sum, or null."
         ),
     )
-    cost_usd: float | None = None
+    cost_usd: float | None = Field(
+        default=None,
+        description=(
+            "The run's cost in USD; cost_source says whether the provider billed it or the "
+            "harness estimated it from its price table. Null when unknown."
+        ),
+    )
     cached_input_tokens: int | None = Field(
         default=None, description="The part of input_tokens read from the provider's cache."
     )
     cache_creation_input_tokens: int | None = Field(
         default=None, description="The part of input_tokens written into the provider's cache."
+    )
+    cost_source: Literal["provider", "estimate"] | None = Field(
+        default=None,
+        description=(
+            "provider: every part of cost_usd was reported by the provider. estimate: some or "
+            "all of it was priced by the harness from its own table (claude always; pi when "
+            "the provider reports no cost), so it is not a billed figure. Null when cost_usd is."
+        ),
+    )
+    model_calls: int | None = Field(
+        default=None,
+        description=(
+            "pi only: assistant messages the agent loop produced, each one model call "
+            "(provider retries pi hides are not counted; compactions are counted apart)."
+        ),
+    )
+    compactions: int | None = Field(
+        default=None,
+        description="pi only: context compactions, whose summary calls model_calls omits.",
+    )
+    tool_calls: int | None = Field(
+        default=None,
+        description="pi only: tool calls the assistant messages requested, run or not.",
+    )
+    peak_input_tokens: int | None = Field(
+        default=None,
+        description=(
+            "pi only: the largest prompt one assistant message sent, cache included "
+            "(compaction prompts are not counted)."
+        ),
     )
 
 
