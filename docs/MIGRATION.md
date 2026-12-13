@@ -217,7 +217,7 @@ A `meta.json` that is not valid JSON is treated the same way, where it used to r
 The fingerprint moves to `amicus/0.1/schema-87`, so a fingerprint-aware client re-reads the catalog.
 Every model-bearing codex run now pins `approval_policy` to `never`, whatever your Codex config or `isolation` says (#650).
 A command that would need approval is declined, so a workflow that relied on an `approvals_reviewer` granting escalations now fails instead.
-An administrator's managed requirements that disallow `never` still override the pin, with only a codex startup warning.
+In that release, an administrator's managed requirements that disallow `never` still overrode the pin, with only a codex startup warning; the release after 0.20.0 refuses such a run on codex 0.170 and later (#672).
 Every codex run is now `--strict-config`, so a default consult or review refuses before spending, as `user_config_rejected`, when your `config.toml` holds a key this codex version does not know; remove the key, or pass `backend_options.isolation: "ignore-config"`.
 
 The claude backend's default reasoning effort is now `medium`, not `xhigh` (#654).

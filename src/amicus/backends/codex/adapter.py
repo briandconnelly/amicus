@@ -69,6 +69,13 @@ class CodexBackend:
         return self._config.reasoning_effort
 
     def validate_request(self, request: RunRequest) -> ClassifiedFailure | None:
+        if (local := self._local_refusal(request)) is not None:
+            return local
+        return self._approval_requirements_refusal(request)
+
+    def _local_refusal(self, request: RunRequest) -> ClassifiedFailure | None:
+        """The checks that spawn nothing; prepare repeats only these, so a run probes its
+        managed requirements once (in the orchestration's validate_request)."""
         if self._config.home_error is not None:
             # Refused pre-spend (#193): codex would resolve it against request.cwd, a
             # directory the readiness probe never looked at.
@@ -119,7 +126,7 @@ class CodexBackend:
                     detail=f"instructions_append {boundary[0]}",
                     details={"field": "instructions_append"},
                 )
-        return self._approval_requirements_refusal(request)
+        return None
 
     def _approval_requirements_refusal(self, request: RunRequest) -> ClassifiedFailure | None:
         """Every codex run is model-bearing and carries the approval pin, so every run is
@@ -127,10 +134,23 @@ class CodexBackend:
         disclosure names that gap. An unresolved binary is left to backend_not_found."""
         if self._app_server_help_probe is None:
             return None
+        if not Path(request.cwd).is_absolute():
+            # Only a run's own resolved directory is a place to read requirements from: the
+            # orchestration and the dry run always pass an absolute cwd, and the SDK's
+            # load-time conformance request ("."), which never runs, would otherwise spawn
+            # a probe at every registry load.
+            return None
         binary = self._binary.resolve()
         if binary is None:
             return None
         support = self._app_server_help_probe.flag_support()
+        if not support.help_parsed:
+            # Fail closed: an unreadable help must not pass for a CLI without the probe.
+            return cli.approval_pin_refusal(
+                "probe_failed",
+                "codex's app-server help could not be read, so amicus cannot tell whether "
+                "it can check that the approval_policy=never pin holds.",
+            )
         if contract.PRINT_STARTUP_CONFIG_FLAG not in support.supported:
             return None
         return cli.check_approval_requirements(
@@ -141,8 +161,9 @@ class CodexBackend:
 
     @contextlib.asynccontextmanager
     async def prepare(self, request: RunRequest) -> AsyncGenerator[PreparedRun]:
-        # Fail closed for a direct caller that skipped validate_request.
-        if (invalid := self.validate_request(request)) is not None:
+        # Fail closed for a direct caller that skipped validate_request. Only the checks that
+        # spawn nothing: the requirements probe ran in the orchestration's validate_request.
+        if (invalid := self._local_refusal(request)) is not None:
             raise ValueError(invalid.detail)
         resolved_bin = self._binary.resolve()
         if resolved_bin is None:

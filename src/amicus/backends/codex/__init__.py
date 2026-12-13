@@ -47,8 +47,9 @@ LOCAL_CODES: dict[str, RepairRule] = {
         "(an administrator's requirements.toml, MDM or cloud policy) disallow that or could "
         "not be read, so the run was refused. details.reason says which: disallowed, "
         "probe_failed, probe_timeout or probe_malformed. Ask the administrator to allow "
-        "never, or use another backend; retry a probe failure once its cause is fixed. No "
-        "model call was made.",
+        "never, or use another backend. A probe failure can also come from a config.toml "
+        "codex cannot load, which the probe reads whatever backend_options.isolation says; "
+        "fix it and retry. No model call was made.",
     ),
 }
 EGRESS = (

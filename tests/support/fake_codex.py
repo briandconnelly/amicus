@@ -14,8 +14,9 @@ FAKE_CODEX_ANSWER_MODE (oversize | symlink | absent) shapes the answer FILE; see
 `_write_answer`.
 
 The managed-requirements probe (#672): `app-server --help` lists `--print-startup-config`
-unless FAKE_CODEX_NO_STARTUP_CONFIG is set; the probe prints FAKE_CODEX_STARTUP_CONFIG (default:
-no requirements), sleeps FAKE_CODEX_STARTUP_SLEEP seconds and exits FAKE_CODEX_STARTUP_EXIT
+unless FAKE_CODEX_NO_STARTUP_CONFIG is set, and prints nothing when
+FAKE_CODEX_APP_SERVER_HELP_EMPTY is; the probe prints FAKE_CODEX_STARTUP_CONFIG (default: no
+requirements), sleeps FAKE_CODEX_STARTUP_SLEEP seconds and exits FAKE_CODEX_STARTUP_EXIT
 (default 0). Neither is written to FAKE_CODEX_ARGV_FILE; FAKE_CODEX_PROBE_FILE gets one JSON
 line per probe, holding its argv and cwd."""
 
@@ -87,6 +88,8 @@ def main() -> int:
         print("Usage: codex exec [OPTIONS] [PROMPT]\n\nOptions:\n" + "\n".join(rows))
         return 0
     if argv[:2] == ["app-server", "--help"]:
+        if os.environ.get("FAKE_CODEX_APP_SERVER_HELP_EMPTY"):
+            return 0  # an unreadable help: the probe sees no text at all
         rows = ["      --listen <URL>\n          (fake)"]
         if not os.environ.get("FAKE_CODEX_NO_STARTUP_CONFIG"):
             rows.append("      --print-startup-config\n          (fake)")

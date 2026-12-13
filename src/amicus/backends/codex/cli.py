@@ -166,7 +166,7 @@ def login_status(binary: str, timeout_seconds: int = 10) -> tuple[bool | None, s
     return True, detail
 
 
-def _approval_pin_refusal(reason: str, detail: str) -> ClassifiedFailure:
+def approval_pin_refusal(reason: str, detail: str) -> ClassifiedFailure:
     return ClassifiedFailure(
         code=contract.APPROVAL_PIN_OVERRIDDEN_CODE,
         detail=f"{detail} No model call was made.",
@@ -193,25 +193,25 @@ def check_approval_requirements(
     if run.binary_missing:
         return None  # the run reports backend_not_found on its own path
     if run.timed_out:
-        return _approval_pin_refusal(
+        return approval_pin_refusal(
             "probe_timeout",
             "codex's managed-requirements probe timed out, so amicus cannot confirm that "
             "the approval_policy=never pin holds.",
         )
     if run.exit_code != 0:
-        return _approval_pin_refusal(
+        return approval_pin_refusal(
             "probe_failed",
             f"codex's managed-requirements probe exited {run.exit_code}, so amicus cannot "
             "confirm that the approval_policy=never pin holds.",
         )
     if run.stdout_truncated or run.stdout_capture_failed:
-        return _approval_pin_refusal(
+        return approval_pin_refusal(
             "probe_malformed",
             "codex's managed-requirements probe output was too large to read.",
         )
     state, allowed = contract.parse_allowed_approval_policies(run.stdout)
     if state != "ok":
-        return _approval_pin_refusal(
+        return approval_pin_refusal(
             "probe_malformed",
             "codex's managed-requirements probe output did not have the expected shape, so "
             "amicus cannot confirm that the approval_policy=never pin holds.",
@@ -219,7 +219,7 @@ def check_approval_requirements(
     if allowed is None or contract.NEVER_APPROVAL_POLICY in allowed:
         return None
     shown = ", ".join(safe_echo(json.dumps(v)) for v in allowed[:8]) or "none"
-    return _approval_pin_refusal(
+    return approval_pin_refusal(
         "disallowed",
         "An administrator's codex requirements disallow approval_policy=never (allowed: "
         f"{shown}), so codex would replace amicus's pin and could grant escalations.",

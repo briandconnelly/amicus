@@ -75,6 +75,7 @@ def probe_env(monkeypatch, tmp_path):
         "FAKE_CODEX_STARTUP_EXIT",
         "FAKE_CODEX_STARTUP_SLEEP",
         "FAKE_CODEX_NO_STARTUP_CONFIG",
+        "FAKE_CODEX_APP_SERVER_HELP_EMPTY",
     ):
         monkeypatch.delenv(key, raising=False)
     monkeypatch.setenv("FAKE_CODEX_PROBE_FILE", str(tmp_path / "probe.jsonl"))
@@ -217,3 +218,23 @@ def test_the_disclosure_names_the_check_and_both_gaps():
     assert "0.170" in fact and "0.152 through 0.169" in fact and "managed_config.toml" in fact
     assert fact in contract.CONTRACT.readonly_honesty_statement
     assert "approval_pin_overridden" in codex_backend.LOCAL_CODES
+
+
+async def test_an_unreadable_app_server_help_fails_closed(make_app, tmp_path, probe_env):
+    probe_env.setenv("FAKE_CODEX_APP_SERVER_HELP_EMPTY", "1")
+    probe_env.setenv("FAKE_CODEX_STARTUP_CONFIG", _ALLOWS_NEVER)
+    result = await _consult(make_app(), tmp_path)
+    assert result.is_error
+    error = result.structured_content["error"]
+    assert error["code"] == "approval_pin_overridden"
+    assert error["details"]["reason"] == "probe_failed"
+    assert _exec_lines(tmp_path) == []
+
+
+async def test_a_run_probes_its_requirements_once(make_app, tmp_path, probe_env):
+    app = make_app()
+    probe_file = tmp_path / "probe.jsonl"
+    before = len(probe_file.read_text().splitlines()) if probe_file.exists() else 0
+    result = await _consult(app, tmp_path)
+    assert not result.is_error
+    assert len(probe_file.read_text().splitlines()) - before == 1

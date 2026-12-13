@@ -187,7 +187,11 @@ job returns its terminal error, and `meta.consume` reports its discard too.
 Some codes belong to particular backends and are preserved verbatim rather than generalized:
 `user_config_rejected` (codex — the user's own CLI config carries something the installed CLI
 refuses at startup; pi — `PI_CODING_AGENT_DIR` is a relative path; zero spend on either, and
-the repair says which fix applies), `budget_exceeded` (claude, pi), and
+the repair says which fix applies), `approval_pin_overridden` (codex 0.170 and later — the
+administrator's managed requirements disallow the `approval_policy=never` pin, or could not be
+read to confirm it; zero spend, and `details.reason` is `disallowed`, `probe_failed`,
+`probe_timeout` or `probe_malformed`; report it rather than retrying on a timer),
+`budget_exceeded` (claude, pi), and
 `claude_permission_error`, `api_key_invalid`, `api_key_missing` (claude). `budget_exceeded` is
 the one to read carefully: the best-effort spend threshold stopped the run, and it **may already
 have spent**. The threshold is checked only between model calls (by claude itself, and by amicus
