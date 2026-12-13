@@ -159,7 +159,7 @@
     ],
     "protocol_revision": "2026-07-28",
     "resource_error_carrier": "JSON-RPC error; the envelope (machine_code/human_message/backend/temporary/retry_after_ms/repair/resource_uri/request_id) is in error.data. Classify by error.data.machine_code: the numeric is era-bound (-32002 on a 2025-11-25 connection, -32602 on 2026-07-28; -32603 for a read failure on both).",
-    "result_format": 13,
+    "result_format": 14,
     "result_meta_resource": "amicus://result-meta",
     "scope": [
       "Second opinions, git-change reviews, adversarial critiques and delegated diffs from Codex, Claude Code or Pi, selected per call.",
@@ -1845,7 +1845,7 @@
                 "type": "integer"
               },
               "fingerprint": {
-                "default": "amicus/0.1/schema-91",
+                "default": "amicus/0.1/schema-92",
                 "title": "Fingerprint",
                 "type": "string"
               },
@@ -2264,6 +2264,36 @@
                 "description": "The part of input_tokens read from the provider's cache.",
                 "title": "Cached Input Tokens"
               },
+              "compactions": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "pi only: context compactions, whose summary calls model_calls omits.",
+                "title": "Compactions"
+              },
+              "cost_source": {
+                "anyOf": [
+                  {
+                    "enum": [
+                      "estimate",
+                      "provider"
+                    ],
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "provider: every part of cost_usd was reported by the provider. estimate: some or all of it was priced by the harness from its own table (claude always; pi when the provider reports no cost), so it is not a billed figure. Null when cost_usd is.",
+                "title": "Cost Source"
+              },
               "cost_usd": {
                 "anyOf": [
                   {
@@ -2274,6 +2304,7 @@
                   }
                 ],
                 "default": null,
+                "description": "The run's cost in USD; cost_source says whether the provider billed it or the harness estimated it from its price table. Null when unknown.",
                 "title": "Cost Usd"
               },
               "input_tokens": {
@@ -2289,6 +2320,19 @@
                 "description": "Every prompt token the run sent, cache reads and cache writes included, on every backend; cached_input_tokens and cache_creation_input_tokens are parts of it.",
                 "title": "Input Tokens"
               },
+              "model_calls": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "pi only: assistant messages the agent loop produced, each one model call (provider retries pi hides are not counted; compactions are counted apart).",
+                "title": "Model Calls"
+              },
               "output_tokens": {
                 "anyOf": [
                   {
@@ -2300,6 +2344,32 @@
                 ],
                 "default": null,
                 "title": "Output Tokens"
+              },
+              "peak_input_tokens": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "pi only: the largest prompt one assistant message sent, cache included; input_tokens / model_calls is the mean.",
+                "title": "Peak Input Tokens"
+              },
+              "tool_calls": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "pi only: tool calls the assistant messages requested, run or not.",
+                "title": "Tool Calls"
               },
               "total_tokens": {
                 "anyOf": [
@@ -4296,7 +4366,7 @@
       "description": "The full ErrorResult schema; tool outputSchemas carry only an opaque error branch.",
       "mimeType": "application/schema+json",
       "name": "amicus-error-envelope",
-      "size": 20518,
+      "size": 21989,
       "title": "amicus error envelope schema",
       "uri": "amicus://error-envelope"
     },
@@ -4322,7 +4392,7 @@
       "description": "The full Meta schema every success envelope's opaque `meta` points at.",
       "mimeType": "application/schema+json",
       "name": "amicus-result-meta",
-      "size": 11339,
+      "size": 12810,
       "title": "amicus result metadata schema",
       "uri": "amicus://result-meta"
     }
@@ -4580,6 +4650,36 @@
                 "description": "The part of input_tokens read from the provider's cache.",
                 "title": "Cached Input Tokens"
               },
+              "compactions": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "pi only: context compactions, whose summary calls model_calls omits.",
+                "title": "Compactions"
+              },
+              "cost_source": {
+                "anyOf": [
+                  {
+                    "enum": [
+                      "estimate",
+                      "provider"
+                    ],
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "provider: every part of cost_usd was reported by the provider. estimate: some or all of it was priced by the harness from its own table (claude always; pi when the provider reports no cost), so it is not a billed figure. Null when cost_usd is.",
+                "title": "Cost Source"
+              },
               "cost_usd": {
                 "anyOf": [
                   {
@@ -4590,6 +4690,7 @@
                   }
                 ],
                 "default": null,
+                "description": "The run's cost in USD; cost_source says whether the provider billed it or the harness estimated it from its price table. Null when unknown.",
                 "title": "Cost Usd"
               },
               "input_tokens": {
@@ -4605,6 +4706,19 @@
                 "description": "Every prompt token the run sent, cache reads and cache writes included, on every backend; cached_input_tokens and cache_creation_input_tokens are parts of it.",
                 "title": "Input Tokens"
               },
+              "model_calls": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "pi only: assistant messages the agent loop produced, each one model call (provider retries pi hides are not counted; compactions are counted apart).",
+                "title": "Model Calls"
+              },
               "output_tokens": {
                 "anyOf": [
                   {
@@ -4616,6 +4730,32 @@
                 ],
                 "default": null,
                 "title": "Output Tokens"
+              },
+              "peak_input_tokens": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "pi only: the largest prompt one assistant message sent, cache included; input_tokens / model_calls is the mean.",
+                "title": "Peak Input Tokens"
+              },
+              "tool_calls": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "pi only: tool calls the assistant messages requested, run or not.",
+                "title": "Tool Calls"
               },
               "total_tokens": {
                 "anyOf": [
@@ -4751,7 +4891,7 @@
             "type": "integer"
           },
           "fingerprint": {
-            "default": "amicus/0.1/schema-91",
+            "default": "amicus/0.1/schema-92",
             "title": "Fingerprint",
             "type": "string"
           },

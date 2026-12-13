@@ -200,7 +200,7 @@ The `amicus://backends/{backend}` resource is always the full entry.
 
 ## Upgrading from 0.20.0
 
-The fingerprint moves to `amicus/0.1/schema-91`, so a fingerprint-aware client re-reads the catalog.
+The fingerprint moves to `amicus/0.1/schema-92`, so a fingerprint-aware client re-reads the catalog.
 Three `_async` descriptions now carry a disclosure their sync twin already made (#697): `amicus_consult_async` that pi may rename the workspace's `.pi/commands/` to `.pi/prompts/` at startup, and `amicus_review_changes_async` and `amicus_adversarial_review_async` that a scope that gathers nothing returns `review_status=not_run` with no spend; no tool's behavior changes.
 `RESULT_FORMAT` moves to 14, because a stored delegate result can carry the new `meta.omitted_paths` (#683), a stored error can carry the new `approval_pin_overridden` code (#672), and a stored result's `meta.usage` can carry the new `cost_source` and loop-shape fields (#710); fetch or consume any result a 0.20.0 server stored before upgrading.
 A pi run's `meta.usage.cost_usd` is no longer `null` when the provider reports no cost: it is pi's own estimate, marked `cost_source: "estimate"`, as claude's cost now is too (#710); branch on `cost_source` before treating `cost_usd` as billed.
