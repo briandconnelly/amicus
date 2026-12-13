@@ -6,6 +6,7 @@ a run. The stream echoes the system prompt and user message, so it is held in me
 from __future__ import annotations
 
 import json
+import math
 
 from amicus.backends.pi import budget
 from amicus.schemas.structured import classify_structured
@@ -144,18 +145,35 @@ def parse_event_metadata(events: str) -> tuple[Usage | None, str | None]:
 
 
 def _usage_blobs(events: str):
-    """Each model call's usage: every assistant message's, and every finished compaction's,
-    whose summary calls produce no message of their own (#454 review). A call whose usage
-    is absent or not an object yields None, so the caller can tell its totals are partial."""
-    for event in _events(events):
+    """Each model call's (kind, message, usage): every assistant message's, and every
+    finished compaction's, whose summary calls produce no message of their own (#454
+    review). A call whose usage is absent or not an object carries None, so the caller can
+    tell its totals are partial. A capture-loss marker yields ("lost", None, None): the
+    evicted line may have been a call, so no whole-run figure can be trusted (#710)."""
+    for raw_line in _records(events):
+        if streamcap.is_loss_marker(raw_line):
+            yield "lost", None, None
+            continue
+        event = _event(raw_line)
+        if event is None:
+            continue
         message = _assistant_message(event)
         if message is not None:
-            blob = message.get("usage")
+            kind, blob = "message", message.get("usage")
         elif event.get("type") == "compaction_end" and isinstance(event.get("result"), dict):
-            blob = event["result"].get("usage")
+            kind, blob = "compaction", event["result"].get("usage")
         else:
             continue
-        yield blob if isinstance(blob, dict) else None
+        yield kind, message, blob if isinstance(blob, dict) else None
+
+
+def _tool_requests(message: dict) -> int:
+    content = message.get("content")
+    if not isinstance(content, list):
+        return 0
+    return sum(
+        1 for block in content if isinstance(block, dict) and block.get("type") == "toolCall"
+    )
 
 
 def _usage(events: str) -> Usage | None:
@@ -164,21 +182,38 @@ def _usage(events: str) -> Usage | None:
     the sum is None unless every call states all three. A call's `totalTokens` is
     authoritative when positive; pi-ai itself treats zero as unknown (`utils/estimate.js`),
     so a missing or zero total is derived from the four components, and the run's total is
-    None when any call can be neither read nor derived. A call with no readable usage makes
-    every whole-run figure None; a run where no call reports usage gives None (#618 review)."""
+    None when any call can be neither read nor derived. A call with no readable usage, or a
+    capture loss anywhere in the stream, makes every whole-run figure None; a run where no
+    call reports usage gives None (#618 review).
+
+    Cost (#710) is the sum of each call's provider-reported cost, cost_source "provider";
+    a call pi priced itself contributes its own figure and makes the whole sum an
+    "estimate"; a call with neither (pi's zero, or no figure) leaves cost unknown. pi's own
+    price is used rather than re-pricing from the catalog because pi prices per call, tier
+    and one-hour cache writes included, which a run-level re-pricing cannot reproduce.
+    The loop shape counts assistant messages, compactions, the tool calls the messages
+    requested, and the largest single message's prompt; compaction prompts are left out
+    of the peak because pi reports a compaction's summary calls as one combined usage."""
     counted = 0
     sums = {"input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0}
     seen = dict.fromkeys(sums, False)
     prompt: int | None = 0
     total: int | None = 0
-    cost = 0.0
-    cost_ok = True
+    cost: float | None = 0.0
+    estimated = False
+    messages = compactions = tools = 0
+    peak: int | None = 0
     unreadable = False
-    for blob in _usage_blobs(events):
-        if blob is None:
+    for kind, message, blob in _usage_blobs(events):
+        if kind == "lost" or blob is None:
             unreadable = True
             continue
         counted += 1
+        if message is not None:
+            messages += 1
+            tools += _tool_requests(message)
+        else:
+            compactions += 1
         values = {key: _int(blob.get(key)) for key in sums}
         for key, value in values.items():
             if value is not None:
@@ -186,21 +221,26 @@ def _usage(events: str) -> Usage | None:
                 seen[key] = True
         buckets = (values["input"], values["cacheRead"], values["cacheWrite"])
         call_prompt = None if None in buckets else sum(v for v in buckets if v is not None)
+        if call_prompt is not None and call_prompt < 0:
+            call_prompt = None
         prompt = None if prompt is None or call_prompt is None else prompt + call_prompt
+        if message is not None:
+            peak = None if peak is None or call_prompt is None else max(peak, call_prompt)
         call_total = _int(blob.get("totalTokens"))
         if call_total is None or call_total <= 0:
             out = values["output"]
             call_total = None if call_prompt is None or out is None else call_prompt + out
         total = None if total is None or call_total is None else total + call_total
         call_cost = budget.provider_cost(blob)
-        if call_cost is None:
-            cost_ok = False
-        else:
-            cost += call_cost
-    if counted == 0:
+        if call_cost is None and (call_cost := budget.estimated_cost(blob)) is not None:
+            estimated = True
+        cost = None if cost is None or call_cost is None else cost + call_cost
+    if counted == 0 and not unreadable:
         return None
     if unreadable:
-        return Usage()
+        return Usage() if counted else None
+    if cost is not None and not math.isfinite(cost):
+        cost = None
 
     def _sum(key: str) -> int | None:
         return sums[key] if seen[key] else None
@@ -209,9 +249,14 @@ def _usage(events: str) -> Usage | None:
         input_tokens=prompt,
         output_tokens=_sum("output"),
         total_tokens=total,
-        cost_usd=cost if cost_ok else None,
+        cost_usd=cost,
         cached_input_tokens=_sum("cacheRead"),
         cache_creation_input_tokens=_sum("cacheWrite"),
+        cost_source=None if cost is None else ("estimate" if estimated else "provider"),
+        model_calls=messages,
+        compactions=compactions,
+        tool_calls=tools,
+        peak_input_tokens=peak if messages else None,
     )
 
 

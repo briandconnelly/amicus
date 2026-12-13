@@ -114,14 +114,85 @@ def test_total_falls_back_to_input_plus_output():
     assert usage is not None and usage.total_tokens == 10
 
 
-def test_cost_only_when_from_provider():
+def test_cost_from_provider_is_provider_sourced():
     paid = _end(_assistant(_text("a"), _usage(cost=0.5, from_provider=True)))
     paid2 = _end(_assistant(_text("b"), _usage(cost=0.25, from_provider=True)))
-    own = _end(_assistant(_text("c"), _usage(cost=0.1, from_provider=False)))
     usage, _ = normalize.parse_event_metadata(paid + paid2)
     assert usage is not None and usage.cost_usd == 0.75
+    assert usage.cost_source == "provider"
+
+
+def test_a_self_priced_call_makes_the_cost_an_estimate():
+    """#710: pi's own per-call price stands in for a cost the provider did not report."""
+    paid = _end(_assistant(_text("a"), _usage(cost=0.5, from_provider=True)))
+    own = _end(_assistant(_text("c"), _usage(cost=0.25, from_provider=False)))
+    for stream in (paid + own, own + own):
+        usage, _ = normalize.parse_event_metadata(stream)
+        assert usage is not None and usage.cost_source == "estimate", stream
     usage, _ = normalize.parse_event_metadata(paid + own)
-    assert usage is not None and usage.cost_usd is None, "one computed cost voids the sum"
+    assert usage is not None and usage.cost_usd == 0.75
+    missing = _usage(cost=0.25, from_provider=False)
+    del missing["cost"]["totalFromProvider"]
+    usage, _ = normalize.parse_event_metadata(_end(_assistant(_text("d"), missing)))
+    assert usage is not None and usage.cost_usd == 0.25 and usage.cost_source == "estimate"
+
+
+@pytest.mark.parametrize("bad", [0, 0.0, -1.0, float("inf"), "0.1", True, None, 10**400])
+def test_an_unusable_self_price_leaves_cost_unknown(bad):
+    """pi spells unpriced, and its synthetic abort usage, as zero: a zero is not free."""
+    paid = _end(_assistant(_text("a"), _usage(cost=0.5, from_provider=True)))
+    own = _end(_assistant(_text("b"), _usage(cost=bad, from_provider=False)))
+    usage, _ = normalize.parse_event_metadata(paid + own)
+    assert usage is not None and usage.cost_usd is None and usage.cost_source is None
+    assert usage.output_tokens == 10, "token sums are unaffected"
+
+
+def test_a_provider_zero_is_a_measured_cost():
+    usage, _ = normalize.parse_event_metadata(_end(_assistant(_text("a"), _usage(cost=0))))
+    assert usage is not None and usage.cost_usd == 0.0 and usage.cost_source == "provider"
+
+
+def test_an_overflowing_cost_sum_is_unknown():
+    big = _end(_assistant(_text("a"), _usage(cost=1.7e308, from_provider=True)))
+    usage, _ = normalize.parse_event_metadata(big + big)
+    assert usage is not None and usage.cost_usd is None and usage.cost_source is None
+
+
+def test_loop_shape_counts_messages_tools_and_peak():
+    usage, _ = normalize.parse_event_metadata(STREAM)
+    assert usage is not None
+    assert (usage.model_calls, usage.compactions, usage.tool_calls) == (2, 0, 1)
+    assert usage.peak_input_tokens == 200
+
+
+def test_parallel_tool_calls_count_each_request():
+    calls = [{"type": "toolCall", "id": f"t{i}", "name": "read"} for i in range(3)]
+    stream = _end(_assistant(calls, _usage(50, 5, cr=900), stopReason="toolUse")) + _end(
+        _assistant(_text("done"), _usage(70, 5, cr=950))
+    )
+    usage, _ = normalize.parse_event_metadata(stream)
+    assert usage is not None
+    assert usage.tool_calls == 3 and usage.model_calls == 2
+    assert usage.peak_input_tokens == 1020
+    assert usage.input_tokens == 950 + 1020
+
+
+def test_a_compaction_counts_apart_and_stays_out_of_the_peak():
+    """pi reports a compaction's summary calls as one usage, so its prompt is no one call's."""
+    compaction = _line({"type": "compaction_end", "result": {"usage": _usage(5000, 100, cost=0.2)}})
+    stream = _end(_assistant(_text("a"), _usage(300, 5))) + compaction
+    usage, _ = normalize.parse_event_metadata(stream)
+    assert usage is not None
+    assert (usage.model_calls, usage.compactions) == (1, 1)
+    assert usage.peak_input_tokens == 300
+    assert usage.input_tokens == 5300
+
+
+def test_a_capture_loss_makes_every_run_figure_unknown():
+    """#710 review: an evicted line may have been a call, even before a surviving answer."""
+    stream = "[output truncated]\n" + _end(_assistant(_text("a"), _usage(cost=0.5)))
+    usage, _ = normalize.parse_event_metadata(stream)
+    assert usage == normalize.Usage()
 
 
 def test_cache_tokens_map_to_cached_input_and_cache_creation():

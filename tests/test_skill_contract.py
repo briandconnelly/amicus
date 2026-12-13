@@ -700,9 +700,15 @@ def test_the_pi_model_section_names_the_pricing_fields_the_listing_carries():
         "input_tokens_above",
         "null",
         "meta.usage.cost_usd",
+        "meta.usage.cost_source",
+        "provider",
+        "estimate",
         "max_output_tokens",
         "pricing.output",
     }
+    from amicus.schemas.envelope import Usage
+
+    assert "cost_source" in Usage.model_fields
     assert {"input", "output", "cache_read", "cache_write", "tiers"} == set(
         ModelPricingInfo.model_fields
     )

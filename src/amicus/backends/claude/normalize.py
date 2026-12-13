@@ -7,6 +7,7 @@ adapter's (inspect_outcome), this module only reads."""
 from __future__ import annotations
 
 import json
+import math
 from typing import Any
 
 from amicus.backends.claude import contract
@@ -81,6 +82,17 @@ def _sum_across(entries: list[dict[str, Any]], name: str) -> int | None:
     return total
 
 
+def _cost(raw: object) -> float | None:
+    """A finite, non-negative USD figure, else None."""
+    if isinstance(raw, bool) or not isinstance(raw, (int, float)):
+        return None
+    try:
+        cost = float(raw)
+    except OverflowError:
+        return None
+    return cost if math.isfinite(cost) and cost >= 0 else None
+
+
 def extract_usage(env: dict[str, Any]) -> Usage | None:
     """Usage from `modelUsage` when the envelope has a dict-shaped entry under it, else from
     the top-level `usage` block; None when the envelope reports neither tokens nor cost.
@@ -96,11 +108,7 @@ def extract_usage(env: dict[str, Any]) -> Usage | None:
     None: Claude's input count excludes cached tokens, so a sum would be a claim the
     envelope does not make."""
     cost_raw = env.get("total_cost_usd")
-    cost = (
-        float(cost_raw)
-        if isinstance(cost_raw, (int, float)) and not isinstance(cost_raw, bool)
-        else None
-    )
+    cost = _cost(cost_raw)
     entries, complete = _model_entries(env)
     if entries:
         counts = {
@@ -119,7 +127,9 @@ def extract_usage(env: dict[str, Any]) -> Usage | None:
         counts["cache_creation_input_tokens"],
     )
     counts["input_tokens"] = None if None in parts else sum(p for p in parts if p is not None)
-    return Usage(total_tokens=None, cost_usd=cost, **counts)
+    # Claude prices the run itself; its own schema calls the figure an estimate (#710).
+    source = "estimate" if cost is not None else None
+    return Usage(total_tokens=None, cost_usd=cost, cost_source=source, **counts)
 
 
 def extract_session_id(env: dict[str, Any]) -> str | None:

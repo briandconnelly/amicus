@@ -146,7 +146,8 @@ UNVERIFIABLE_DETAIL = (
 
 def budget_failure(reason: str | None, cap_usd: float | None) -> ClassifiedFailure:
     """The `budget_exceeded` failure for a run the spend probe stopped (#454). The spend so
-    far rides the envelope's `meta.usage`, from the stream, when the provider reported it."""
+    far rides the envelope's `meta.usage`, from the stream; an unverifiable stop can carry pi's
+    own estimate (`cost_source: "estimate"`), which the cap never measures (#710)."""
     detail = UNVERIFIABLE_DETAIL if reason == budget.UNVERIFIABLE else BUDGET_DETAIL
     if cap_usd is not None:
         detail += f" The cap was {cap_usd:.2f} USD."

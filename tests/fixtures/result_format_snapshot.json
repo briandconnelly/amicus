@@ -1,5 +1,5 @@
 {
-  "result_format": 13,
+  "result_format": 14,
   "schemas": {
     "AdversarialReviewResult": {
       "$defs": {
@@ -918,6 +918,34 @@
               "default": null,
               "title": "Cached Input Tokens"
             },
+            "compactions": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Compactions"
+            },
+            "cost_source": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "provider",
+                    "estimate"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Cost Source"
+            },
             "cost_usd": {
               "anyOf": [
                 {
@@ -942,6 +970,18 @@
               "default": null,
               "title": "Input Tokens"
             },
+            "model_calls": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Model Calls"
+            },
             "output_tokens": {
               "anyOf": [
                 {
@@ -953,6 +993,30 @@
               ],
               "default": null,
               "title": "Output Tokens"
+            },
+            "peak_input_tokens": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Peak Input Tokens"
+            },
+            "tool_calls": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Tool Calls"
             },
             "total_tokens": {
               "anyOf": [
@@ -1916,6 +1980,34 @@
               "default": null,
               "title": "Cached Input Tokens"
             },
+            "compactions": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Compactions"
+            },
+            "cost_source": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "provider",
+                    "estimate"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Cost Source"
+            },
             "cost_usd": {
               "anyOf": [
                 {
@@ -1940,6 +2032,18 @@
               "default": null,
               "title": "Input Tokens"
             },
+            "model_calls": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Model Calls"
+            },
             "output_tokens": {
               "anyOf": [
                 {
@@ -1951,6 +2055,30 @@
               ],
               "default": null,
               "title": "Output Tokens"
+            },
+            "peak_input_tokens": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Peak Input Tokens"
+            },
+            "tool_calls": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Tool Calls"
             },
             "total_tokens": {
               "anyOf": [
@@ -2821,6 +2949,34 @@
               "default": null,
               "title": "Cached Input Tokens"
             },
+            "compactions": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Compactions"
+            },
+            "cost_source": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "provider",
+                    "estimate"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Cost Source"
+            },
             "cost_usd": {
               "anyOf": [
                 {
@@ -2845,6 +3001,18 @@
               "default": null,
               "title": "Input Tokens"
             },
+            "model_calls": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Model Calls"
+            },
             "output_tokens": {
               "anyOf": [
                 {
@@ -2856,6 +3024,30 @@
               ],
               "default": null,
               "title": "Output Tokens"
+            },
+            "peak_input_tokens": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Peak Input Tokens"
+            },
+            "tool_calls": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Tool Calls"
             },
             "total_tokens": {
               "anyOf": [
@@ -4021,6 +4213,34 @@
               "default": null,
               "title": "Cached Input Tokens"
             },
+            "compactions": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Compactions"
+            },
+            "cost_source": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "provider",
+                    "estimate"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Cost Source"
+            },
             "cost_usd": {
               "anyOf": [
                 {
@@ -4045,6 +4265,18 @@
               "default": null,
               "title": "Input Tokens"
             },
+            "model_calls": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Model Calls"
+            },
             "output_tokens": {
               "anyOf": [
                 {
@@ -4056,6 +4288,30 @@
               ],
               "default": null,
               "title": "Output Tokens"
+            },
+            "peak_input_tokens": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Peak Input Tokens"
+            },
+            "tool_calls": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Tool Calls"
             },
             "total_tokens": {
               "anyOf": [
@@ -5024,6 +5280,34 @@
               "default": null,
               "title": "Cached Input Tokens"
             },
+            "compactions": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Compactions"
+            },
+            "cost_source": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "provider",
+                    "estimate"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Cost Source"
+            },
             "cost_usd": {
               "anyOf": [
                 {
@@ -5048,6 +5332,18 @@
               "default": null,
               "title": "Input Tokens"
             },
+            "model_calls": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Model Calls"
+            },
             "output_tokens": {
               "anyOf": [
                 {
@@ -5059,6 +5355,30 @@
               ],
               "default": null,
               "title": "Output Tokens"
+            },
+            "peak_input_tokens": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Peak Input Tokens"
+            },
+            "tool_calls": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Tool Calls"
             },
             "total_tokens": {
               "anyOf": [

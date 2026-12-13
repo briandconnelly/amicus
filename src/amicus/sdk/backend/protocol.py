@@ -151,7 +151,15 @@ class Usage:
     and Pi, ``cacheWrite`` summed the same way; Codex reports none).
     ``total_tokens`` is the backend's own total when it reports one, which can differ
     from input plus output; otherwise a plugin may derive it, or leave it None.
-    The cache fields are defaulted and appended, so a positional
+    ``cost_source`` says what ``cost_usd`` is: "provider" when every call's cost is one the
+    provider reported, "estimate" when any part was priced by the harness from its own
+    table (Claude's ``total_cost_usd``; Pi's self-priced calls), None when ``cost_usd`` is.
+    The loop-shape fields describe an agent loop as the backend's stream shows it (Pi only;
+    None elsewhere): ``model_calls`` counts assistant messages, ``compactions`` the context
+    compactions run between them, whose summary calls are not in ``model_calls``,
+    ``tool_calls`` the tool calls those messages requested, and ``peak_input_tokens`` the
+    largest prompt one assistant message sent, cache included.
+    The cache and later fields are defaulted and appended, so a positional
     ``Usage(input, output, total, cost)`` call keeps its meaning.
     """
 
@@ -161,6 +169,11 @@ class Usage:
     cost_usd: float | None = None
     cached_input_tokens: int | None = None
     cache_creation_input_tokens: int | None = None
+    cost_source: Literal["provider", "estimate"] | None = None
+    model_calls: int | None = None
+    compactions: int | None = None
+    tool_calls: int | None = None
+    peak_input_tokens: int | None = None
 
 
 # Why a stream answer cannot be delivered; see ExecResult.answer_loss.

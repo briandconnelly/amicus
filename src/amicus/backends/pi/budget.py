@@ -59,14 +59,8 @@ _GATES = frozenset({"auto_retry_start", "compaction_start"})
 _NEEDLES = ('"message_end"', '"compaction_end"', *(f'"{g}"' for g in sorted(_GATES)))
 
 
-def provider_cost(usage: object) -> float | None:
-    """The cost of one model call as the provider reported it, or None when the usage
-    carries no such figure: pi priced it itself, or the total is not a finite,
-    non-negative number."""
-    cost = usage.get("cost") if isinstance(usage, dict) else None
-    if not isinstance(cost, dict) or cost.get("totalFromProvider") is not True:
-        return None
-    total = cost.get("total")
+def _finite_cost(total: object) -> float | None:
+    """A cost figure as a finite, non-negative float, else None."""
     if isinstance(total, bool) or not isinstance(total, int | float):
         return None
     try:
@@ -74,6 +68,28 @@ def provider_cost(usage: object) -> float | None:
     except OverflowError:
         return None
     return measured if math.isfinite(measured) and measured >= 0 else None
+
+
+def provider_cost(usage: object) -> float | None:
+    """The cost of one model call as the provider reported it, or None when the usage
+    carries no such figure: pi priced it itself, or the total is not a finite,
+    non-negative number."""
+    cost = usage.get("cost") if isinstance(usage, dict) else None
+    if not isinstance(cost, dict) or cost.get("totalFromProvider") is not True:
+        return None
+    return _finite_cost(cost.get("total"))
+
+
+def estimated_cost(usage: object) -> float | None:
+    """The cost pi priced one model call at from its own table (#710), or None when the
+    provider reported it, or pi's figure is not a positive finite number. Zero is not a
+    price: pi spells both an unpriced model and the empty usage it puts on a run it
+    aborted as zero, so a zero is unknown, never free. Never used against the cap."""
+    cost = usage.get("cost") if isinstance(usage, dict) else None
+    if not isinstance(cost, dict) or cost.get("totalFromProvider") is True:
+        return None
+    total = _finite_cost(cost.get("total"))
+    return total if total else None
 
 
 @dataclass

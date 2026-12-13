@@ -54,7 +54,9 @@ FINGERPRINT = "amicus/0.1/schema-91"
 # 13 (#672): error.code gained `approval_pin_overridden`, which an async job's stored result
 # carries when codex's managed requirements refuse the run. A 12 reader's closed enum REJECTS
 # a 13 record that carries it, as with 9.
-RESULT_FORMAT: int = 13
+# 14 (#710): Usage gained `cost_source` and pi's loop shape (`model_calls`, `compactions`,
+# `tool_calls`, `peak_input_tokens`). A 13 reader's closed Usage REJECTS a 14 record.
+RESULT_FORMAT: int = 14
 
 JSON_SCHEMA_DIALECT = "https://json-schema.org/draft/2020-12/schema"
 PROTOCOL_REVISION = "2026-07-28"

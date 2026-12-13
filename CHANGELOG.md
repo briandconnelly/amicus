@@ -20,6 +20,21 @@ per-change, as its own lead says.
 
 ## [Unreleased]
 
+### Added
+
+- **Breaking:** `meta.usage` gains `cost_source` and, on pi, the agent loop's shape (#710).
+  A pi run whose provider reports no cost now carries pi's own per-call price in `cost_usd`,
+  marked `cost_source: "estimate"`, where it used to be `null`; claude's `total_cost_usd`, which
+  claude itself calls an estimate, is marked the same way, and only a cost every call's provider
+  reported is `"provider"`. A zero pi priced itself is unknown, never free, so it leaves
+  `cost_usd` `null`. `model_calls`, `compactions`, `tool_calls` (requested by the model, run or
+  not) and `peak_input_tokens` (the largest single assistant prompt, cache included) show why a
+  run's input dwarfs its output; they are `null` on codex and claude. A capture loss anywhere in
+  pi's stream now makes every whole-run usage figure `null`, since the lost line may have been a
+  model call. `max_budget_usd` still measures only provider-reported cost, so a pi cap still
+  stops at the first self-priced call. `RESULT_FORMAT` moves to 14, since a stored result
+  carries the new fields.
+
 ### Fixed
 
 - **Breaking:** on codex 0.170 and later, amicus now reads codex's composed managed
