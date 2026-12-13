@@ -10,7 +10,13 @@ from amicus.backends.pi import adapter, contract
 from amicus.backends.pi.binary import BinaryNotFoundError
 from amicus.plugin import ModelListing
 from amicus.schemas import instructions as ins
-from amicus.sdk.backend.protocol import AgentBackend, OutcomeInspector, RunOutcome, RunRequest
+from amicus.sdk.backend.protocol import (
+    AgentBackend,
+    OutcomeInspector,
+    RunOutcome,
+    RunRequest,
+    Usage,
+)
 from amicus.sdk.core import runtime
 from amicus.sdk.core.runtime import CommandRun
 from amicus.sdk.testing import conformance
@@ -341,6 +347,19 @@ def test_a_capture_loss_outranks_a_length_stop():
     run = CommandRun(stdout, "", 0, 5, False, stdout_capture_failed=True)
     loss = backend.finalize(RunOutcome(run=run, events=stdout), _req()).answer_loss
     assert loss == "capture_failed"
+
+
+def test_a_failed_stdout_reader_voids_the_run_usage():
+    """#710 review: a dead reader leaves no loss marker, so the prefix it read must not
+    pass for the whole run's cost and loop shape."""
+    backend = pf.make_backend()
+    stdout = pf.stream("partial")
+    whole = CommandRun(stdout, "", 0, 5, False)
+    usage = backend.finalize(RunOutcome(run=whole, events=stdout), _req()).usage
+    assert usage is not None and usage.cost_usd is not None and usage.model_calls == 1
+    run = CommandRun(stdout, "", 0, 5, False, stdout_capture_failed=True)
+    usage = backend.finalize(RunOutcome(run=run, events=stdout), _req()).usage
+    assert usage == Usage()
 
 
 @pytest.mark.parametrize(

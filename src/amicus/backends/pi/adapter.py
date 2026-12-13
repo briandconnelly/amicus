@@ -24,6 +24,7 @@ from amicus.sdk.backend.protocol import (
     ExecResult,
     PreparedRun,
     RepairHint,
+    Usage,
     stream_answer_loss,
 )
 from amicus.sdk.core import pathalias, runtime
@@ -401,6 +402,10 @@ class PiBackend:
         events = self._events(outcome)
         answer = normalize.extract_final_message(events) or ""
         usage, session_id = normalize.parse_event_metadata(events)
+        if usage is not None and outcome.run.stdout_capture_failed:
+            # A failed reader inserts no loss marker, yet loses every call after it died,
+            # so the prefix it read is no whole-run figure (#710 review).
+            usage = Usage()
         structured = normalize.parse_structured(answer) if request.schema is not None else None
         warnings: tuple[str, ...] = ()
         requested = self._effort(request)
