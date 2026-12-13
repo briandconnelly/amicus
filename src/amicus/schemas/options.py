@@ -52,7 +52,10 @@ class BackendOptions(BaseModel):
     )
     budget_basis: Literal["provider", "estimate"] | None = Field(
         default=None,
-        description=("pi only: provider|estimate, what max_budget_usd counts. Omit for provider."),
+        description=(
+            "pi only: provider|estimate (falls back to pi's price table, weaker), what "
+            "max_budget_usd counts. Omit for provider."
+        ),
     )
 
 

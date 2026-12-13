@@ -550,6 +550,12 @@ rejects" to "A rejected key or value". A first draft of the property description
 explained both bases inline, cost 3300 bytes, and that explanation now lives in the params
 contract. Measured on the wire. MEASURED and BUDGET both move up by the 1910 bytes, so the
 budget keeps no headroom.
+
+A further 410 bytes under the same schema-93 number (all 124998 -> 125408), 41 on each of the
+ten tools, widen that property description with "(falls back to pi's price table, weaker)", so
+an agent reading only the schema sees that `estimate` trades away part of the cap's guarantee
+rather than reading it as a free upgrade. Measured on the wire. MEASURED and BUDGET both move
+up by the 410 bytes, so the budget keeps no headroom.
 """
 
 from __future__ import annotations
@@ -560,10 +566,10 @@ from tests.conftest import spawned_server_env
 from amicus import manifest
 
 MEASURED: dict[str, int] = {
-    "all": 124998,
-    "codex": 125006,
-    "codex-pi": 124998,
-    "claude": 124998,
+    "all": 125408,
+    "codex": 125416,
+    "codex-pi": 125408,
+    "claude": 125408,
 }
 # The budget is a literal, not MEASURED rounded up to the next kilobyte as it was until
 # 2026-09-14. The rounding left up to 1 KB of growth per bucket that no PR had to own, and
@@ -573,10 +579,10 @@ MEASURED: dict[str, int] = {
 # Any growth now fails until a PR raises BUDGET and says why; a shrink passes and shows as
 # drift against MEASURED. Raising one means re-measuring and moving both.
 BUDGET: dict[str, int] = {
-    "all": 124998,
-    "codex": 125006,
-    "codex-pi": 124998,
-    "claude": 124998,
+    "all": 125408,
+    "codex": 125416,
+    "codex-pi": 125408,
+    "claude": 125408,
 }
 
 

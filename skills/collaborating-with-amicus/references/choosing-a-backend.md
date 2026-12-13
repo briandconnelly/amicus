@@ -62,6 +62,12 @@ exposure; they are not restated here. These are this file's own:
   which facts you could not establish rather than supplying them.
 - **Read `context_tokens` and `max_output_tokens` as a screen with headroom, never as proof a
   call fits, and never read a `null` as evidence that it does.**
+- **Before a capped `pi` call, warn the user when the cap may not be measurable, and offer
+  the alternatives before spending.** A call is capped when it passes `max_budget_usd` or
+  `amicus_backends` reports a `max_budget_usd` default for `pi`. Warn when an earlier call on
+  the same model returned `cost_source: "estimate"` or a `null` `cost_usd`: on the `provider`
+  basis the run may stop as unverifiable after one model call. Offer `budget_basis:
+  "estimate"`, a model whose provider reports its cost (OpenRouter does), or no cap.
 
 ## Worked routes
 
@@ -119,6 +125,15 @@ What the listing establishes, and what it does not:
   `max_output_tokens` on every call, so a prepaid provider refuses a call unless the balance
   covers that many tokens at the output rate that applies to the request: `pricing.output`,
   or a tier's `output` when the input exceeds its threshold.
+- **What pi's cap can measure depends on its basis.** On the default `provider` basis, a call
+  whose provider reported no cost leaves the spend unmeasured, so a capped run is stopped as
+  unverifiable before any further model call; a run that finishes in one call still returns its
+  answer. On `estimate`, such a call counts at pi's own price instead, and only a call with
+  neither a provider figure nor a positive pi price stops the run. A `null` `pricing` row
+  means pi may price the model at zero, which counts as unknown, or only that the catalog
+  carried no usable price: either way it is no evidence that an estimate will be available.
+  An earlier call's `cost_source: "estimate"` or `null` `cost_usd` on the same model is the
+  best warning available, since the provider then reported no cost for at least one call.
 - **An effort a row lists is advertised, not guaranteed.** A thinking model's
   `supported_reasoning_efforts` is pi's whole vocabulary, the set amicus accepts pre-spend.
   `advertised_reasoning_efforts` narrows it to the levels pi's catalog says the model maps,
