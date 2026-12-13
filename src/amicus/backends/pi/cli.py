@@ -125,11 +125,11 @@ def version_display(version: str | None) -> str | None:
 
 
 BUDGET_REPAIR = (
-    "Before making another call, raise backend_options.max_budget_usd (up to 5.00), narrow the "
-    "request, or, when the stop says the cost was unverifiable on the provider basis, choose a "
-    "model whose provider reports its cost (OpenRouter does), pass "
-    'backend_options.budget_basis "estimate" to measure the cap against pi\'s own price '
-    "table, which can be stale or wrong, or run uncapped: omit max_budget_usd when "
+    "Before making another call: after a threshold stop, raise backend_options.max_budget_usd "
+    "(up to 5.00) or narrow the request. After an unverifiable stop, raising the cap cannot "
+    "help: choose a model whose provider reports its cost (OpenRouter does), or, on the "
+    'provider basis, pass backend_options.budget_basis "estimate" to measure the cap against '
+    "pi's own price table, which can be stale or wrong, or run uncapped: omit max_budget_usd when "
     "AMICUS_PI_MAX_BUDGET_USD is unset, since that default applies otherwise. amicus checks "
     "the cap only between pi's model calls, so a run can exceed it by one call or one "
     "compaction, and any retry spends again."

@@ -477,3 +477,9 @@ def test_budget_basis_is_a_pi_option_defaulting_to_provider():
     specs = {s.name: s for s in options_for(pc.load_config({}))}
     assert specs["budget_basis"].default == budget.PROVIDER_BASIS
     assert specs["budget_basis"].maps_to == "budget_basis"
+
+
+def test_the_repair_never_tells_an_unverifiable_stop_to_raise_the_cap():
+    repair = cli.BUDGET_REPAIR
+    assert "after a threshold stop, raise backend_options.max_budget_usd" in repair
+    assert "After an unverifiable stop, raising the cap cannot help" in repair

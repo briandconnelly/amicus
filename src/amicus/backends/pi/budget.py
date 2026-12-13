@@ -1,9 +1,10 @@
 """pi's spend cap, enforced by amicus (#454): pi 1.5 has no budget flag of its own.
 
-The probe reads pi's `--mode json` stream as it arrives and sums the provider-reported cost
-of every model call pi reports: each assistant `message_end`, and each `compaction_end`,
-whose summarization calls produce no message of their own. It stops pi only at a point
-where pi is about to call a model again:
+The probe reads pi's `--mode json` stream as it arrives and sums the cost of every model
+call pi reports, as its basis measures it (provider-reported only, or, on the opt-in
+`estimate` basis of #716, falling back to pi's own price): each assistant `message_end`,
+and each `compaction_end`, whose summarization calls produce no message of their own.
+It stops pi only at a point where pi is about to call a model again:
 
 - an assistant `message_end` whose `stopReason` is anything but "stop", "error" or
   "aborted" ("toolUse", "length", which pi may recover from by continuing, or a value a
