@@ -5197,7 +5197,7 @@
                         "type": "null"
                       }
                     ],
-                    "description": "pi only: provider|estimate, what max_budget_usd counts. Omit for provider."
+                    "description": "pi only: provider|estimate (falls back to pi's price table, weaker), what max_budget_usd counts. Omit for provider."
                   },
                   "config_mode": {
                     "anyOf": [
@@ -6007,7 +6007,7 @@
                         "type": "null"
                       }
                     ],
-                    "description": "pi only: provider|estimate, what max_budget_usd counts. Omit for provider."
+                    "description": "pi only: provider|estimate (falls back to pi's price table, weaker), what max_budget_usd counts. Omit for provider."
                   },
                   "config_mode": {
                     "anyOf": [
@@ -7200,7 +7200,7 @@
                         "type": "null"
                       }
                     ],
-                    "description": "pi only: provider|estimate, what max_budget_usd counts. Omit for provider."
+                    "description": "pi only: provider|estimate (falls back to pi's price table, weaker), what max_budget_usd counts. Omit for provider."
                   },
                   "config_mode": {
                     "anyOf": [
@@ -7784,7 +7784,7 @@
                         "type": "null"
                       }
                     ],
-                    "description": "pi only: provider|estimate, what max_budget_usd counts. Omit for provider."
+                    "description": "pi only: provider|estimate (falls back to pi's price table, weaker), what max_budget_usd counts. Omit for provider."
                   },
                   "config_mode": {
                     "anyOf": [
@@ -8174,7 +8174,7 @@
                         "type": "null"
                       }
                     ],
-                    "description": "pi only: provider|estimate, what max_budget_usd counts. Omit for provider."
+                    "description": "pi only: provider|estimate (falls back to pi's price table, weaker), what max_budget_usd counts. Omit for provider."
                   },
                   "config_mode": {
                     "anyOf": [
@@ -8650,7 +8650,7 @@
                         "type": "null"
                       }
                     ],
-                    "description": "pi only: provider|estimate, what max_budget_usd counts. Omit for provider."
+                    "description": "pi only: provider|estimate (falls back to pi's price table, weaker), what max_budget_usd counts. Omit for provider."
                   },
                   "config_mode": {
                     "anyOf": [
@@ -9016,7 +9016,7 @@
                         "type": "null"
                       }
                     ],
-                    "description": "pi only: provider|estimate, what max_budget_usd counts. Omit for provider."
+                    "description": "pi only: provider|estimate (falls back to pi's price table, weaker), what max_budget_usd counts. Omit for provider."
                   },
                   "config_mode": {
                     "anyOf": [
@@ -10829,7 +10829,7 @@
                         "type": "null"
                       }
                     ],
-                    "description": "pi only: provider|estimate, what max_budget_usd counts. Omit for provider."
+                    "description": "pi only: provider|estimate (falls back to pi's price table, weaker), what max_budget_usd counts. Omit for provider."
                   },
                   "config_mode": {
                     "anyOf": [
@@ -11630,7 +11630,7 @@
                         "type": "null"
                       }
                     ],
-                    "description": "pi only: provider|estimate, what max_budget_usd counts. Omit for provider."
+                    "description": "pi only: provider|estimate (falls back to pi's price table, weaker), what max_budget_usd counts. Omit for provider."
                   },
                   "config_mode": {
                     "anyOf": [
@@ -12086,7 +12086,7 @@
                         "type": "null"
                       }
                     ],
-                    "description": "pi only: provider|estimate, what max_budget_usd counts. Omit for provider."
+                    "description": "pi only: provider|estimate (falls back to pi's price table, weaker), what max_budget_usd counts. Omit for provider."
                   },
                   "config_mode": {
                     "anyOf": [
