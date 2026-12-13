@@ -146,13 +146,6 @@ This is the one statement of the routing procedure;
   declared cap.** An unkeyed sync timeout's repair prescribes the `_async` twin; that is a
   new paid run, not a duplicate of the lost one. A keyed sync timeout's repair prescribes polling
   the run that is still going; starting the twin or dropping the key there pays twice.
-- **Never pass `backend_options.budget_basis: "estimate"` unless the user chose it for this
-  call or a standing instruction allows it.** It makes pi's cap trust pi's own price table,
-  a weaker guarantee than the provider-reported cost the default `provider` basis requires;
-  never switch to it on your own to get past an unverifiable stop.
-- **Report a `meta.usage.cost_usd` whose `cost_source` is `"estimate"` as including estimated
-  figures, never as what was billed.** It can mix provider-reported and price-table costs, on
-  any basis and on uncapped runs, and claude marks its own total the same way.
 
 ### Scope and inputs
 

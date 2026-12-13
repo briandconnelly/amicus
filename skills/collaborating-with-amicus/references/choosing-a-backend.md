@@ -68,6 +68,13 @@ exposure; they are not restated here. These are this file's own:
   the same model returned `cost_source: "estimate"` or a `null` `cost_usd`: on the `provider`
   basis the run may stop as unverifiable after one model call. Offer `budget_basis:
   "estimate"`, a model whose provider reports its cost (OpenRouter does), or no cap.
+- **Pass `backend_options.budget_basis: "estimate"` only when the user chose it for the call
+  or a standing instruction allows it, and never to get past an unverifiable stop.** It makes
+  pi's cap trust pi's own price table, a weaker guarantee than the provider-reported cost the
+  default `provider` basis requires.
+- **Report a `meta.usage.cost_usd` whose `cost_source` is `"estimate"` as including estimated
+  figures, never as what was billed.** It can mix provider-reported and price-table costs on
+  either basis and on uncapped runs.
 
 ## Worked routes
 
