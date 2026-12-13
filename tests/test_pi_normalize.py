@@ -158,6 +158,16 @@ def test_an_overflowing_cost_sum_is_unknown():
     assert usage is not None and usage.cost_usd is None and usage.cost_source is None
 
 
+def test_an_unparseable_call_event_makes_every_run_figure_unknown():
+    good = _end(_assistant(_text("a"), _usage(cost=0.5)))
+    broken = '{"type": "message_end", "message": {"usage": {"input": ' + "9" * 5000 + "}}}\n"
+    usage, _ = normalize.parse_event_metadata(good + broken)
+    assert usage == normalize.Usage()
+    garbage = '{"type": "message_update", "x": ' + "9" * 5000 + "}\n"
+    usage, _ = normalize.parse_event_metadata(good + garbage)
+    assert usage is not None and usage.cost_usd == 0.5, "unrelated garbage is tolerated"
+
+
 def test_loop_shape_counts_messages_tools_and_peak():
     usage, _ = normalize.parse_event_metadata(STREAM)
     assert usage is not None

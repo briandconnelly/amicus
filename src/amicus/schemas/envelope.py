@@ -96,8 +96,8 @@ class Usage(BaseModel):
     peak_input_tokens: int | None = Field(
         default=None,
         description=(
-            "pi only: the largest prompt one assistant message sent, cache included; "
-            "input_tokens / model_calls is the mean."
+            "pi only: the largest prompt one assistant message sent, cache included "
+            "(compaction prompts are not counted)."
         ),
     )
 

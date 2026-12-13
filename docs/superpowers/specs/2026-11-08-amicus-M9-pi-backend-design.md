@@ -66,6 +66,7 @@ The zero-spend probe on #423 verified each flag's effect on 1.5.0 against a fake
 - The answer is the text content of the last `message_end` whose message has `role: "assistant"`.
 - `usage` sums `input`, `output`, `cacheRead` and `cacheWrite` over every assistant `message_end`, counting each response once; `turn_end` and `agent_end` repeat those messages and are not counted.
 - `cost_usd` is reported only when `usage.cost.totalFromProvider` is true, because otherwise pi computed it from its own price table.
+  Superseded by #710: a self-priced call now contributes pi's own figure and marks the sum `cost_source: "estimate"`, and the current contract is `Usage` in `src/amicus/schemas/envelope.py`.
 - `session_id` is the `session` event's `id`, opportunistic metadata as on the other backends.
 - The stream echoes the system prompt and the user message, so it is held in memory only, like every backend's stream.
 

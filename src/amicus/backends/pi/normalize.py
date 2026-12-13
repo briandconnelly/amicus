@@ -144,18 +144,25 @@ def parse_event_metadata(events: str) -> tuple[Usage | None, str | None]:
     return _usage(events), session_id
 
 
+_CALL_NEEDLES = ('"message_end"', '"compaction_end"')
+
+
 def _usage_blobs(events: str):
     """Each model call's (kind, message, usage): every assistant message's, and every
     finished compaction's, whose summary calls produce no message of their own (#454
     review). A call whose usage is absent or not an object carries None, so the caller can
     tell its totals are partial. A capture-loss marker yields ("lost", None, None): the
-    evicted line may have been a call, so no whole-run figure can be trusted (#710)."""
+    evicted line may have been a call, so no whole-run figure can be trusted (#710); so
+    does a line naming a call event that will not parse."""
     for raw_line in _records(events):
         if streamcap.is_loss_marker(raw_line):
             yield "lost", None, None
             continue
         event = _event(raw_line)
         if event is None:
+            if any(needle in raw_line for needle in _CALL_NEEDLES):
+                # A call event that will not parse may have carried spend (#710 review).
+                yield "lost", None, None
             continue
         message = _assistant_message(event)
         if message is not None:

@@ -31,8 +31,8 @@ per-change, as its own lead says.
   not) and `peak_input_tokens` (the largest single assistant prompt, cache included) show why a
   run's input dwarfs its output; they are `null` on codex and claude. A capture loss anywhere in
   pi's stream now makes every whole-run usage figure `null`, since the lost line may have been a
-  model call. `max_budget_usd` still measures only provider-reported cost, so a pi cap still
-  stops at the first self-priced call. `RESULT_FORMAT` moves to 14, since a stored result
+  model call. `max_budget_usd` still measures only provider-reported cost, so a capped pi run still
+  makes no further model call after a self-priced one, though a finished answer stands. `RESULT_FORMAT` moves to 14, since a stored result
   carries the new fields.
 
 ### Fixed

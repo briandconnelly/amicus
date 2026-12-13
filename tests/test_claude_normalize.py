@@ -62,6 +62,16 @@ def test_usage_maps_cache_counters_and_cost_and_tolerates_a_bad_block():
     assert weird is not None and weird.input_tokens is None
 
 
+def test_claude_cost_is_marked_an_estimate_and_must_be_finite():
+    """#710: claude's own schema calls total_cost_usd an estimate."""
+    usage = normalize.extract_usage(json.loads(_env(total_cost_usd=0.5, usage={})))
+    assert usage is not None and usage.cost_source == "estimate"
+    assert usage.model_calls is None and usage.tool_calls is None
+    for bad in (-1.0, 10**400):
+        usage = normalize.extract_usage({"total_cost_usd": bad, "usage": {"input_tokens": 1}})
+        assert usage is not None and usage.cost_usd is None and usage.cost_source is None
+
+
 def test_session_id_and_denials():
     assert normalize.extract_session_id(json.loads(_env(session_id="s-1"))) == "s-1"
     assert normalize.extract_session_id(json.loads(_env(session_id=7))) is None
