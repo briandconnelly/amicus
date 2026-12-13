@@ -2355,7 +2355,7 @@
                   }
                 ],
                 "default": null,
-                "description": "pi only: the largest prompt one assistant message sent, cache included; input_tokens / model_calls is the mean.",
+                "description": "pi only: the largest prompt one assistant message sent, cache included (compaction prompts are not counted).",
                 "title": "Peak Input Tokens"
               },
               "tool_calls": {
@@ -4366,7 +4366,7 @@
       "description": "The full ErrorResult schema; tool outputSchemas carry only an opaque error branch.",
       "mimeType": "application/schema+json",
       "name": "amicus-error-envelope",
-      "size": 21989,
+      "size": 21986,
       "title": "amicus error envelope schema",
       "uri": "amicus://error-envelope"
     },
@@ -4392,7 +4392,7 @@
       "description": "The full Meta schema every success envelope's opaque `meta` points at.",
       "mimeType": "application/schema+json",
       "name": "amicus-result-meta",
-      "size": 12810,
+      "size": 12807,
       "title": "amicus result metadata schema",
       "uri": "amicus://result-meta"
     }
@@ -4741,7 +4741,7 @@
                   }
                 ],
                 "default": null,
-                "description": "pi only: the largest prompt one assistant message sent, cache included; input_tokens / model_calls is the mean.",
+                "description": "pi only: the largest prompt one assistant message sent, cache included (compaction prompts are not counted).",
                 "title": "Peak Input Tokens"
               },
               "tool_calls": {
