@@ -200,9 +200,10 @@ The `amicus://backends/{backend}` resource is always the full entry.
 
 ## Upgrading from 0.20.0
 
-The fingerprint moves to `amicus/0.1/schema-90`, so a fingerprint-aware client re-reads the catalog.
+The fingerprint moves to `amicus/0.1/schema-91`, so a fingerprint-aware client re-reads the catalog.
 Three `_async` descriptions now carry a disclosure their sync twin already made (#697): `amicus_consult_async` that pi may rename the workspace's `.pi/commands/` to `.pi/prompts/` at startup, and `amicus_review_changes_async` and `amicus_adversarial_review_async` that a scope that gathers nothing returns `review_status=not_run` with no spend; no tool's behavior changes.
-`RESULT_FORMAT` moves to 12, because a stored delegate result can carry the new `meta.omitted_paths` (#683); fetch or consume any result a 0.20.0 server stored before upgrading.
+`RESULT_FORMAT` moves to 13, because a stored delegate result can carry the new `meta.omitted_paths` (#683) and a stored error can carry the new `approval_pin_overridden` code (#672); fetch or consume any result a 0.20.0 server stored before upgrading.
+On codex 0.170 and later, a codex run is now refused before spending as `approval_pin_overridden` when the administrator's managed requirements disallow `approval_policy = "never"`, or when amicus cannot read them (#672); `details.reason` says which, and codex 0.152 through 0.169 runs unchecked as before.
 A delegate's binary changes are no longer returned as a stub that does not apply: they are left out of `diff`, named in `meta.omitted_paths` and flagged by `meta.truncated`, so recreate those files by hand.
 A `scope="commit"` review of a merge now reviews the merge against its first parent (#682), and a review whose summary counts changes but whose patch is empty returns `not_run` when the cause is known (a byte cut or files withheld) and is refused before spending as `git_unavailable` otherwise.
 From a nested `workspace_root`, review gathering now uses the whole repository as its boundary (#684): `untracked="include"` also gathers and sends untracked files outside the workspace subdirectory.
@@ -540,7 +541,7 @@ Branch on `review_status` before reading the verdict, and read that text before 
 Only an answer amicus could not read at all is still an error: `invalid_json` for an empty one, or `empty_response` on Kimi, which detects it first, and, from 0.5.0, `answer_unavailable` for an answer file amicus refuses to read (see "Upgrading from 0.4.0").
 
 **A job result stored by 0.2.0 is no longer readable (#65, #52, #139).**
-`RESULT_FORMAT` moved from 4 to 12, so `amicus_job_result` and `amicus_job_consume_result` return `job_result_incompatible` for a record 0.2.0 wrote, rather than a result whose new fields would answer for a run that never measured them.
+`RESULT_FORMAT` moved from 4 to 13, so `amicus_job_result` and `amicus_job_consume_result` return `job_result_incompatible` for a record 0.2.0 wrote, rather than a result whose new fields would answer for a run that never measured them.
 Fetch or consume any stored result you still need before upgrading; the record itself stays until `AMICUS_JOB_TTL` or the per-workspace cap evicts it.
 
 **An empty `idempotency_key` is rejected (#66).**

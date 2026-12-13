@@ -1,5 +1,5 @@
 {
-  "result_format": 12,
+  "result_format": 13,
   "schemas": {
     "AdversarialReviewResult": {
       "$defs": {
@@ -3278,6 +3278,7 @@
               "enum": [
                 "answer_unavailable",
                 "api_key_invalid",
+                "approval_pin_overridden",
                 "api_key_missing",
                 "backend_auth_indeterminate",
                 "backend_auth_required",
