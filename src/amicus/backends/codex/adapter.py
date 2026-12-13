@@ -151,6 +151,7 @@ class CodexBackend:
             binary,
             cwd=request.cwd,
             env=self.scrub_env(dict(os.environ), request.config_mode),
+            extra_args=self._config.extra_args.tokens,
         )
 
     @contextlib.asynccontextmanager

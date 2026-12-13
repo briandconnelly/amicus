@@ -209,11 +209,24 @@ APPROVAL_PIN_OVERRIDDEN_CODE = "approval_pin_overridden"
 NEVER_APPROVAL_POLICY = "never"
 
 
-def requirements_probe_args() -> tuple[str, ...]:
-    """The probe's argv after the binary: the same pin the run sends, then the subcommand."""
+_PROBE_FORWARDED_FLAGS = frozenset({"-c", "--config", "--enable", "--disable"})
+
+
+def requirements_probe_args(extra_args: tuple[str, ...] = ()) -> tuple[str, ...]:
+    """The probe's argv after the binary: the same pin the run sends, the operator's
+    validated config and feature overrides from AMICUS_CODEX_EXTRA_ARGS (which the run also
+    receives, and which can never name approval_policy), then the subcommand.
+
+    `extra_args` is ExtraArgs.tokens, always flag/value pairs. A profile is not forwarded:
+    codex accepts --profile only on runtime subcommands, not app-server."""
+    forwarded: list[str] = []
+    for flag, value in zip(extra_args[::2], extra_args[1::2], strict=True):
+        if flag in _PROBE_FORWARDED_FLAGS:
+            forwarded += [flag, value]
     return (
         "-c",
         f"{APPROVAL_POLICY_CONFIG_KEY}={APPROVAL_POLICY_PINNED_VALUE}",
+        *forwarded,
         "app-server",
         PRINT_STARTUP_CONFIG_FLAG,
     )

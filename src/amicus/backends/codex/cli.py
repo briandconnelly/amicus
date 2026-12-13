@@ -175,7 +175,7 @@ def approval_pin_refusal(reason: str, detail: str) -> ClassifiedFailure:
 
 
 def check_approval_requirements(
-    binary: str, *, cwd: str, env: dict[str, str]
+    binary: str, *, cwd: str, env: dict[str, str], extra_args: tuple[str, ...] = ()
 ) -> ClassifiedFailure | None:
     """Refuse pre-spend when codex's managed requirements disallow the approval pin (#672).
 
@@ -184,7 +184,7 @@ def check_approval_requirements(
     confirmed is not started. Only the allowlist is ever echoed, never the probe's output.
     """
     run = runtime.run_sync_capture(
-        [binary, *contract.requirements_probe_args()],
+        [binary, *contract.requirements_probe_args(extra_args)],
         timeout_seconds=contract.REQUIREMENTS_PROBE_TIMEOUT_SECONDS,
         cwd=cwd,
         env=env,

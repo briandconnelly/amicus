@@ -62,6 +62,20 @@ def test_parse_allowed_approval_policies(stdout, expected):
     assert contract.parse_allowed_approval_policies(stdout) == expected
 
 
+def test_probe_forwards_operator_config_and_feature_overrides_but_not_profiles():
+    extra = ("-c", 'model_provider="openai"', "--profile", "work", "--enable", "foo")
+    assert contract.requirements_probe_args(extra) == (
+        "-c",
+        'approval_policy="never"',
+        "-c",
+        'model_provider="openai"',
+        "--enable",
+        "foo",
+        "app-server",
+        "--print-startup-config",
+    )
+
+
 def test_probe_argv_carries_the_pin_and_no_strict_config():
     args = contract.requirements_probe_args()
     assert args == ("-c", 'approval_policy="never"', "app-server", "--print-startup-config")
