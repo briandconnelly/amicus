@@ -234,13 +234,14 @@ def test_parse_retry_after_ms(text, expected):
 
 
 def test_static_catalog_and_version_pins():
-    # Pinned exactly (the catalog codex-cli 0.172.0 was served on 2026-11-25, priority order, and
-    # 0.172.0 and 0.174.0 were served again on 2026-12-06) so a removal or reorder fails.
+    # Pinned exactly (the catalog codex-cli 0.177.4 was served on 2026-12-13, priority order) so
+    # a removal or reorder fails.
     assert c.KNOWN_MODEL_SLUGS == (
+        "gpt-6.3-astra",
         "gpt-6.2-sol",
         "gpt-6.2-astra",
-        "gpt-6.1-terra",
         "gpt-reserve",
+        "gpt-6.1-terra",
         "gpt-6.1-sol",
         "gpt-6-astra",
         "gpt-6-sol",
