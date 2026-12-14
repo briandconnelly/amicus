@@ -6,7 +6,6 @@ backend tag is foreign and reported not-found (ADR 0008)."""
 from __future__ import annotations
 
 import asyncio
-import contextlib
 import math
 import re
 import time
@@ -135,41 +134,42 @@ def register(app: FastMCP, settings: Settings, registry: BackendRegistry) -> tup
 
     async def await_terminal(ctx: Any, cwd: str, job_id: str, wait: int) -> dict[str, Any] | None:
         """The job's row once it is terminal or `wait` seconds pass, whichever is first.
-        Throttled progress rides ctx.report_progress meanwhile (a no-op without a progress
-        token), so a host that resets its timeout on progress survives a long hold (#724)."""
+        Throttled progress runs alongside polling (a no-op without a progress token). It may
+        help a client that resets its timer on progress; Codex 0.177.4's 300 s limit held
+        even with progress (docs/HOST-TOOL-TIMEOUTS.md)."""
         row = await asyncio.to_thread(store().status, cwd, job_id)
         deadline = time.monotonic() + wait
         last_progress_at = time.monotonic()
-        while (
-            row is not None
-            and row["status"] == "running"
-            and lookup.backend_of(row) is not None
-            and (remaining := deadline - time.monotonic()) > 0
-        ):
-            await asyncio.sleep(min(_WAIT_POLL_SECONDS, remaining))
-            row = await asyncio.to_thread(store().status, cwd, job_id)
-            now = time.monotonic()
-            left = deadline - now
-            # Never report once the job is terminal or the wait is spent, and never let a
-            # stalled report hold the call past the wait the caller asked for.
-            if (
-                ctx is not None
-                and row is not None
+        progress = lifecycle.ProgressReporter(ctx)
+        try:
+            while (
+                row is not None
                 and row["status"] == "running"
-                and left > 0
-                and now - last_progress_at >= lifecycle.SYNC_PROGRESS_THROTTLE_S
+                and lookup.backend_of(row) is not None
+                and (remaining := deadline - time.monotonic()) > 0
             ):
-                last_progress_at = now
-                waited = float(wait) - left
-                with contextlib.suppress(Exception):
-                    await asyncio.wait_for(
-                        ctx.report_progress(
-                            progress=waited,
-                            total=float(wait),
-                            message=f"waiting: {waited:.0f}s of {wait}s",
-                        ),
-                        timeout=min(lifecycle.SYNC_PROGRESS_REPORT_TIMEOUT_S, left),
+                await asyncio.sleep(min(_WAIT_POLL_SECONDS, remaining))
+                row = await asyncio.to_thread(store().status, cwd, job_id)
+                now = time.monotonic()
+                left = deadline - now
+                # Only send progress for a running job with time left in this wait.
+                if (
+                    ctx is not None
+                    and row is not None
+                    and row["status"] == "running"
+                    and left > 0
+                    and now - last_progress_at >= lifecycle.SYNC_PROGRESS_THROTTLE_S
+                ):
+                    last_progress_at = now
+                    waited = float(wait) - left
+                    progress.report(
+                        progress=waited,
+                        total=float(wait),
+                        message=f"waiting: {waited:.0f}s of {wait}s",
+                        remaining=left,
                     )
+        finally:
+            await progress.close()
         return row
 
     async def read_status(

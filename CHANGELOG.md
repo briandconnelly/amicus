@@ -68,6 +68,21 @@ per-change, as its own lead says.
 
 ### Changed
 
+- **Surface:** the four `_async` tool descriptions now name the one-call path: give
+  `amicus_job_result` (or, for a delegate, `amicus_job_export_diff`) a `wait_seconds` to wait and
+  read in one call, rather than only polling `amicus_job_status` first (#724 follow-up).
+
+- A stalled progress notification no longer delays noticing that a job finished. Job waits and
+  the sync tools used to block their poll loop for up to 5 s per report; reports now go out one
+  at a time in the background, and an in-flight report is cancelled when the wait ends
+  (#724 follow-up).
+
+- `docs/HOST-TOOL-TIMEOUTS.md` records measured tool-call limits: Claude Code 2.1.346 held a 610 s
+  call, and Codex 0.177.4 cancels at 300 s whether or not progress arrives; its per-server
+  `tool_timeout_sec` sets that limit (a 20 s override was measured). The skill's polling
+  reference now gives those values in place of an unmeasured caveat, and warns that on Codex
+  even a sync call at its default deadline can outlast the host (#724 follow-up).
+
 - `docs/claude-help/2.1.346/` records the `--help` of Claude Code 2.1.346, which every 2.x
   release already satisfied: it differs from the 2.1.337 capture only in a new
   `--allow-account-switch` option and in `--teleport` now taking a session link as well as an

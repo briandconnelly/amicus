@@ -1,0 +1,59 @@
+# Host tool-call timeouts
+
+How long a host lets one MCP tool call run before abandoning it, measured on 2026-12-13.
+This sets how large a `wait_seconds` (amicus_job_status, amicus_job_result, amicus_job_export_diff) a caller on that host can pass without the call failing at the client (#724).
+
+## Results
+
+| Host | Version | Longest call that completed | Limit observed | Does progress extend it? |
+| --- | --- | --- | --- | --- |
+| Claude Code | 2.1.346 | 610 s, with no progress sent | none up to 610 s | not needed up to 610 s |
+| Codex CLI | 0.177.4 | 130 s | 300 s by default | no |
+
+Claude Code held a 610 s call that sent no progress notifications and relayed its result, so a 600 s wait fit it as configured here; that is a lower bound for this probe, not a guarantee for every 600 s amicus call.
+Codex cancelled a 610 s call that sent no progress, and a 330 s call that sent a progress notification every 5 s, at exactly 300 s, and itself reported `timed out awaiting tools/call after 300s`.
+Codex's per-server `tool_timeout_sec` sets that limit: with `mcp_servers.probe.tool_timeout_sec=20`, a 30 s call was cancelled at 20 s.
+The limit covers the whole tool call, including amicus's lookup before a wait and its fetch or export after it, so a Codex host should pass at most about 280 s, or raise amicus's `tool_timeout_sec` in its Codex config:
+
+```toml
+[mcp_servers.amicus]
+tool_timeout_sec = 660
+```
+
+If the config already has an `[mcp_servers.amicus]` table, add the key to it.
+Only the 20 s override was measured; that 660 s is honored is inferred from it, not observed.
+The same limit bounds amicus's sync tools on Codex, whose default 300 s deadline plus its 30 s grace window can outlast the host.
+Both hosts sent a progress token with every call.
+Neither environment set `MCP_TOOL_TIMEOUT`, and neither config set a tool timeout, so these are the defaults.
+
+The runs were, per host: Claude Code 70 s and 130 s without progress, 130 s with progress, and 610 s without progress, all completed; Codex 70 s with and without progress and 130 s with progress, completed, then 610 s without progress and 330 s with progress, both cancelled at 300 s, and 30 s under a 20 s `tool_timeout_sec`, cancelled at 20 s.
+
+## What was not measured
+
+Other hosts, and other versions of these two, were not probed.
+Claude Code was not probed past 610 s, so whether it has a limit above that is unknown.
+Whether Claude Code would cancel a call earlier under a different `MCP_TOOL_TIMEOUT` was not probed.
+
+## How to re-run
+
+`scripts/probe_host_tool_timeout.py` is a one-tool MCP server whose `sleep(seconds, progress)` tool logs when a call starts and whether it ended or was cancelled, and after how long.
+Run each host from an empty scratch directory, with `LOG` an absolute path to a new log file and `S` the absolute path of the script.
+The recipes paste both paths into JSON and TOML strings unescaped, so neither path may contain a double quote or a backslash.
+Each run spends a small amount of that host's model quota.
+
+Claude Code:
+
+```sh
+printf '{"mcpServers":{"probe":{"command":"uv","args":["run","-q","--script","%s","%s"]}}}' "$S" "$LOG" > probe.json
+claude -p "Call the probe server's sleep tool exactly once with seconds=70 and progress=false. Do not retry. Then reply with the tool's output, or the exact error text if it failed." --mcp-config probe.json --strict-mcp-config --allowedTools mcp__probe__sleep --model haiku
+```
+
+Codex, which approves only the probe server's tools and keeps every other approval at `never`:
+
+```sh
+codex exec --skip-git-repo-check -c 'mcp_servers.probe.command="uv"' -c "mcp_servers.probe.args=[\"run\",\"-q\",\"--script\",\"$S\",\"$LOG\"]" -c 'mcp_servers.probe.default_tools_approval_mode="approve"' -c 'approval_policy="never"' -c 'model_reasoning_effort="low"' "Call the probe server's sleep tool exactly once with seconds=70 and progress=false. Do not retry. Then reply with the tool's output, or the exact error text if it failed."
+```
+
+Change `seconds` and `progress` in the prompt to probe other durations, and add `-c 'mcp_servers.probe.tool_timeout_sec=20'` to check that setting.
+Take the outcome from the host: the tool output it relays (`slept N`), or its own timeout error, such as Codex's `timed out awaiting tools/call after Ns`.
+The log corroborates the timing: `end ok after Ns` is written just before the tool returns, and `aborted CancelledError after Ns` when the server's handler is cancelled, which a connection teardown can also cause.

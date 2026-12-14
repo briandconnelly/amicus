@@ -567,6 +567,14 @@ descriptions. A first draft, which explained the progress keepalive in every cop
 property and put the wait on consume too, cost about 1600 bytes; the keepalive is now stated
 once, in the polling reference. Measured on the wire. MEASURED and BUDGET both move up by the
 757 bytes, so the budget keeps no headroom.
+
+The schema-95 raise (+271 bytes on every profile: all 126165 -> 126436) is the #724 follow-up:
+the four `_async` tool descriptions now name the one-call path #724 added, rather than only
+poll-then-fetch. The consult, review and adversarial-review twins each gain ", or give
+amicus_job_result a wait_seconds to wait and read in one call" (71 bytes each), and the delegate
+twin gains "; either takes a wait_seconds to wait and read in one call" (58 bytes) after naming
+both of its read tools. Measured on the wire. MEASURED and BUDGET both move up by the 271 bytes,
+so the budget keeps no headroom.
 """
 
 from __future__ import annotations
@@ -577,10 +585,10 @@ from tests.conftest import spawned_server_env
 from amicus import manifest
 
 MEASURED: dict[str, int] = {
-    "all": 126165,
-    "codex": 126173,
-    "codex-pi": 126165,
-    "claude": 126165,
+    "all": 126436,
+    "codex": 126444,
+    "codex-pi": 126436,
+    "claude": 126436,
 }
 # The budget is a literal, not MEASURED rounded up to the next kilobyte as it was until
 # 2026-09-14. The rounding left up to 1 KB of growth per bucket that no PR had to own, and
@@ -590,10 +598,10 @@ MEASURED: dict[str, int] = {
 # Any growth now fails until a PR raises BUDGET and says why; a shrink passes and shows as
 # drift against MEASURED. Raising one means re-measuring and moving both.
 BUDGET: dict[str, int] = {
-    "all": 126165,
-    "codex": 126173,
-    "codex-pi": 126165,
-    "claude": 126165,
+    "all": 126436,
+    "codex": 126444,
+    "codex-pi": 126436,
+    "claude": 126436,
 }
 
 
