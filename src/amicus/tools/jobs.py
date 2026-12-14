@@ -68,7 +68,7 @@ _RETENTION = (
 # (#249, ADR 0042): a page after it is every row that sorts below it, so an anchor that has
 # since been consumed or evicted still resolves. Opaque to callers; this tool alone mints it.
 _JOB_ID_RE = re.compile(r"[0-9a-f]{32}")
-# How often a status wait re-reads the record; a read is a local file stat, not a spend.
+# How often a job wait re-reads the record; a read is a local file stat, not a spend.
 _WAIT_POLL_SECONDS = 0.25
 
 
@@ -76,7 +76,8 @@ _EXPORT_RUNNING_ALTERNATIVE = (
     "Poll amicus_job_status while status is running, honoring poll_after_ms, or pass a "
     "positive wait_seconds, which is itself the wait. On any terminal status, repeat this "
     "amicus_job_export_diff call with the same job_id, workspace_root and path; fetching "
-    "the result with amicus_job_result instead returns the whole diff inline."
+    "the result with amicus_job_result instead returns the whole diff inline. Or repeat "
+    "this export at once with a positive wait_seconds, which waits first."
 )
 
 
@@ -346,8 +347,8 @@ def register(app: FastMCP, settings: Settings, registry: BackendRegistry) -> tup
             "branch on `tool`; `cancelled`, `failed` and `timeout` return that terminal error "
             "instead. A re-read is free until the record expires or, once this tool has "
             "returned it, the per-workspace cap evicts it for a later paid call. A "
-            "still-running job is job_running with retry_after_ms, after any wait_seconds "
-            f"wait. {_RETENTION}"
+            "still-running job is job_running with retry_after_ms; after a positive "
+            f"wait_seconds, repeat at once instead. {_RETENTION}"
         ),
     )
     @guard("amicus_job_result")
@@ -375,8 +376,7 @@ def register(app: FastMCP, settings: Settings, registry: BackendRegistry) -> tup
             "repeat call returns job_not_found (not idempotent); otherwise the record may "
             "remain, so see meta.consume.follow_up. A failed, cancelled or timed-out job "
             "returns its terminal error, and meta.consume reports its discard too. "
-            "A corrupt or incompatible record is kept. "
-            "wait_seconds waits first."
+            "A corrupt or incompatible record is kept."
         ),
     )
     @guard("amicus_job_consume_result")
@@ -385,12 +385,11 @@ def register(app: FastMCP, settings: Settings, registry: BackendRegistry) -> tup
         ctx: Context | None = None,
         workspace_root: WorkspaceRootParam = None,
         detail: DetailParam = "summary",
-        wait_seconds: WaitSecondsParam = 0,
     ) -> dict[str, Any]:
         """Fetch and delete a background job's result."""
-        return await read_result(
-            ctx, workspace_root, job_id, detail, consume=True, wait=wait_seconds
-        )
+        # No wait_seconds here (#724): a consume still holding when its client gives up
+        # would delete a result nobody received.
+        return await read_result(ctx, workspace_root, job_id, detail, consume=True)
 
     async def export_diff(
         ctx: Any, workspace_root: str | None, job_id: str, path: str, wait: int = 0

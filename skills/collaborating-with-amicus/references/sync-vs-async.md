@@ -15,9 +15,10 @@ These are this file's own:
   terminal error instead of polling again.
 - **While `status == "running"`, wait at least the returned `poll_after_ms` before the next
   poll, or pass `amicus_job_status` a positive `wait_seconds`, which is itself the wait: when
-  that call returns `running`, call again at once.** The fetch and export tools take the same
-  `wait_seconds`; a `job_running` from one of them after a positive wait is the same signal, so
-  repeat that call at once.
+  that call returns `running`, call again at once.** `amicus_job_result` and
+  `amicus_job_export_diff` take the same `wait_seconds`; a `job_running` from one of them after
+  a positive wait is the same signal, so repeat that call at once, ignoring its
+  `retry_after_ms`.
 - **Fetch a job's result in the same turn `amicus_job_status` reports it terminal**, rather
   than leaving it to expire or to fill the per-workspace cap.
 - **Take a delegate job's result with `amicus_job_export_diff` before any
@@ -113,13 +114,18 @@ notifications while it waits, which keeps the call alive only on a client that a
 progress and resets its timeout on it.
 The call holds while the job is `running` and returns as soon as it is terminal, or when the wait
 runs out with the job still running.
-`amicus_job_result`, `amicus_job_consume_result` and `amicus_job_export_diff` take the same
-`wait_seconds`, so one call can wait for a job and then fetch or export it; if the wait runs out
-first they return `job_running`, which then means only that the job is still going.
+`amicus_job_result` and `amicus_job_export_diff` take the same `wait_seconds`, so one call can
+wait for a job and then fetch or export it; if the wait runs out first they return
+`job_running`, which then means only that the job is still going: repeat the same call at once,
+ignoring that envelope's `retry_after_ms`. `amicus_job_consume_result` takes no wait, because a
+consume still holding when its client gave up would delete a result nobody received.
 A call with a positive `wait_seconds` is itself the wait, so call again at once if it returns
 `running`; with `wait_seconds` 0 or omitted, honor `poll_after_ms` as before.
-If your client's MCP request timeout is shorter than the wait, that one status call fails at the
-client and the job is unaffected; pass a smaller `wait_seconds`.
+If your client's MCP request timeout is shorter than the wait, that one call fails at the client
+and the job keeps running; pass a smaller `wait_seconds`. For a status call nothing else changes.
+A fetch or export that finishes after its client gave up still counts as delivered, so the
+result becomes evictable by the per-workspace cap (re-read it promptly with `amicus_job_result`)
+and an export's file is still written.
 Never wait by reading or watching amicus's job store from a shell: its files skip the delivery
 checks `amicus_job_result` applies, and their layout is not a contract.
 

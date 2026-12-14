@@ -989,7 +989,7 @@ async def test_status_wait_ends_at_wait_seconds_while_running(app, tmp_path, mon
     assert 0.9 <= waited < 5, "a running job holds the call for wait_seconds, then returns"
 
 
-@pytest.mark.parametrize("tool", ["amicus_job_result", "amicus_job_consume_result"])
+@pytest.mark.parametrize("tool", ["amicus_job_result"])
 async def test_a_result_read_waits_for_the_job_then_delivers(app, tmp_path, monkeypatch, tool):
     """#724: one call waits for the job and fetches it."""
     monkeypatch.setenv("FAKE_CODEX_SLEEP", "1")
@@ -1068,7 +1068,6 @@ async def test_a_stalled_progress_report_does_not_extend_the_wait(app, tmp_path,
     [
         "amicus_job_status",
         "amicus_job_result",
-        "amicus_job_consume_result",
         "amicus_job_export_diff",
     ],
 )
@@ -2331,3 +2330,41 @@ def test_the_review_recipe_reads_filter_attributes_from_the_source_commit(repo, 
     env |= {"SOURCE_COMMIT": rev("HEAD"), "BASELINE_TREE": rev("HEAD^{tree}")}
     subprocess.run(["sh", "-c", block], cwd=repo, env=env, capture_output=True, check=True)
     assert (scratch / "wt" / "a.py").exists() and (scratch / "wt" / "n.txt").read_text() == "n\n"
+
+
+async def test_consume_takes_no_wait(app, tmp_path):
+    """#724: a consume that outlived its client would delete a result nobody received."""
+    async with Client(app) as c:
+        res = await c.call_tool(
+            "amicus_job_consume_result",
+            {"job_id": "0" * 32, "wait_seconds": 5, "workspace_root": str(tmp_path)},
+            raise_on_error=False,
+        )
+    assert res.structured_content["error"]["code"] == "invalid_arguments"
+
+
+async def test_export_with_a_wait_writes_a_delegates_diff(app, store, repo, scratch, monkeypatch):
+    target = scratch / "waited.patch"
+    async with Client(app) as c:
+        job_id = await _delegate_job(c, store, repo, monkeypatch)
+        body = (
+            await c.call_tool(
+                "amicus_job_export_diff", {**_export_args(job_id, repo, target), "wait_seconds": 5}
+            )
+        ).structured_content
+    assert body["ok"] is True and target.read_text()
+    assert _delivered(store, repo, job_id) is not None
+
+
+async def test_export_running_repair_names_the_wait(app, tmp_path, monkeypatch):
+    monkeypatch.setenv("FAKE_CODEX_SLEEP", "10")
+    ws = {"workspace_root": str(tmp_path)}
+    async with Client(app) as c:
+        job_id = await _start(c, tmp_path)
+        res = await c.call_tool(
+            "amicus_job_export_diff",
+            {"job_id": job_id, "path": str(tmp_path / "o.patch"), **ws},
+            raise_on_error=False,
+        )
+        await c.call_tool("amicus_job_cancel", {"job_id": job_id, **ws})
+    assert "positive wait_seconds" in res.structured_content["error"]["repair"]["alternative"]

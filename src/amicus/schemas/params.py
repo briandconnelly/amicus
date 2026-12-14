@@ -83,10 +83,11 @@ def expected_required(tool_name: str) -> frozenset[str]:
 # --- shape facts ------------------------------------------------------------------------
 
 MIN_TIMEOUT_SECONDS, MAX_TIMEOUT_SECONDS = 10, 600
-# A job wait may hold a call as long as a sync call may (#724); progress notifications keep
-# it alive on hosts that reset their timeout on progress. 50 s stays the advertised
-# conservative value: under the MCP TypeScript SDK's 60 s default request timeout, a wait that long
-# returns before a client on that default abandons the call (#266).
+# A job wait (status, result, export) may hold a call as long as a sync call may (#724);
+# progress notifications keep it alive on hosts that reset their timeout on progress. 50 s
+# stays the advertised conservative value: under the MCP TypeScript SDK's 60 s default
+# request timeout, a wait that long returns before a client on that default abandons the
+# call (#266).
 MAX_STATUS_WAIT_SECONDS = MAX_TIMEOUT_SECONDS
 SAFE_STATUS_WAIT_SECONDS = 50
 # No Unicode Cc code point (C0, DEL, C1). ECMA-safe; deliberately names no surrogates.
