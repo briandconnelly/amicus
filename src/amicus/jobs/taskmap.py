@@ -39,8 +39,9 @@ long-running job can therefore lose recovery by task_id while it is still runnin
 job itself is untouched and an unfiltered amicus_job_list in its workspace still finds
 it. amicus_capabilities' tasks.fallback discloses this bound to clients.
 
-A map that reads but is not a JSON object of strings (malformed JSON, invalid UTF-8, a
-non-object root) is damaged, not empty (#679). Lookups read it as empty, but record()
+A map that reads but does not decode to a JSON object (malformed JSON, invalid UTF-8, a
+non-object root) is damaged, not empty (#679); an object's non-string values are coerced
+with str(), not treated as damage. Lookups read it as empty, but record()
 first preserves its bytes under a unique ``tasks.json.corrupt-*`` name beside it, by a
 hard link that leaves the live path in place, before replacing the map, so the earlier
 associations stay recoverable by hand. Preserved copies are never pruned here."""
