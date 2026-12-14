@@ -51,7 +51,7 @@ The preview's result is new and is never stored, so it carries the full breakdow
 The paths ride `RunSpec.paths`, the public field a review's path filter already uses, so they are in `spec.json` and in the keyed identity, and a record written before this change keeps its `arg_hash`.
 They are not added to `INPUT_FIELDS`, which AGENTS.md rule 18 enumerates.
 The packed prompt is built in the worker and reaches the backend on its stdin, as a review's diff does; amicus writes that prompt to no file, argv or log.
-That is a statement about the prompt, not about the files: a backend that runs in a worktree, as `pi` does, is given a copy of the repository's uncommitted state there, as it is for any consult.
+That is a statement about the prompt, not about the files: a backend that runs in a worktree, as `pi` does, is given a copy of the repository's uncommitted state there, as it is for any consult, and seeding that worktree writes the uncommitted content into the repository's own object store.
 A keyed replay returns the stored answer and does not read the files again, so a caller who wants the current bytes uses a new key.
 
 **The preview is a tool of its own.**
@@ -69,6 +69,10 @@ A repository's `diff.srcPrefix` and `diff.dstPrefix` changed the path in each `d
 The prompt dropped trailing spaces from the pack's last line, which are file content; only the surrounding newlines are dropped now.
 An entry that matches a skip-worktree or assume-unchanged file is refused as `invalid_paths`, because git serves the indexed blob for it and the pack is described as working-tree content.
 A path holding a NUL and a bare repository are each refused with a typed error instead of an internal one, and the preview sizes a file that is not UTF-8 as the paid call sends it.
+
+**Which limits were checked.**
+The limits under "What this does not protect against" that came from the review were first recorded on a reading of the reviewer's reasoning.
+Each has since been run against fake backends and scratch repositories, and the figures there are from those runs; the long-line limit was misstated as a flat 8 MiB and is corrected.
 
 ## Consequences
 
@@ -88,6 +92,9 @@ The pack is no snapshot: files that change while git reads them are read as they
 The byte budget is not a token budget: it neither predicts cost nor proves the prompt fits a model's context window.
 A workspace nested inside a repository can name any tracked file of that repository, above the workspace included, as a review of it already can (#684), so a client's declared roots do not bound the pack.
 A pattern entry is a git pathspec, so `report[1].md` also matches `report1.md`, and pathspec magic such as `:(literal)` is refused, so such a file cannot be named without its look-alikes.
-A single line longer than the stream reader's record ceiling (8 MiB) is cut by that reader before it is counted, so the never-cut rule holds only below it.
-The preview's `prompt_bytes` measures the prompt amicus frames, as a review preview's does, not what a backend adapter adds around it, and `would_call_model` reports the free pre-spend checks, not that the backend binary will start.
-Git may run a repository's configured clean filters while it compares the working tree, as it does for a `working_tree` review.
+The never-cut rule has one hole: the stream reader cuts a single line longer than its ceiling, the larger of 8 MiB and the byte cap, before the line is redacted or counted.
+A line that long normally still exceeds the cap and the pack is refused, but where redaction shrinks what was kept to under the cap, the pack is sent with that line ending in `[line truncated]` and the rest of it missing: a 9 MiB line that is one token-shaped run packs as 188 bytes.
+A line of 9 MiB with nothing to mask is packed whole when the cap allows it.
+The preview's `prompt_bytes` measures the prompt amicus frames, as a review preview's does, not what a backend adapter adds around it: `claude` and `pi` append the output-schema instruction, about 1,750 bytes, and prepend a composed `instructions_append`, so a one-file consult previewed at 1,671 bytes put 3,422 on `claude`'s stdin, while on `codex` the two are equal.
+`would_call_model` reports the free pre-spend checks, not that the backend binary will start: with no `codex` binary the preview succeeds and the paid call fails as `backend_not_found`.
+Git may run a repository's configured clean filters while it compares the working tree, as it does for a `working_tree` review, and it does so in the free preview too, before anything is withheld or measured.
