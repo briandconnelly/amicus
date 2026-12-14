@@ -94,8 +94,8 @@ which case you are in.
    with the same `job_id` and absolute `workspace_root`, which returns the stored result for
    `done` and the terminal error for any other status, then go to step 5. A handle carries no
    `result_available`, so step 4's branches are for `amicus_job_status` responses only. Otherwise
-   wait at least the returned `poll_after_ms`, then call `amicus_job_status` with the same
-   `job_id` and the same absolute `workspace_root`.
+   the job is running: go to step 3, which offers either a status poll or a waiting fetch,
+   always with the same `job_id` and the same absolute `workspace_root`.
 3. **While `status` is `running`** (from the handle or a poll), honor each new `poll_after_ms`
    and poll again, or poll with a positive `wait_seconds` and call again at once. Instead of
    polling, including straight from a running handle, you may call the step-4
