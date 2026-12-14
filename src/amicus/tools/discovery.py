@@ -170,7 +170,7 @@ TOOL_DETAILS: dict[str, dict[str, Any]] = {
         "backends": list(BACKEND_IDS),
         "use_when": (
             "A read-only second opinion or Q&A from another model, including on a diff "
-            "pasted inline."
+            "pasted inline or on tracked files named in context_paths."
         ),
         "returns": "summary, findings, questions, next_steps, raw_response (detail=full) and meta.",
         "error_codes": (

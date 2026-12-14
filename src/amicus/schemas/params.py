@@ -340,8 +340,7 @@ PARAMETER_CONTRACTS: dict[str, ParamContract] = {
             "unpriced model and an aborted run), so a run past a call with neither a provider "
             "figure nor a positive price still stops as unverifiable, even below the cap. An "
             "estimate can be stale or wrong, so it is a weaker cap. Unset keys "
-            "take the backend's defaults; amicus_review_changes_dry_run echoes review_changes "
-            "values."
+            "take the backend's defaults; each dry run echoes its verb's values."
         ),
     ),
     "timeout_seconds": ParamContract(
