@@ -48,6 +48,11 @@ _WINDOWS_DRIVE_RE = re.compile(r"^[A-Za-z]:")
 #   diff.submodule=short -- a gitlink is its one `Subproject commit` line. `log` and `diff`
 #                           would expand it into another repository's history or files,
 #                           rendered by a child git these flags do not reach.
+#   diff.noprefix / mnemonicPrefix / srcPrefix / dstPrefix -- pinned to git's `a/` and `b/`.
+#                           The redactor reads a file's path out of its `diff --git` header;
+#                           a configured prefix such as `foo` turns `id_rsa` into
+#                           `fooid_rsa`, which is not withheld, and any other one is
+#                           reported as part of the path.
 _GIT_HARDENING_FLAGS = [
     "-c",
     "core.quotepath=true",
@@ -59,6 +64,14 @@ _GIT_HARDENING_FLAGS = [
     "color.diff=false",
     "-c",
     "diff.submodule=short",
+    "-c",
+    "diff.noprefix=false",
+    "-c",
+    "diff.mnemonicPrefix=false",
+    "-c",
+    "diff.srcPrefix=a/",
+    "-c",
+    "diff.dstPrefix=b/",
 ]
 
 # The accepted `untracked` policies (kept in sync with schemas.Untracked at the API

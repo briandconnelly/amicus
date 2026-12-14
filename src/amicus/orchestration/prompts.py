@@ -136,8 +136,11 @@ def _possessive(name: str) -> str:
 def diff_block(diff_text: str) -> list[str]:
     """A diff's lines for a prompt, with a note on ``CR_MARK`` and ``CR_MARK_ESCAPE`` when
     the diff carries either (#631), so a reviewer reads them as amicus's rendering rather
-    than as file content. A diff without either is unchanged, byte for byte."""
-    body = diff_text.strip() or "(empty diff)"
+    than as file content. A diff without either is unchanged, byte for byte.
+
+    Only the newlines around the diff are dropped. Trailing spaces on its last line are file
+    content (a YAML block scalar's, say), and a packed file is presented as whole (#711)."""
+    body = diff_text.strip("\n") if diff_text.strip() else "(empty diff)"
     if CR_MARK not in body and CR_MARK_ESCAPE not in body:
         return [body]
     return [

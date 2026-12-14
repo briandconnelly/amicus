@@ -507,3 +507,40 @@ def test_an_entry_git_would_serve_from_the_index_is_refused(repo, flag):
         _pack(repo, ["README.md"])
     with pytest.raises(gitdiff.InvalidPathsError, match=r"'\.'"):
         _pack(repo, ["."])
+
+
+def test_a_configured_diff_prefix_cannot_rename_a_key_file_past_the_redactor(repo):
+    (repo / "id_rsa").write_text("KEY_BODY_MARKER\n")
+    _git(repo, "add", "-f", "id_rsa")
+    _git(repo, "config", "diff.srcPrefix", "foo")
+    _git(repo, "config", "diff.dstPrefix", "foo")
+    pack = _pack(repo, ["id_rsa", "README.md"])
+    assert "KEY_BODY_MARKER" not in pack.text
+    assert pack.withheld_paths == ["id_rsa"]
+    assert "diff --git a/README.md b/README.md" in pack.text
+
+
+@pytest.mark.parametrize("key", ["diff.noprefix", "diff.mnemonicPrefix"])
+def test_a_prefix_switch_leaves_reported_paths_alone(repo, key):
+    (repo / ".env").write_text(f"TOKEN={FAKE_TOKEN}\n")
+    _git(repo, "add", "-f", ".env")
+    _git(repo, "config", key, "true")
+    assert _pack(repo, [".env"]).withheld_paths == [".env"]
+
+
+def test_a_configured_output_indicator_is_not_a_setting_git_reads(repo):
+    """Git takes `--output-indicator-new` on the command line only; were it ever read from
+    config, the `+` the redactor keys on would change and this would fail."""
+    (repo / "conf.ini").write_text(f"api_token={FAKE_TOKEN}\n")
+    _git(repo, "add", "-A")
+    _git(repo, "config", "diff.outputIndicatorNew", "#")
+    pack = _pack(repo, ["conf.ini"])
+    assert FAKE_TOKEN not in pack.text and pack.masked_paths == ["conf.ini"]
+
+
+def test_trailing_spaces_on_the_last_packed_line_reach_the_prompt(repo):
+    (repo / "t.yaml").write_text("text: |\n  hello  \n")
+    _git(repo, "add", "-A")
+    pack = _pack(repo, ["t.yaml"])
+    prompt = prompts.build_consult_prompt("F", "Q", files_text=pack.text)
+    assert prompt.endswith("+  hello  ")

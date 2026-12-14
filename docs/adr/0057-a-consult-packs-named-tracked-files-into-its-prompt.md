@@ -64,6 +64,9 @@ Codex reviewed the first implementation, and five of its findings were confirmed
 A repository that sets `color.diff` or `color.ui` to `always` colored the patch even into a pipe, and an escape sequence ahead of `diff --git` or of a line's `+` hid both from the redactor, so a `.env` was sent whole; every git call now forces color off, which also covers a review's diff, where the same setting stopped added lines being masked.
 A file line that begins `++` or `--` renders as `+++` or `---`, which the redactor read as patch metadata and did not scan; it now reads those as metadata only ahead of a file's first hunk header.
 With `diff.submodule=diff`, naming a submodule packed that repository's files, rendered by a child git the hardening flags do not reach; `diff.submodule=short` is now forced, so a submodule is its one `Subproject commit` line.
+A later review, by Copilot, prompted two more changes.
+A repository's `diff.srcPrefix` and `diff.dstPrefix` changed the path in each `diff --git` header, so with both set to `foo` an `id_rsa` read as `fooid_rsa` and was sent rather than withheld; the prefixes are now pinned to `a/` and `b/`.
+The prompt dropped trailing spaces from the pack's last line, which are file content; only the surrounding newlines are dropped now.
 An entry that matches a skip-worktree or assume-unchanged file is refused as `invalid_paths`, because git serves the indexed blob for it and the pack is described as working-tree content.
 A path holding a NUL and a bare repository are each refused with a typed error instead of an internal one, and the preview sizes a file that is not UTF-8 as the paid call sends it.
 

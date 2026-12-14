@@ -112,6 +112,10 @@ per-change, as its own lead says.
   longer weakens redaction (#711). Git colored the diff even into a pipe, and an escape
   sequence ahead of a line's `+` hid it from the redactor, so a review's added lines were sent
   with their secrets unmasked. Every git call amicus makes now forces color off.
+- **Security:** a repository's `diff.srcPrefix`, `diff.dstPrefix`, `diff.noprefix` or
+  `diff.mnemonicPrefix` no longer changes the paths the redactor reads (#711). With both
+  prefixes set to `foo`, a private key named `id_rsa` appeared as `fooid_rsa` and was sent
+  instead of withheld, in a review's diff as well. Every git call now pins `a/` and `b/`.
 - **Security:** a changed line that itself begins `++` or `--` is now scanned for secrets
   (#711). It renders as `+++` or `---`, which the redactor read as patch metadata and passed
   through; it now treats those as metadata only ahead of a file's first hunk header.
