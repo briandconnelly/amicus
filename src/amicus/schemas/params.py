@@ -352,7 +352,11 @@ PARAMETER_CONTRACTS: dict[str, ParamContract] = {
         full=(
             "Omitted, the server default AMICUS_TIMEOUT_SECONDS applies. An unkeyed sync call "
             "past its deadline is terminated and its partial work lost; prefer the _async "
-            "twin for work that can exceed it. For a keyed call (idempotency_key) this only "
+            "twin for work that can exceed it. The host's own tool-call limit also bounds a "
+            "sync call, and counts the whole call, including the 30 s grace after the deadline: "
+            "Codex cancels at 300 s by default (its tool_timeout_sec). Per the code, not yet "
+            "observed live, that returns no amicus envelope and cancels an unkeyed call's job. "
+            "For a keyed call (idempotency_key) this only "
             "bounds the wait: the run gets the job deadline (AMICUS_JOB_MAX_SECONDS) and the "
             "timeout envelope says how to fetch it."
         ),
