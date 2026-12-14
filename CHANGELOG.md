@@ -22,6 +22,20 @@ per-change, as its own lead says.
 
 ### Added
 
+- **Surface:** `amicus_consult` and `amicus_consult_async` take `context_paths`, and a new free
+  tool, `amicus_consult_dry_run`, previews a consult (#711, ADR 0057). `context_paths` names
+  tracked files (1 to 64 repo-relative paths, directories or globs) that amicus packs into the
+  prompt with their working-tree content, through the same best-effort secret redaction as a
+  review's diff, so a model with a large context reads a tree in one request instead of
+  fetching it through its tools and re-sending it on every model call. Untracked files are
+  never packed; an entry that matches no tracked file is `invalid_paths`; and a pack over
+  `AMICUS_MAX_INPUT_BYTES` (default 200,000, so raise it for a large tree) is refused as
+  `input_too_large` before any spend, never cut. `meta.context_summary` counts the files
+  matched and `meta.redacted_paths` names any withheld or masked. The preview reports
+  `prompt_bytes`, `context_bytes` and the redaction breakdown and starts no job. A backend
+  with file tools can still read other files: on `codex` and `pi` packing saves the reads, it
+  does not forbid them.
+
 - codex-cli 0.177 is a supported version, so `amicus_backends` no longer warns on it (#720).
   0.177.4 rewords the strict-config rejection of an unknown `-c` key, and amicus now parses both
   wordings, so a drifted pin on 0.177 still fails as `cli_contract_changed` and an operator's bad

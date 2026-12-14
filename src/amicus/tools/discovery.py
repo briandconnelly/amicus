@@ -162,6 +162,8 @@ _PREVIEW_VALIDATION_CODES = [
     "user_config_rejected",
     "approval_pin_overridden",
 ]
+# What packing context_paths can refuse with before any spend (#711).
+_CONTEXT_PACK_CODES = ["invalid_paths", "not_a_git_repo", "git_unavailable"]
 TOOL_DETAILS: dict[str, dict[str, Any]] = {
     "amicus_consult": {
         "cost": "active",
@@ -173,6 +175,7 @@ TOOL_DETAILS: dict[str, dict[str, Any]] = {
         "returns": "summary, findings, questions, next_steps, raw_response (detail=full) and meta.",
         "error_codes": (
             _COMMON_PAID_CODES
+            + _CONTEXT_PACK_CODES
             + _MODEL_VALIDATION_CODES
             + _EMPTY_RESPONSE_CODES
             + _ANSWER_UNAVAILABLE_CODES
@@ -188,6 +191,7 @@ TOOL_DETAILS: dict[str, dict[str, Any]] = {
             "job_id, status, poll_after_ms, expires_at, follow_up; result via amicus_job_result."
         ),
         "error_codes": _COMMON_PAID_CODES
+        + _CONTEXT_PACK_CODES
         + _MODEL_VALIDATION_CODES
         + _EMPTY_RESPONSE_CODES
         + _ANSWER_UNAVAILABLE_CODES
@@ -282,6 +286,30 @@ TOOL_DETAILS: dict[str, dict[str, Any]] = {
         + _ANSWER_UNAVAILABLE_CODES
         + _REVIEW_CODES
         + _IDEMPOTENCY_CODES,
+    },
+    "amicus_consult_dry_run": {
+        "cost": "free",
+        "backends": list(BACKEND_IDS),
+        "use_when": (
+            "Preview a consult's prompt size, and what context_paths would pack, before spending."
+        ),
+        "returns": (
+            "would_call_model, prompt_bytes, context_bytes, max_input_bytes, context_summary, "
+            "redaction, resolved backend_options."
+        ),
+        "error_codes": [
+            "backend_unavailable",
+            "invalid_arguments",
+            "invalid_workspace_root",
+            "workspace_outside_roots",
+            "unexpanded_env_placeholder",
+            "input_too_large",
+            "invalid_reasoning_effort",
+            *_CONTEXT_PACK_CODES,
+            *_PREVIEW_VALIDATION_CODES,
+            *_MODEL_POLICY_CODES,
+            "api_key_missing",  # claude's bare mode without a key
+        ],
     },
     "amicus_review_changes_dry_run": {
         "cost": "free",
@@ -526,6 +554,18 @@ _REVIEW_PREVIEW_PARAMS: tuple[list[str], list[str]] = (
     ],
 )
 _JOB_PARAMS: dict[str, tuple[list[str], list[str]]] = {
+    "amicus_consult_dry_run": (
+        ["backend", "question"],
+        [
+            "context_paths",
+            "extra_context",
+            "instructions_append",
+            "model",
+            "reasoning_effort",
+            "workspace_root",
+            "backend_options",
+        ],
+    ),
     "amicus_review_changes_dry_run": _REVIEW_PREVIEW_PARAMS,
     "amicus_delegate_dry_run": (
         ["backend", "task"],

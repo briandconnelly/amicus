@@ -56,7 +56,8 @@ LOCAL_CODES: dict[str, RepairRule] = {
 }
 EGRESS = (
     "Sends your question/target/evidence, extra_context and instructions_append raw, and the "
-    "secret-redacted diff for reviews and critiques, to Anthropic via the claude CLI, using "
+    "secret-redacted diff for reviews and critiques and files a consult's context_paths "
+    "name, to Anthropic via the claude CLI, using "
     "your Claude login (config_mode inherit/scoped/safe) or ANTHROPIC_API_KEY (bare)."
 )
 CARRIERS = (

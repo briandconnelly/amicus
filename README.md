@@ -147,14 +147,14 @@ stripped of message content, and never written to that file.
 
 ## The tools
 
-Your agent normally picks these for you. For reference, there are eighteen:
+Your agent normally picks these for you. For reference, there are twenty:
 
 | Group | Tools |
 | --- | --- |
 | Discovery (free) | `amicus_backends`, `amicus_capabilities`, `amicus_models` |
 | Ask a model (paid) | `amicus_consult`, `amicus_review_changes`, `amicus_delegate`, `amicus_adversarial_review` |
 | Run in the background (paid) | the same four, each with an `_async` suffix |
-| Preview (free) | `amicus_review_changes_dry_run`, `amicus_delegate_dry_run` |
+| Preview (free) | `amicus_consult_dry_run`, `amicus_review_changes_dry_run`, `amicus_delegate_dry_run` |
 | Jobs (free) | `amicus_job_status`, `amicus_job_result`, `amicus_job_consume_result`, `amicus_job_export_diff`, `amicus_job_list`, `amicus_job_cancel` |
 
 `amicus_capabilities` lists every tool and error code; pass `detail: "full"` for each tool's

@@ -1,6 +1,6 @@
-"""amicus_review_changes_dry_run and amicus_delegate_dry_run: free previews of a
-review/delegate call's scope, size and resolved options, failing pre-spend exactly where the
-paid call would."""
+"""amicus_consult_dry_run, amicus_review_changes_dry_run and amicus_delegate_dry_run: free
+previews of a consult/review/delegate call's scope, size and resolved options, failing
+pre-spend exactly where the paid call would."""
 
 from __future__ import annotations
 
@@ -20,12 +20,14 @@ from amicus.schemas.params import (
     BackendParam,
     BaseParam,
     CommitParam,
+    ContextPathsParam,
     DelegateBackendParam,
     ExtraContextParam,
     FocusParam,
     InstructionsAppendParam,
     ModelParam,
     PathsParam,
+    QuestionParam,
     ReasoningEffortParam,
     ScopeParam,
     TaskParam,
@@ -33,11 +35,14 @@ from amicus.schemas.params import (
     WorkspaceRootParam,
 )
 from amicus.schemas.results import (
+    CONSULT_DRY_RUN_SCHEMA,
     DELEGATE_DRY_RUN_SCHEMA,
     DRY_RUN_SCHEMA,
+    ConsultDryRunResult,
     Coverage,
     DelegateDryRunResult,
     DryRunResult,
+    RedactionSummary,
     WorktreePlan,
 )
 from amicus.sdk.backend.protocol import validate_request_async
@@ -58,6 +63,12 @@ _PREVIEW_FACT = (
     "A dry run reports metadata on the input amicus would assemble and runs the backend's free "
     "pre-spend checks; it neither enumerates nor bounds what files the model reads during the "
     "paid call."
+)
+_CONSULT_DRY_RUN_DESC = (
+    f"{FREE_MARKER} Preview an amicus_consult call: the prompt's byte size, the size, file and "
+    "line counts and redaction of the tracked files context_paths would pack, the byte cap, "
+    "and the resolved model, effort and backend_options. It refuses where the paid call would "
+    f"before spending, an over-cap pack included. {_PREVIEW_FACT}"
 )
 _DRY_RUN_DESC = (
     f"{FREE_MARKER} Preview an amicus_review_changes call: the diff scope, its byte size and "
@@ -103,6 +114,105 @@ async def _refusal(
         deadline_seconds=spec.timeout_seconds,
         tool=spec.tool,
     )
+
+
+def _register_consult_preview(
+    app: FastMCP,
+    settings: Settings,
+    registry: BackendRegistry,
+) -> None:
+    name = "amicus_consult_dry_run"
+
+    @app.tool(
+        name=name,
+        annotations=annotations_for("free", settings),
+        output_schema=CONSULT_DRY_RUN_SCHEMA,
+        title="Preview a consult (free)",
+        meta=lifecycle_meta(name),
+        description=_CONSULT_DRY_RUN_DESC,
+    )
+    @guard(name)
+    async def consult_preview(
+        backend: BackendParam,
+        question: QuestionParam,
+        ctx: Context | None = None,
+        workspace_root: WorkspaceRootParam = None,
+        extra_context: ExtraContextParam = None,
+        context_paths: ContextPathsParam = None,
+        instructions_append: InstructionsAppendParam = None,
+        model: ModelParam = None,
+        reasoning_effort: ReasoningEffortParam = None,
+        backend_options: BackendOptionsParam = None,
+    ) -> dict[str, Any]:
+        """Preview a consult call without spending."""
+        err = blank_input_error(question, "question", name, backend)
+        if err is not None:
+            return err
+        prep = await prepare_run(
+            registry=registry,
+            settings=settings,
+            tool_name=name,
+            verb="consult",
+            backend=backend,
+            backend_options=backend_options,
+            ctx=ctx,
+            workspace_root=workspace_root,
+            model=model,
+            reasoning_effort=reasoning_effort,
+            timeout_seconds=None,
+            instructions_append=instructions_append,
+            extra_context=extra_context,
+            question=question,
+            paths=context_paths,
+        )
+        if isinstance(prep, dict):
+            return prep
+        spec, meta = prep.spec, prep.meta
+        packed = None
+        if run_mod.packs_files(spec):
+            packed = await asyncio.to_thread(review.gather_context, spec, meta, prep.plugin)
+            if isinstance(packed, dict):
+                return packed
+        prompt, schema = run_mod.frame(spec, packed.text if packed else None, prep.plugin)
+        refused = await _refusal(prep, prompt, schema)
+        if refused is not None:
+            return refused
+        prompt_bytes = len(prompt.encode("utf-8"))
+        warnings: list[str] = []
+        redaction_summary: RedactionSummary | None = None
+        if packed is not None and (packed.withheld_paths or packed.masked_paths):
+            redaction_summary = RedactionSummary(
+                withheld_paths=list(packed.withheld_paths),
+                masked_paths=list(packed.masked_paths),
+                inline_masks=packed.inline_masks,
+            )
+            warnings.append(
+                f"{len(packed.redacted_paths)} packed path(s) had secrets redacted: "
+                f"{', '.join(packed.redacted_paths)}"
+            )
+        advisory = deadline_advisory(
+            True, prompt_bytes, spec.reasoning_effort, spec.timeout_seconds, "amicus_consult_async"
+        )
+        if advisory:
+            warnings.append(advisory)
+        return dump_success(
+            ConsultDryRunResult(
+                backend=backend,
+                would_call_model=True,
+                context_paths=context_paths,
+                prompt_bytes=prompt_bytes,
+                context_bytes=packed.diff_bytes if packed is not None else None,
+                max_input_bytes=spec.max_input_bytes,
+                context_summary=meta.context_summary,
+                redaction=redaction_summary,
+                model=spec.model,
+                reasoning_effort=spec.reasoning_effort,
+                backend_options=spec.options,
+                workspace=_workspace(prep),
+                warnings=warnings,
+                meta=meta,
+            )
+        )
 
 
 def _register_review_preview(
@@ -219,6 +329,7 @@ def _register_review_preview(
 
 
 def register(app: FastMCP, settings: Settings, registry: BackendRegistry) -> tuple[str, ...]:
+    _register_consult_preview(app, settings, registry)
     _register_review_preview(app, settings, registry)
 
     @app.tool(
@@ -320,4 +431,8 @@ def register(app: FastMCP, settings: Settings, registry: BackendRegistry) -> tup
             )
         )
 
-    return ("amicus_review_changes_dry_run", "amicus_delegate_dry_run")
+    return (
+        "amicus_consult_dry_run",
+        "amicus_review_changes_dry_run",
+        "amicus_delegate_dry_run",
+    )

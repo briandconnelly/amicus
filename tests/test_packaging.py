@@ -285,7 +285,7 @@ async def test_server_boots_in_process_with_no_amicus_env_set(monkeypatch):
         monkeypatch.delenv(name, raising=False)
     async with Client(create_app()) as client:
         tools = await client.list_tools()
-    assert len(tools) == 19
+    assert len(tools) == 20
 
 
 def _minimal_subprocess_path(command: str) -> str:
@@ -338,7 +338,7 @@ async def test_the_committed_manifest_command_starts_a_real_server(tmp_path):
     transport = StdioTransport(command=server["command"], args=args, env=env)
     async with Client(transport) as client:
         tools = await client.list_tools()
-    assert len(tools) == 19
+    assert len(tools) == 20
 
 
 def unreleased_section(text: str) -> tuple[str, bool]:

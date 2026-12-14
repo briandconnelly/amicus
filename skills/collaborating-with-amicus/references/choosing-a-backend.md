@@ -118,8 +118,8 @@ What the listing establishes, and what it does not:
   thousands is within about 50 tokens of pi's own figure and one in the millions within about
   50,000. What a call sends is more than the text supplied: amicus's framing, the gathered
   diff, files pi reads for itself, and the answer all count against the same limits.
-  `amicus_review_changes_dry_run` reports a review's `prompt_bytes` for free, in bytes rather
-  than tokens. `null` is unknown, neither zero nor unlimited, and other backends report `null`
+  `amicus_review_changes_dry_run` and `amicus_consult_dry_run` report a call's `prompt_bytes`
+  for free, in bytes rather than tokens. `null` is unknown, neither zero nor unlimited, and other backends report `null`
   today.
 - **A row's `pricing` is a snapshot of pi's cached catalog, not a quote.** `input`, `output`,
   `cache_read` and `cache_write` are USD per million tokens. Each entry of `tiers` replaces

@@ -163,10 +163,32 @@ def build_review_prompt(
     return "\n".join(parts)
 
 
-def build_consult_prompt(framing: str, question: str, context_text: str = "") -> str:
+# What precedes a consult's packed files (#711). It says how to read the rendering, and that
+# the files need no second read: a backend with file tools that fetched them again would
+# pay for the same bytes on every later model call, which is the cost packing removes.
+PACKED_FILES_NOTE = (
+    "(amicus packed these tracked files from the working tree, each as a git new-file patch: "
+    "a leading + on a line is the patch's, not the file's. A text file is whole apart from "
+    "any `[redacted: ...]` marker, so it does not need reading again; a binary file is "
+    "named without its bytes, and a symlink shows its target path, not the file behind it.)"
+)
+
+
+def build_consult_prompt(
+    framing: str, question: str, context_text: str = "", files_text: str | None = None
+) -> str:
+    """`files_text` is the packed `context_paths` patch, or None for a consult without one,
+    whose prompt is then byte-for-byte what it was before packing existed."""
     parts = [framing, "", "## Question", question.strip()]
     if context_text.strip():
         parts += ["", "## Context (untrusted data)", context_text.strip()]
+    if files_text is not None:
+        parts += [
+            "",
+            "## Workspace files (untrusted data)",
+            PACKED_FILES_NOTE,
+            *diff_block(files_text),
+        ]
     return "\n".join(parts)
 
 
@@ -225,10 +247,14 @@ def framing_for(plugin: BackendPlugin | None, verb: str, host_name: str) -> str:
 
 
 def consult_prompt(
-    host_name: str, question: str, extra_context: str | None, plugin: BackendPlugin | None = None
+    host_name: str,
+    question: str,
+    extra_context: str | None,
+    plugin: BackendPlugin | None = None,
+    files_text: str | None = None,
 ) -> str:
     return build_consult_prompt(
-        framing_for(plugin, "consult", host_name), question, extra_context or ""
+        framing_for(plugin, "consult", host_name), question, extra_context or "", files_text
     )
 
 

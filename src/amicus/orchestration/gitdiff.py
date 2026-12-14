@@ -9,6 +9,7 @@ from __future__ import annotations
 import contextlib
 import hashlib
 import io
+import math
 import os
 import re
 import signal
@@ -1175,6 +1176,79 @@ def _worktree_state_token(
         sep="\0",
         consume=_fold,
         excludes=excludes,
+    )
+
+
+def _count_records(records: Iterator[str]) -> int:
+    return sum(1 for record in records if record.strip("\0"))
+
+
+def gather_tree(cwd: str, paths: list[str] | None, *, timeout: int, max_bytes: int) -> DiffResult:
+    """Pack the working-tree content of the TRACKED files ``paths`` name, as git new-file
+    patches, for a consult's ``context_paths`` (#711, ADR 0057).
+
+    The patch is ``git diff <empty tree> -- <paths>``: every index entry the pathspecs match,
+    compared against nothing, so each file arrives whole with its working-tree bytes. Git
+    renders it, so the redactor, the byte accounting, the symlink rule (a link is its target
+    text, never the file behind it) and the binary rule (a notice, no bytes) are the ones a
+    review diff already has, and a file line that looks like a ``diff --git`` header cannot
+    be read as one: every content line arrives behind a ``+``.
+
+    Untracked files are never packed, ignored or not, and a tracked file deleted from the
+    working tree is absent. ``paths`` are pathspecs relative to the work tree's top level, as
+    a review's are (#684). Every entry must match at least one tracked file: a typo that
+    silently narrowed the pack would leave the model answering about less than was asked.
+
+    Nothing is cut here. ``truncated`` reports that the redacted pack passed ``max_bytes``,
+    ``diff_bytes`` is its whole size, and the caller refuses the run rather than send a
+    prefix. No snapshot is taken: files that change while git reads them are read as they
+    are at that moment."""
+    norm_paths = normalize_paths(paths)
+    if not norm_paths:
+        raise InvalidPathsError("context_paths must name at least one path")
+    cwd = _review_root(cwd, timeout)
+    # One listing per entry, so the refusal can name the entry that matched nothing. They
+    # share one deadline: up to MAX_CONTEXT_PATHS listings must not each get the whole timeout.
+    deadline = time.monotonic() + timeout
+    unmatched: list[str] = []
+    for path in norm_paths:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise RuntimeError(f"git ls-files timed out after {timeout}s")
+        matched = _run_git_lines(
+            ["ls-files", "-z", "--", path],
+            cwd=cwd,
+            env=_base_git_env(),
+            timeout=max(1, math.ceil(remaining)),
+            sep="\0",
+            consume=_count_records,
+        )
+        if not matched:
+            unmatched.append(path)
+    if unmatched:
+        named = ", ".join(repr(path) for path in unmatched)
+        raise InvalidPathsError(f"context_paths entries match no tracked file: {named}")
+    diff_args = [
+        "diff",
+        "--no-ext-diff",
+        "--no-textconv",
+        "--end-of-options",
+        _empty_tree(cwd, timeout),
+        "--",
+        *norm_paths,
+    ]
+    summary = _summary(cwd, diff_args, timeout)
+    acc = _BoundedDiffAccumulator(max_bytes)
+    _stream_redacted_diff(cwd, diff_args, timeout, acc)
+    return DiffResult(
+        text=acc.text(),
+        summary=summary,
+        truncated=acc.truncated,
+        redacted_paths=acc.redacted_paths,
+        withheld_paths=acc.withheld_paths,
+        masked_paths=acc.masked_paths,
+        inline_masks=acc.inline_masks,
+        diff_bytes=acc.diff_bytes,
     )
 
 

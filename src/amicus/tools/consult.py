@@ -10,6 +10,7 @@ from amicus.jobs import lifecycle, lookup
 from amicus.schemas.params import (
     BackendOptionsParam,
     BackendParam,
+    ContextPathsParam,
     DetailParam,
     ExtraContextParam,
     IdempotencyKeyParam,
@@ -34,7 +35,8 @@ if TYPE_CHECKING:  # pragma: no cover
 
 _EGRESS = (
     "Egress: sends question, extra_context and instructions_append raw to the backend's "
-    "provider; the backend can read files outside the workspace."
+    "provider, and the tracked files context_paths names, best-effort secret-redacted; the "
+    "backend can read files outside the workspace."
 )
 # Each description as named parts (see `_resolve.describe`), so the twins can be compared.
 DESCRIPTION_PARTS: dict[str, dict[str, str]] = {
@@ -85,6 +87,7 @@ def register(app: FastMCP, settings: Settings, registry: BackendRegistry) -> tup
         ctx: Context | None = None,
         workspace_root: WorkspaceRootParam = None,
         extra_context: ExtraContextParam = None,
+        context_paths: ContextPathsParam = None,
         instructions_append: InstructionsAppendParam = None,
         model: ModelParam = None,
         reasoning_effort: ReasoningEffortParam = None,
@@ -114,6 +117,7 @@ def register(app: FastMCP, settings: Settings, registry: BackendRegistry) -> tup
             instructions_append=instructions_append,
             extra_context=extra_context,
             question=question,
+            paths=context_paths,
         )
         if isinstance(prep, dict):
             return prep
@@ -144,6 +148,7 @@ def register(app: FastMCP, settings: Settings, registry: BackendRegistry) -> tup
         ctx: Context | None = None,
         workspace_root: WorkspaceRootParam = None,
         extra_context: ExtraContextParam = None,
+        context_paths: ContextPathsParam = None,
         instructions_append: InstructionsAppendParam = None,
         model: ModelParam = None,
         reasoning_effort: ReasoningEffortParam = None,
@@ -171,6 +176,7 @@ def register(app: FastMCP, settings: Settings, registry: BackendRegistry) -> tup
             instructions_append=instructions_append,
             extra_context=extra_context,
             question=question,
+            paths=context_paths,
         )
         if isinstance(prep, dict):
             return prep

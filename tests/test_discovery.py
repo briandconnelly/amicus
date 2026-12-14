@@ -40,9 +40,9 @@ async def _tools(app):
         return await c.list_tools()
 
 
-async def test_exactly_nineteen_tools_in_the_fixed_order():
+async def test_exactly_twenty_tools_in_the_fixed_order():
     listed = [t.name for t in await _tools(_app())]
-    assert len(listed) == 19
+    assert len(listed) == 20
     assert listed == list(tools.TOOL_ORDER)
 
 
@@ -94,7 +94,7 @@ async def test_every_published_stability_tier_is_in_the_closed_set():
     """[9.stability-tiers] closes the set so an agent can filter on the tier directly;
     the server published `alpha`, outside it and outside its own literal, until #43."""
     tiers = await _lifecycle_stability_tiers(_app())
-    assert len(tiers) == 25, sorted(tiers)
+    assert len(tiers) == 26, sorted(tiers)
     async with Client(_app()) as c:
         caps = (await c.call_tool("amicus_capabilities", {"detail": "full"})).structured_content
     tiers["capabilities:stability"] = caps["stability"]
@@ -103,7 +103,7 @@ async def test_every_published_stability_tier_is_in_the_closed_set():
             tiers[f"capabilities:tool_details:{entry['name']}"] = entry["stability"]
     # 45 = 25 lifecycle records + capabilities.stability + 19 tool_details rows: every row
     # now carries its effective tier rather than a null override (#250).
-    assert len(tiers) == 45, sorted(tiers)
+    assert len(tiers) == 47, sorted(tiers)
     assert {v for v in tiers.values() if v not in set(get_args(results.ToolStability))} == set()
 
 
@@ -119,7 +119,7 @@ async def test_an_illegal_server_tier_would_reach_every_lifecycle_record(monkeyp
     stay behind here."""
     monkeypatch.setattr(_meta, "SERVER_STABILITY", "alpha")
     tiers = await _lifecycle_stability_tiers(_app())
-    assert len(tiers) == 25 and set(tiers.values()) == {"alpha"}
+    assert len(tiers) == 26 and set(tiers.values()) == {"alpha"}
 
 
 async def test_capabilities_refuses_to_publish_a_tier_outside_the_closed_set(monkeypatch):
@@ -743,7 +743,11 @@ def test_invalid_model_is_listed_by_tool_role():
     }
     expected |= {
         name
-        for name in ("amicus_review_changes_dry_run", "amicus_delegate_dry_run")
+        for name in (
+            "amicus_consult_dry_run",
+            "amicus_review_changes_dry_run",
+            "amicus_delegate_dry_run",
+        )
         if "pi" in discovery.TOOL_DETAILS[name]["backends"]
     }
     expected |= set(discovery.JOB_READ_TOOLS)

@@ -72,6 +72,16 @@ unless you opt in ([choosing a backend](choosing-a-backend.md)).
 
 Consult returns the shared result fields and no `verdict`, `confidence`, or `diff`.
 
+When the question is about files rather than a diff, name them in `context_paths`. amicus packs
+the tracked files those repo-relative paths, directories or globs match into the prompt, with
+their working-tree content and a review diff's redaction, so the backend does not fetch them
+call by call. Untracked files are never packed, and an entry that matches nothing fails as
+`invalid_paths`. A pack over the server's byte cap fails as `input_too_large`, never cut:
+`amicus_consult_dry_run` is free and reports `context_bytes` and what was withheld or masked.
+Naming a path sends it to the provider, and `codex` and `pi` can still read other files. Check
+`meta.context_summary` and `meta.redacted_paths` before treating the answer as covering what
+you named.
+
 ## Review changes
 
 `amicus_review_changes` when the target is already in git. **Selecting the verb does not select
