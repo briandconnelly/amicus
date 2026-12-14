@@ -24,8 +24,9 @@ per-change, as its own lead says.
 
 - **Surface:** a job wait can now hold one call until a long job finishes (#724).
   `wait_seconds` accepts up to 600 s, the sync tools' ceiling, instead of 50 s; 50 s stays the
-  value that is safe on any host, and a larger one is for hosts whose tool-call timeout allows
-  it. amicus sends progress notifications while it waits. `amicus_job_result`,
+  value that fits the common 60 s request timeout, and a larger one is for hosts whose tool-call
+  timeout allows it. amicus sends progress notifications while it waits, to a client that asked
+  for them. `amicus_job_result`,
   `amicus_job_consume_result` and `amicus_job_export_diff` take the same `wait_seconds`, so a
   finished job is waited for and fetched or exported in one call; a wait that runs out returns
   `job_running` as before. The default stays 0 everywhere.

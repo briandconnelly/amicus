@@ -89,7 +89,8 @@ bold after its number; the response contract below is written in those keys.
    you keep the result.
 
    **Getting the diff into `RETURNED_DIFF`.** Start the delegate with `amicus_delegate_async`,
-   poll `amicus_job_status` to a terminal status, then call `amicus_job_export_diff` with the
+   poll `amicus_job_status` to a terminal status (or skip the polling by passing the export a
+   positive `wait_seconds`), then call `amicus_job_export_diff` with the
    same `job_id` and `workspace_root` and a `path` in an existing export directory of your own
    (for example `$EXPORT_DIR/delegate.patch`), **before any
    `amicus_job_result`**: a fetch returns the whole diff into your context, and a diff near the

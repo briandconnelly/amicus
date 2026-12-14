@@ -15,7 +15,9 @@ These are this file's own:
   terminal error instead of polling again.
 - **While `status == "running"`, wait at least the returned `poll_after_ms` before the next
   poll, or pass `amicus_job_status` a positive `wait_seconds`, which is itself the wait: when
-  that call returns `running`, call again at once.**
+  that call returns `running`, call again at once.** The fetch and export tools take the same
+  `wait_seconds`; a `job_running` from one of them after a positive wait is the same signal, so
+  repeat that call at once.
 - **Fetch a job's result in the same turn `amicus_job_status` reports it terminal**, rather
   than leaving it to expire or to fill the per-workspace cap.
 - **Take a delegate job's result with `amicus_job_export_diff` before any
@@ -89,7 +91,10 @@ which case you are in.
    wait at least the returned `poll_after_ms`, then call `amicus_job_status` with the same
    `job_id` and the same absolute `workspace_root`.
 3. **While `status` is `running`**, honor each new `poll_after_ms` and poll again, or poll with
-   a positive `wait_seconds` and call again at once.
+   a positive `wait_seconds` and call again at once. Instead of polling, you may call the step-4
+   fetch (`amicus_job_result`, or `amicus_job_export_diff` for a delegate) with a positive
+   `wait_seconds`: it waits, then delivers. If it returns `job_running`, the wait ran out and the
+   job is still going; repeat the same call at once.
 4. **Once `status` is terminal** — `done`, `failed`, `cancelled`, or `timeout` — stop polling and
    branch:
    - `done` with `result_available: true` → fetch it. For a delegate, fetch it by exporting its
@@ -102,9 +107,10 @@ which case you are in.
    (`result_ok: false`) — see [reading results](reading-results.md).
 
 To wait without spending turns on it, pass `wait_seconds` (up to 600 s) to `amicus_job_status`.
-Up to 50 s is safe on any host; pass more only when you know your host's tool-call timeout
-allows it. amicus sends progress notifications while it waits, which keeps the call alive on
-hosts that reset their timeout on progress.
+Up to 50 s fits a host on the common 60 s request timeout; pass more only when you know your
+host's tool-call timeout allows it, and less on a host with a shorter one. amicus sends progress
+notifications while it waits, which keeps the call alive only on a client that asked for
+progress and resets its timeout on it.
 The call holds while the job is `running` and returns as soon as it is terminal, or when the wait
 runs out with the job still running.
 `amicus_job_result`, `amicus_job_consume_result` and `amicus_job_export_diff` take the same

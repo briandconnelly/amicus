@@ -148,9 +148,18 @@ def register(app: FastMCP, settings: Settings, registry: BackendRegistry) -> tup
             await asyncio.sleep(min(_WAIT_POLL_SECONDS, remaining))
             row = await asyncio.to_thread(store().status, cwd, job_id)
             now = time.monotonic()
-            if ctx is not None and now - last_progress_at >= lifecycle.SYNC_PROGRESS_THROTTLE_S:
+            left = deadline - now
+            # Never report once the job is terminal or the wait is spent, and never let a
+            # stalled report hold the call past the wait the caller asked for.
+            if (
+                ctx is not None
+                and row is not None
+                and row["status"] == "running"
+                and left > 0
+                and now - last_progress_at >= lifecycle.SYNC_PROGRESS_THROTTLE_S
+            ):
                 last_progress_at = now
-                waited = float(wait) - max(deadline - now, 0.0)
+                waited = float(wait) - left
                 with contextlib.suppress(Exception):
                     await asyncio.wait_for(
                         ctx.report_progress(
@@ -158,7 +167,7 @@ def register(app: FastMCP, settings: Settings, registry: BackendRegistry) -> tup
                             total=float(wait),
                             message=f"waiting: {waited:.0f}s of {wait}s",
                         ),
-                        timeout=lifecycle.SYNC_PROGRESS_REPORT_TIMEOUT_S,
+                        timeout=min(lifecycle.SYNC_PROGRESS_REPORT_TIMEOUT_S, left),
                     )
         return row
 
@@ -310,7 +319,7 @@ def register(app: FastMCP, settings: Settings, registry: BackendRegistry) -> tup
             "poll while status is running (it grows with elapsed time, up to "
             f"{MAX_POLL_AFTER_MS / 1000:g} s; null on any terminal status), or pass a positive "
             "wait_seconds, which is itself the wait (at most "
-            f"{MAX_STATUS_WAIT_SECONDS} s; {SAFE_STATUS_WAIT_SECONDS} s is host-safe): "
+            f"{MAX_STATUS_WAIT_SECONDS} s; {SAFE_STATUS_WAIT_SECONDS} s fits a 60 s timeout): "
             "call again at once if it returns running. "
             f"{_RETENTION}"
         ),

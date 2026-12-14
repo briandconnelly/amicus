@@ -1043,6 +1043,47 @@ async def test_a_status_wait_reports_progress(app, tmp_path, monkeypatch):
     assert seen and all(total == 3.0 and 0 < done <= 3.0 for done, total in seen)
 
 
+async def test_a_stalled_progress_report_does_not_extend_the_wait(app, tmp_path, monkeypatch):
+    """#724 review: a report that hangs is bounded by what is left of the wait."""
+    from fastmcp import Context
+
+    monkeypatch.setenv("FAKE_CODEX_SLEEP", "10")
+    ws = {"workspace_root": str(tmp_path)}
+
+    async def stall(self, *args, **kwargs):
+        await asyncio.sleep(30)
+
+    monkeypatch.setattr(Context, "report_progress", stall)
+    async with Client(app) as c:
+        job_id = await _start(c, tmp_path)
+        began = time.monotonic()
+        await c.call_tool("amicus_job_status", {"job_id": job_id, "wait_seconds": 2, **ws})
+        waited = time.monotonic() - began
+        await c.call_tool("amicus_job_cancel", {"job_id": job_id, **ws})
+    assert waited < 3.5, "a stalled progress report held the call past wait_seconds"
+
+
+@pytest.mark.parametrize(
+    "tool",
+    [
+        "amicus_job_status",
+        "amicus_job_result",
+        "amicus_job_consume_result",
+        "amicus_job_export_diff",
+    ],
+)
+@pytest.mark.parametrize("wait", [51, MAX_STATUS_WAIT_SECONDS])
+async def test_every_job_read_accepts_a_wait_past_the_old_ceiling(app, tmp_path, tool, wait):
+    args: dict = {"path": str(tmp_path / "x.patch")} if tool == "amicus_job_export_diff" else {}
+    async with Client(app) as c:
+        res = await c.call_tool(
+            tool,
+            {"job_id": "0" * 32, "wait_seconds": wait, "workspace_root": str(tmp_path), **args},
+            raise_on_error=False,
+        )
+    assert res.structured_content["error"]["code"] == "job_not_found"
+
+
 async def test_status_wait_does_not_hold_a_missing_job(app, tmp_path):
     began = time.monotonic()
     async with Client(app) as c:
