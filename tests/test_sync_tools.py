@@ -3,12 +3,14 @@ the fake codex executable → delivered envelope and a recoverable job record.""
 
 from __future__ import annotations
 
+import asyncio
 import json
 import subprocess
+import time
 from pathlib import Path
 
 import pytest
-from fastmcp import Client
+from fastmcp import Client, Context
 
 from amicus import config, server
 from amicus.jobs import lifecycle
@@ -97,6 +99,33 @@ async def test_consult_end_to_end(app, tmp_path):
     rec, payload = store.result_payload(str(tmp_path.resolve()), job_id)
     assert rec["status"] == "done" and payload["raw_response"]["text"].startswith("{")
     assert "why?" not in (store._job_dir(str(tmp_path.resolve()), job_id) / "spec.json").read_text()
+
+
+async def test_consult_notices_job_completion_during_stalled_progress(app, tmp_path, monkeypatch):
+    monkeypatch.setenv("FAKE_CODEX_SLEEP", "1")
+    monkeypatch.setattr(lifecycle, "SYNC_PROGRESS_THROTTLE_S", 0.25)
+    reports = 0
+    stopped = asyncio.Event()
+
+    async def stall(self, *args, **kwargs):
+        nonlocal reports
+        reports += 1
+        try:
+            await asyncio.sleep(30)
+        finally:
+            stopped.set()
+
+    monkeypatch.setattr(Context, "report_progress", stall)
+    async with Client(app) as c:
+        began = time.monotonic()
+        res = await c.call_tool(
+            "amicus_consult",
+            {"backend": "codex", "question": "why?", "workspace_root": str(tmp_path)},
+        )
+        waited = time.monotonic() - began
+        assert reports == 1 and stopped.is_set()
+    assert res.structured_content["ok"] is True
+    assert waited < 2.5
 
 
 async def test_an_echoed_input_reaches_disk_only_on_the_job_record(app, tmp_path, monkeypatch):

@@ -469,6 +469,34 @@ async def start_async(
     return idem_error(code, meta, plugin, tool=spec.tool, retry_after_ms=retry)
 
 
+class ProgressReporter:
+    """Send at most one progress report at a time, without blocking job polling."""
+
+    def __init__(self, ctx: Any) -> None:
+        self._ctx = ctx
+        self._task: asyncio.Task[None] | None = None
+
+    def report(
+        self, *, progress: float, total: float, message: str, remaining: float | None = None
+    ) -> None:
+        if self._task is not None and not self._task.done():
+            return
+        timeout = SYNC_PROGRESS_REPORT_TIMEOUT_S
+        if remaining is not None:
+            timeout = min(timeout, remaining)
+        self._task = asyncio.create_task(self._send(progress, total, message, timeout))
+
+    async def _send(self, progress: float, total: float, message: str, timeout: float) -> None:
+        with contextlib.suppress(Exception):
+            async with asyncio.timeout(timeout):
+                await self._ctx.report_progress(progress=progress, total=total, message=message)
+
+    async def close(self) -> None:
+        if self._task is not None:
+            self._task.cancel()
+            await asyncio.gather(self._task, return_exceptions=True)
+
+
 async def await_job_result(
     store: JobStore,
     cwd: str,
@@ -484,11 +512,11 @@ async def await_job_result(
     vanished: Callable[[], dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Await this handler's own detached job. Explicit cancellation cancels the job so
-    spend stops; a transport drop leaves the record recoverable. Throttled progress rides
-    ctx.report_progress when the caller gave a progress token (a no-op otherwise): elapsed
-    seconds against the deadline, with the backend event count in the message; the job
-    record has no phase to report (#250). An unkeyed call reports against its own
-    ``timeout``, because the job record's own deadline is always the store's max_seconds
+    spend stops; a transport drop leaves the record recoverable. Polling continues while
+    throttled progress is sent when the caller gave a progress token (a no-op otherwise).
+    Progress gives elapsed seconds against the deadline, with the backend event count in
+    the message. The job record has no phase to report (#250). An unkeyed call reports against
+    its own ``timeout``, because the job record's own deadline is always the store's max_seconds
     (AMICUS_JOB_MAX_SECONDS) regardless of what the caller asked for; a keyed call reports
     against the shared job's own ``deadline_seconds``, since it runs to that deadline
     rather than to this waiter's ``timeout`` (#66, ADR 0020).
@@ -504,6 +532,7 @@ async def await_job_result(
     same code start_async gives an already-evicted key."""
     deadline = time.monotonic() + timeout + SYNC_AWAIT_GRACE_S
     last_progress_at = 0.0
+    progress = ProgressReporter(ctx)
 
     def _vanished(what: str) -> dict[str, Any]:
         if vanished is not None:
@@ -524,21 +553,14 @@ async def await_job_result(
                 elapsed_s = rec.get("elapsed_ms", 0) / 1000
                 total_s = float(rec.get("deadline_seconds") or timeout) if keyed else float(timeout)
                 shown = min(elapsed_s, total_s)
-                with contextlib.suppress(Exception):
-                    # asyncio.TimeoutError is an Exception subclass on 3.11+, so a hung
-                    # report_progress is bounded and still swallowed here, not left to
-                    # stall the poll loop past the job's own deadline.
-                    await asyncio.wait_for(
-                        ctx.report_progress(
-                            progress=shown,
-                            total=total_s,
-                            message=(
-                                f"running: {shown:.0f}s of the {total_s:.0f}s deadline; "
-                                f"backend events: {events}"
-                            ),
-                        ),
-                        timeout=SYNC_PROGRESS_REPORT_TIMEOUT_S,
-                    )
+                progress.report(
+                    progress=shown,
+                    total=total_s,
+                    message=(
+                        f"running: {shown:.0f}s of the {total_s:.0f}s deadline; "
+                        f"backend events: {events}"
+                    ),
+                )
             if time.monotonic() > deadline:
                 if keyed:
                     return _keyed_timeout(rec, cwd, job_id, timeout, meta, plugin)
@@ -568,6 +590,8 @@ async def await_job_result(
         raise
     except ResultUnreadable as exc:
         return _unreadable_result(job_id, cwd, meta, plugin, exc, detail=detail)
+    finally:
+        await progress.close()
     try:
         rec2, payload = await asyncio.to_thread(store.result_payload, cwd, job_id)
     except ResultUnreadable as exc:

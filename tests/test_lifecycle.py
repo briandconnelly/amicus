@@ -434,9 +434,20 @@ async def test_grace_exhausted_names_no_twin_when_the_job_deadline_is_no_longer(
     assert "AMICUS_JOB_MAX_SECONDS" in out["error"]["repair"]["alternative"]
 
 
-async def test_cancellation_cancels_the_job(tmp_path, monkeypatch):
+async def test_cancellation_cancels_the_job_and_progress_report(tmp_path, monkeypatch):
     store = lifecycle.job_store(_settings(tmp_path))
     monkeypatch.setattr(lifecycle, "SYNC_POLL_INTERVAL_S", 0.01)
+    reporting = asyncio.Event()
+    stopped = asyncio.Event()
+
+    class HangingCtx:
+        async def report_progress(self, progress, total=None, message=None):
+            reporting.set()
+            try:
+                await asyncio.sleep(30)
+            finally:
+                stopped.set()
+
     job_id, _ = store.start(
         _sleeping_worker_cmd(), str(tmp_path), kind="consult", extra={"result_format": 1}
     )
@@ -449,14 +460,15 @@ async def test_cancellation_cancels_the_job(tmp_path, monkeypatch):
             Meta(),
             "summary",
             60,
-            None,
+            HangingCtx(),
             fakeplugin.make_plugin(),
         )
     )
-    await asyncio.sleep(0.05)
+    await asyncio.wait_for(reporting.wait(), timeout=2)
     task.cancel()
     with pytest.raises(asyncio.CancelledError):
         await task
+    assert stopped.is_set()
     assert store.status(str(tmp_path), job_id)["status"] == "cancelled"
 
 

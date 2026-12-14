@@ -13,7 +13,7 @@ import time
 from pathlib import Path
 
 import pytest
-from fastmcp import Client
+from fastmcp import Client, Context
 from jsonschema import Draft202012Validator
 
 from amicus import config, errors, server
@@ -1044,9 +1044,7 @@ async def test_a_status_wait_reports_progress(app, tmp_path, monkeypatch):
 
 
 async def test_a_stalled_progress_report_does_not_extend_the_wait(app, tmp_path, monkeypatch):
-    """#724 review: a report that hangs is bounded by what is left of the wait."""
-    from fastmcp import Context
-
+    """#724 review: the wait deadline still applies when a progress report hangs."""
     monkeypatch.setenv("FAKE_CODEX_SLEEP", "10")
     ws = {"workspace_root": str(tmp_path)}
 
@@ -1061,6 +1059,36 @@ async def test_a_stalled_progress_report_does_not_extend_the_wait(app, tmp_path,
         waited = time.monotonic() - began
         await c.call_tool("amicus_job_cancel", {"job_id": job_id, **ws})
     assert waited < 3.5, "a stalled progress report held the call past wait_seconds"
+
+
+async def test_status_wait_notices_job_completion_during_stalled_progress(
+    app, tmp_path, monkeypatch
+):
+    monkeypatch.setenv("FAKE_CODEX_SLEEP", "1")
+    monkeypatch.setattr(lifecycle, "SYNC_PROGRESS_THROTTLE_S", 0.25)
+    reports = 0
+    stopped = asyncio.Event()
+
+    async def stall(self, *args, **kwargs):
+        nonlocal reports
+        reports += 1
+        try:
+            await asyncio.sleep(30)
+        finally:
+            stopped.set()
+
+    monkeypatch.setattr(Context, "report_progress", stall)
+    async with Client(app) as c:
+        job_id = await _start(c, tmp_path)
+        began = time.monotonic()
+        res = await c.call_tool(
+            "amicus_job_status",
+            {"job_id": job_id, "wait_seconds": 20, "workspace_root": str(tmp_path)},
+        )
+        waited = time.monotonic() - began
+        assert reports == 1 and stopped.is_set()
+    assert res.structured_content["status"] == "done"
+    assert waited < 2.5
 
 
 @pytest.mark.parametrize(
