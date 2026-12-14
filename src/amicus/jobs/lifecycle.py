@@ -47,7 +47,8 @@ POLL_FOLLOW_UP = (
     "Poll amicus_job_status with these arguments while status is running, honoring "
     "poll_after_ms, or pass a positive wait_seconds, which is itself the wait, and poll again "
     "at once. On any terminal status, call amicus_job_result for the stored result "
-    "or the terminal error. Recover a lost job_id with amicus_job_list."
+    "or the terminal error; or call it now with a positive wait_seconds to wait and fetch "
+    "in one call. Recover a lost job_id with amicus_job_list."
 )
 
 FETCH_FOLLOW_UP = (
@@ -475,11 +476,12 @@ class ProgressReporter:
     def __init__(self, ctx: Any) -> None:
         self._ctx = ctx
         self._task: asyncio.Task[None] | None = None
+        self._closed = False
 
     def report(
         self, *, progress: float, total: float, message: str, remaining: float | None = None
     ) -> None:
-        if self._task is not None and not self._task.done():
+        if self._closed or (self._task is not None and not self._task.done()):
             return
         timeout = SYNC_PROGRESS_REPORT_TIMEOUT_S
         if remaining is not None:
@@ -492,8 +494,11 @@ class ProgressReporter:
                 await self._ctx.report_progress(progress=progress, total=total, message=message)
 
     async def close(self) -> None:
+        """Stop for good: cancel any report in flight and refuse new ones. Idempotent."""
+        self._closed = True
         if self._task is not None:
-            self._task.cancel()
+            if not self._task.done():
+                self._task.cancel()
             await asyncio.gather(self._task, return_exceptions=True)
 
 

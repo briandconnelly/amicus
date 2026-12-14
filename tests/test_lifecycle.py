@@ -1745,3 +1745,18 @@ def test_a_job_dir_names_the_capture_root_its_store_reaps(tmp_path):
     store = lifecycle.job_store(settings)
     jd = store._job_dir(str(tmp_path / "ws"), "0" * 32)
     assert lifecycle.capture_root(jd.parent.parent) == store.extra_cleanup_areas[0][0]
+
+
+async def test_a_closed_progress_reporter_starts_no_report():
+    sent: list[float] = []
+
+    class Ctx:
+        async def report_progress(self, progress, total=None, message=None):
+            sent.append(progress)
+
+    reporter = lifecycle.ProgressReporter(Ctx())
+    await reporter.close()
+    reporter.report(progress=1.0, total=2.0, message="late")
+    await asyncio.sleep(0)
+    await reporter.close()
+    assert sent == []

@@ -134,8 +134,9 @@ def register(app: FastMCP, settings: Settings, registry: BackendRegistry) -> tup
 
     async def await_terminal(ctx: Any, cwd: str, job_id: str, wait: int) -> dict[str, Any] | None:
         """The job's row once it is terminal or `wait` seconds pass, whichever is first.
-        Throttled progress runs alongside polling (a no-op without a progress token), so a
-        host that resets its timeout on progress survives a long hold (#724)."""
+        Throttled progress runs alongside polling (a no-op without a progress token). It may
+        help a client that resets its timer on progress; Codex 0.177.4's 300 s limit held
+        even with progress (docs/HOST-TOOL-TIMEOUTS.md)."""
         row = await asyncio.to_thread(store().status, cwd, job_id)
         deadline = time.monotonic() + wait
         last_progress_at = time.monotonic()
