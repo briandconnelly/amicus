@@ -12,7 +12,10 @@ from amicus.sdk.backend.contract import IsolationPolicy
 from amicus.sdk.testing import conformance
 
 _DOCS_ROOT = Path(__file__).parent.parent / "docs" / "pi-help"
-CAPTURES = sorted(p for p in _DOCS_ROOT.iterdir() if p.is_dir())
+CAPTURES = sorted(
+    (p for p in _DOCS_ROOT.iterdir() if p.is_dir()),
+    key=lambda p: tuple(int(n) for n in p.name.split(".")),
+)
 
 
 def _help(capture: Path) -> str:
@@ -45,8 +48,16 @@ def test_contract_is_derived_from_the_constants_and_self_consistent():
 
 
 def test_the_captures_are_the_ones_the_contract_claims():
-    assert [p.name for p in CAPTURES] == ["1.5.0", "1.5.2", "1.6.0", "1.6.1", "1.7.0", "1.8.0"]
-    assert frozenset({(1, 5), (1, 6), (1, 7), (1, 8)}) == contract.SUPPORTED_VERSIONS
+    assert [p.name for p in CAPTURES] == [
+        "1.5.0",
+        "1.5.2",
+        "1.6.0",
+        "1.6.1",
+        "1.7.0",
+        "1.8.0",
+        "1.10.0",
+    ]
+    assert frozenset({(1, 5), (1, 6), (1, 7), (1, 8), (1, 10)}) == contract.SUPPORTED_VERSIONS
 
 
 @pytest.mark.parametrize("capture", CAPTURES, ids=lambda p: p.name)

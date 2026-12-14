@@ -28,6 +28,10 @@ per-change, as its own lead says.
   `-c` as `extra_args_rejected` rather than as a generic `nonzero_exit`. 0.175 and 0.176 were
   never checked and stay outside the supported set.
 
+- pi 1.10 is a supported version, so `amicus_backends` no longer warns on it.
+  `docs/pi-help/1.10.0/` records its `--help`, which is unchanged from 1.8.0. pi 1.9 was never
+  checked and stays outside the supported set. No paid call was made (#693).
+
 - codex's bundled fallback model list, used when no served catalog can be read, gains
   `gpt-6.3-astra` first and moves `gpt-reserve` ahead of `gpt-6.1-terra`, the order codex-cli
   0.177.4 was served on 2026-12-13 (#723). The live served catalog is still preferred when present.
