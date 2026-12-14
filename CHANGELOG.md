@@ -64,7 +64,9 @@ per-change, as its own lead says.
   ID, and the 2.1.339 to 2.1.346 notes change no flag amicus sends. The one that names one,
   `--append-system-prompt`, is a 2.1.345 note for self-hosted runner wrappers. A 2.1.341 entry
   changes `claude -p`, which now stops before continuing a session another account or API key
-  started; amicus resumes no session. No paid call was made.
+  started; amicus resumes no session. A 2.1.346 entry makes `claude -p` with JSON output exit 1
+  rather than 0 when a skill or custom command cannot build its prompt; amicus already reports
+  any nonzero exit as a failure. No paid call was made.
 
 ### Fixed
 
