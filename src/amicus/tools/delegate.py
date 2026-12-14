@@ -49,7 +49,8 @@ DESCRIPTION_PARTS: dict[str, dict[str, str]] = {
         "what": (
             "Async twin of amicus_delegate: returns a job handle; poll amicus_job_status "
             "while status is running, then read it with amicus_job_export_diff (the diff to "
-            "a new file) or amicus_job_result."
+            "a new file) or amicus_job_result; either takes a wait_seconds to wait and read in "
+            "one call."
         ),
         "egress": "Same egress and feature gate.",
         "spend": "Starting a job commits to spend.",

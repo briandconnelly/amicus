@@ -109,9 +109,12 @@ which case you are in.
 
 To wait without spending turns on it, pass `wait_seconds` (up to 600 s) to `amicus_job_status`.
 Up to 50 s fits a host on the common 60 s request timeout; pass more only when you know your
-host's tool-call timeout allows it, and less on a host with a shorter one. amicus sends progress
-notifications while it waits, which keeps the call alive only on a client that asked for
-progress and resets its timeout on it.
+host's tool-call timeout allows it, and less on a host with a shorter one. Measured defaults
+(docs/HOST-TOOL-TIMEOUTS.md in the amicus repository): Claude Code 2.1.346 held a 610 s call, so
+up to 600 s fits it; Codex 0.177.4 cancels a tool call at 300 s, so on Codex stay under 300 s
+unless amicus's `tool_timeout_sec` in its Codex config is raised. amicus sends progress
+notifications while it waits, but neither host needs them to stay connected, and Codex's limit
+holds even when they arrive.
 The call holds while the job is `running` and returns as soon as it is terminal, or when the wait
 runs out with the job still running.
 `amicus_job_result` and `amicus_job_export_diff` take the same `wait_seconds`, so one call can
