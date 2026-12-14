@@ -557,14 +557,15 @@ an agent reading only the schema sees that `estimate` trades away part of the ca
 rather than reading it as a free upgrade. Measured on the wire. MEASURED and BUDGET both move
 up by the 410 bytes, so the budget keeps no headroom.
 
-The schema-94 raise (+1049 bytes on every profile: all 125408 -> 126457) is #724, which lets a
+The schema-94 raise (+1056 bytes on every profile: all 125408 -> 126464) is #724, which lets a
 job read wait up to 600 s and fetch in the same call. Most of it, about 870 bytes, is the
 `wait_seconds` property newly carried by amicus_job_result, amicus_job_consume_result and
-amicus_job_export_diff, roughly 290 bytes each; the rest is that property's description naming
-the 50 s host-safe value and a clause on each of the four job-read descriptions. A first draft,
-which explained the progress keepalive in every copy of the property, cost about 1600 bytes; the
-keepalive is now stated once, in the polling reference. Measured on the wire. MEASURED and BUDGET
-both move up by the 1049 bytes, so the budget keeps no headroom.
+amicus_job_export_diff, roughly 290 bytes each; the rest is that property's description
+naming the 50 s value that fits a 60 s timeout and a clause on each of the four job-read
+descriptions. A first draft, which explained the progress keepalive in every copy of the
+property, cost about 1600 bytes; the keepalive is now stated once, in the polling reference.
+Measured on the wire. MEASURED and BUDGET both move up by the 1056 bytes, so the budget keeps
+no headroom.
 """
 
 from __future__ import annotations
@@ -575,10 +576,10 @@ from tests.conftest import spawned_server_env
 from amicus import manifest
 
 MEASURED: dict[str, int] = {
-    "all": 126457,
-    "codex": 126465,
-    "codex-pi": 126457,
-    "claude": 126457,
+    "all": 126464,
+    "codex": 126472,
+    "codex-pi": 126464,
+    "claude": 126464,
 }
 # The budget is a literal, not MEASURED rounded up to the next kilobyte as it was until
 # 2026-09-14. The rounding left up to 1 KB of growth per bucket that no PR had to own, and
@@ -588,10 +589,10 @@ MEASURED: dict[str, int] = {
 # Any growth now fails until a PR raises BUDGET and says why; a shrink passes and shows as
 # drift against MEASURED. Raising one means re-measuring and moving both.
 BUDGET: dict[str, int] = {
-    "all": 126457,
-    "codex": 126465,
-    "codex-pi": 126457,
-    "claude": 126457,
+    "all": 126464,
+    "codex": 126472,
+    "codex-pi": 126464,
+    "claude": 126464,
 }
 
 
