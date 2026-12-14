@@ -30,6 +30,21 @@ The sibling's surface and amicus's M0 surface disagree in a few places; each is 
 - M3/M4 plugins reuse the loop unchanged; their adapter fixes are the only backend-specific work.
 - The argv and result differentials in `tests/fixtures/codex_differentials.json` pin the port against the sibling at the recorded commit; re-capture when the sibling's hot path changes.
 
+## Addendum (2026-12-14): `-c` deprecation (issue #738)
+
+codex 0.175.0 deprecated `-c`/`--config` and restricted it to a frozen list of legacy keys (openai/codex#65357); no removal date has been announced.
+All five plugin-owned keys amicus sends with `-c` are on that list in 0.177.4, so nothing changes yet; `docs/UPGRADING-CODEX.md` ("Pins and disables") records the evidence and the check that would catch a change.
+An operator's own `-c` overrides in `AMICUS_CODEX_EXTRA_ARGS` reach `exec` too, so the same list binds them.
+A plugin-owned key that `exec` rejects is already classified as `cli_contract_changed` when codex prints either of the two unknown-key forms `parse_strict_config_rejection` recognizes, so dropping a key from the list fails visibly rather than as an opaque exit.
+Removing `-c` altogether would fail earlier and differently: the managed-requirements probe also passes `-c`, and a nonzero probe exit is refused as `approval_pin_overridden` with reason `probe_failed`, which still blocks the run but does not name the cause.
+Decided now, so it is not improvised when codex removes `-c` or drops `developer_instructions` from the list:
+
+- `instructions_append` is refused pre-spend on that codex version, unless an in-memory developer-role channel exists by then.
+  It is not written to a config file, which rule 18 forbids, and it is not quietly moved into the stdin user turn, which would lower its authority without the caller knowing.
+  Delivering it on stdin is possible only as a deliberate, disclosed change in meaning.
+- A call that passes `reasoning_effort` is refused pre-spend on that codex version, naming the effort as the setting it cannot honor, rather than run at the model's default effort; a call that omits it runs unchanged.
+- The approval and workspace-write pins carry guarantees, so a codex version that cannot take them gets no model-bearing runs until an equivalent way to enforce them is found and adopted.
+
 ## Known upstream observation
 
 pontonier 0.9.0's `JobStore` can lose a cancel's terminal status if another caller polls `status()`/`list_jobs()` on the same job during `cancel()`; amicus never polls and cancels one job concurrently, so it is not affected in M1.
