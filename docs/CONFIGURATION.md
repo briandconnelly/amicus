@@ -23,7 +23,7 @@ Former names, no longer read: `CODEX_IN_CLAUDE_TIMEOUT_SECONDS`, `MOONBRIDGE_TIM
 
 ### `AMICUS_MAX_INPUT_BYTES`
 
-Byte budget applied independently to the caller-input sum and to the gathered diff (the diff is truncated on excess, not rejected).
+Byte budget applied independently to the caller-input sum, to the gathered diff (truncated on excess, not rejected) and to the files a consult's context_paths pack (rejected on excess).
 Default: `200000`.
 Former names, no longer read: `CODEX_IN_CLAUDE_MAX_INPUT_BYTES`, `MOONBRIDGE_MAX_INPUT_BYTES`, `CLAUDE_IN_CODEX_MAX_INPUT_BYTES`.
 

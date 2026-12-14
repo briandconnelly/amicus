@@ -40,7 +40,7 @@ statement — this list is a map, not a second copy.
 | You and one backend attempt the same problem independently, then you synthesize | independent attempt | [independent attempt](references/independent-attempt.md) |
 | You draft, a backend critiques, you revise | declared review–revise | [review–revise](references/review-revise.md) |
 | Two or more finalized candidates, nothing cheaper tells them apart, and a backend that wrote none of them compares them | blind comparison | [blind comparison](references/blind-comparison.md) |
-| Preview a review's or delegate's scope, size, and resolved options before spending | `amicus_review_changes_dry_run` / `amicus_delegate_dry_run` (free) | [active workflows](references/active-workflows.md) |
+| Preview a call's scope, size, and resolved options before spending | `amicus_consult_dry_run` / `amicus_review_changes_dry_run` / `amicus_delegate_dry_run` (free) | [active workflows](references/active-workflows.md) |
 | Slugs, efforts before overriding `model`/`reasoning_effort` | `amicus_models` (free; `query` narrows) | — |
 | Full tool inventory, fingerprint, and error catalog | `amicus_capabilities` (free) | — |
 | Poll, fetch, export, list, or cancel a background job | `amicus_job_status`, `_result`, `_consume_result`, `_export_diff`, `_list`, `_cancel` (all free) | [sync vs async](references/sync-vs-async.md) |
@@ -151,8 +151,8 @@ This is the one statement of the routing procedure;
 
 - **Match `scope`, `base`/`commit`, `paths`, and `untracked` to what the user asked to have
   reviewed.** Selecting the right verb does not select the right changes.
-- **Run the free dry run before a paid review or delegate whose scope you cannot predict**, and
-  read its reported scope before spending.
+- **Run the free dry run before a paid review, delegate or packed consult whose scope you cannot
+  predict**, and read its reported scope before spending.
 - **Pass an absolute `workspace_root` on every repo-grounded call**, including free job-lifecycle
   calls.
 - **Decide `access` and `config_mode` before the call, from the evidence the task needs, and
@@ -254,7 +254,7 @@ and `carriers` on `amicus_backends(detail="full")` is authoritative: on `codex`,
 `instructions_append` rides argv. On `pi` the provider is the one the model's `provider/id` prefix names, a
 router included, so the model you pick is also the egress destination, unless pi's `models.json`
 overrides that provider's endpoint (`baseUrl`), which amicus does not inspect. A backend can read files
-outside the workspace during a call, redaction covers only gathered diffs and returned output,
+outside the workspace during a call, redaction covers only gathered diffs, packed files and returned output,
 and a dry run calls no model (it runs only the backend's free pre-spend checks), so it proves
 nothing about what a paid call reads or sends.
 [choosing a backend](references/choosing-a-backend.md) has the per-backend table.

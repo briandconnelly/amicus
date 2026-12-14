@@ -54,7 +54,8 @@ LOCAL_CODES: dict[str, RepairRule] = {
 }
 EGRESS = (
     "Sends your question/task, extra_context and instructions_append raw, and the "
-    "secret-redacted diff for reviews, to OpenAI via the codex CLI. "
+    "secret-redacted diff for reviews and files a consult's context_paths name, to OpenAI "
+    "via the codex CLI. "
     f"{contract.WORKSPACE_WRITE_SCOPE_FACT}"
 )
 CARRIERS = (

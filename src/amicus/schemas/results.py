@@ -488,6 +488,50 @@ class DryRunResult(SuccessBase):
     warnings: list[str] = Field(default_factory=list)
 
 
+_CONTEXT_BYTES_DESC = (
+    "Redacted UTF-8 bytes of the packed context_paths files, the figure the cap is checked "
+    "against; null with no context_paths."
+)
+_CONSULT_MAX_INPUT_BYTES_DESC = (
+    "The paid call's byte cap, on caller text and on the packed files separately; either "
+    "over it is rejected, never cut."
+)
+_CONSULT_REDACTION_DESC = (
+    "Packed files withheld or masked; null when none were, or nothing was packed."
+)
+_CONSULT_CONTEXT_SUMMARY_DESC = (
+    "The files context_paths matched and their lines (lines_added), withheld files "
+    "included; null with no context_paths."
+)
+publish.KEPT_DESCRIPTIONS.update(
+    {
+        _CONTEXT_BYTES_DESC,
+        _CONSULT_MAX_INPUT_BYTES_DESC,
+        _CONSULT_REDACTION_DESC,
+        _CONSULT_CONTEXT_SUMMARY_DESC,
+    }
+)
+
+
+class ConsultDryRunResult(SuccessBase):
+    tool: Literal["amicus_consult_dry_run"] = "amicus_consult_dry_run"
+    backend: BackendRef
+    would_call_model: bool
+    context_paths: list[str] | None = None
+    prompt_bytes: int
+    context_bytes: int | None = Field(default=None, description=_CONTEXT_BYTES_DESC)
+    max_input_bytes: int = Field(description=_CONSULT_MAX_INPUT_BYTES_DESC)
+    context_summary: ContextSummary | None = Field(
+        default=None, description=_CONSULT_CONTEXT_SUMMARY_DESC
+    )
+    redaction: RedactionSummary | None = Field(default=None, description=_CONSULT_REDACTION_DESC)
+    model: str | None = None
+    reasoning_effort: str | None = None
+    backend_options: dict[str, Any] = Field(default_factory=dict)
+    workspace: Workspace
+    warnings: list[str] = Field(default_factory=list)
+
+
 class WorktreePlan(BaseModel):
     model_config = ConfigDict(extra="forbid")
     baseline_ref: str
@@ -886,6 +930,7 @@ DELEGATE_RESULT_SCHEMA = publish.published_schema(DelegateResult)
 JOB_STARTED_SCHEMA = publish.published_schema(JobStarted)
 JOB_STATUS_SCHEMA = publish.published_schema(JobStatus)
 JOB_LIST_SCHEMA = publish.published_schema(JobListResult)
+CONSULT_DRY_RUN_SCHEMA = publish.published_schema(ConsultDryRunResult)
 DRY_RUN_SCHEMA = publish.published_schema(DryRunResult)
 DELEGATE_DRY_RUN_SCHEMA = publish.published_schema(DelegateDryRunResult)
 BACKENDS_SCHEMA = publish.published_schema(BackendsResult)

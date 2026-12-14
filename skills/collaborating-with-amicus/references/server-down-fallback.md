@@ -30,7 +30,7 @@ failure, not a tool returning `ok: false`. A tool that answers is not a server t
 ## Why the plugin path is preferred
 
 Going around amicus loses workspace-aware diff gathering, the input byte cap, best-effort
-redaction of gathered diffs and returned output, structured results with `error.repair`, and the
+redaction of gathered diffs, packed files and returned output, structured results with `error.repair`, and the
 job record. Everything you gather, bound, and sanitize in a fallback, you do by hand — and the
 answer comes back as prose you must treat as an unverified claim with no envelope.
 

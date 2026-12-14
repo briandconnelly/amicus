@@ -24,6 +24,7 @@ def test_matrix_matches_the_spec_table():
     assert p.PARAM_MATRIX["evidence"] == {"adversarial_review"}
     assert p.PARAM_MATRIX["task"] == {"delegate"}
     assert p.PARAM_MATRIX["question"] == {"consult"}
+    assert p.PARAM_MATRIX["context_paths"] == {"consult"}
     assert set(p.PARAM_MATRIX) == {
         "backend",
         "workspace_root",
@@ -44,6 +45,7 @@ def test_matrix_matches_the_spec_table():
         "evidence",
         "task",
         "question",
+        "context_paths",
         "backend_options",
     }
 
@@ -58,6 +60,7 @@ def test_sync_and_async_splits():
         "question",
         "workspace_root",
         "extra_context",
+        "context_paths",
         "instructions_append",
         "model",
         "reasoning_effort",
@@ -71,6 +74,7 @@ def test_sync_and_async_splits():
         "question",
         "workspace_root",
         "extra_context",
+        "context_paths",
         "instructions_append",
         "model",
         "reasoning_effort",
@@ -120,6 +124,7 @@ def test_parameter_contracts_have_summary_and_full_and_point_at_the_resource():
     assert set(p.PARAMETER_CONTRACTS) == {
         "idempotency_key",
         "extra_context",
+        "context_paths",
         "instructions_append",
         "reasoning_effort",
         "backend_options",
@@ -150,6 +155,8 @@ SELECTION_TIME_FACTS: dict[str, tuple[str, ...]] = {
     "workspace_root": ("sessionless", "must pass"),
     "idempotency_key": ("reusing", "different arg"),
     "extra_context": ("UNTRUSTED", "secrets"),
+    # What is sent and what is not: only tracked files, and redacted before they go (#711).
+    "context_paths": ("Tracked files", "secret-redacted", "repo-relative"),
     "instructions_append": ("UNTRUSTED", "grants no tools", "secrets", "4096"),
     "reasoning_effort": ("amicus_models",),
     "backend_options": ("key or value", "pre-spend"),

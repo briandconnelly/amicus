@@ -41,11 +41,19 @@ GITDIFF_EXCEPTIONS = (*_GITDIFF_ERRORS.keys(), RuntimeError)
 
 
 def gitdiff_error(
-    exc: Exception, meta: Meta, plugin: BackendPlugin, *, tool: str | None = None
+    exc: Exception,
+    meta: Meta,
+    plugin: BackendPlugin,
+    *,
+    tool: str | None = None,
+    paths_field: str = "paths",
 ) -> dict[str, Any]:
     """The envelope for a gather failure. `tool` is the tool that was called, which the
-    invalid_* family's `correct_arguments` repair names (#444)."""
+    invalid_* family's `correct_arguments` repair names (#444). `paths_field` is what that
+    tool calls its path list: `context_paths` on a consult (#711)."""
     code, offending = _GITDIFF_ERRORS.get(type(exc), ("git_unavailable", None))
+    if offending == "paths":
+        offending = paths_field
     allowed = list(get_args(ReviewScope)) if code == "invalid_scope" else None
     if code == "invalid_arguments" and offending:
         # The exception text embeds the rejected value; InvalidArgument never echoes one.
@@ -311,3 +319,56 @@ def gather(spec: RunSpec, meta: Meta, plugin: BackendPlugin) -> DiffResult | dic
         plugin,
         tool=spec.tool,
     )
+
+
+CONTEXT_PATHS_FIELD = "context_paths"
+
+
+def gather_context(spec: RunSpec, meta: Meta, plugin: BackendPlugin) -> DiffResult | dict[str, Any]:
+    """Pack a consult's `context_paths` BEFORE any model call (#711, ADR 0057). Returns the
+    pack, or a ready zero-spend error envelope.
+
+    The pack has its own max_input_bytes budget, as a review's diff does, and differs from
+    it in one way: a pack over the budget is refused (`input_too_large`), never cut. A
+    review of a truncated diff says so in its `coverage`; a consult has none, and a model
+    asked about a tree would answer from an arbitrary prefix of it."""
+    try:
+        pack = gitdiff.gather_tree(
+            spec.cwd, spec.paths, timeout=spec.git_timeout, max_bytes=spec.max_input_bytes
+        )
+    except GITDIFF_EXCEPTIONS as exc:  # ty: ignore[invalid-exception-caught]
+        return gitdiff_error(exc, meta, plugin, tool=spec.tool, paths_field=CONTEXT_PATHS_FIELD)
+    meta.context_summary = ContextSummary(
+        files_changed=pack.summary.files_changed,
+        lines_added=pack.summary.lines_added,
+        lines_removed=0,
+    )
+    if pack.truncated:
+        return error_envelope(
+            "input_too_large",
+            f"the files context_paths names exceed {spec.max_input_bytes} bytes once packed.",
+            meta,
+            plugin=plugin,
+            failing_tool=spec.tool,
+            details=ErrorDetail(field=CONTEXT_PATHS_FIELD),
+            limit_bytes=spec.max_input_bytes,
+            actual_bytes=pack.diff_bytes,
+            repair_alternative=(
+                "Name fewer or narrower context_paths, or raise AMICUS_MAX_INPUT_BYTES. "
+                "amicus_consult_dry_run reports the packed size without spending."
+            ),
+        )
+    if not pack.text.strip():
+        # Every entry matched the index, and git still rendered nothing: the files are gone
+        # from the working tree. Refused rather than sent as a consult about no files.
+        return gitdiff_error(
+            gitdiff.InvalidPathsError(
+                "context_paths match tracked files, but none is present in the working tree"
+            ),
+            meta,
+            plugin,
+            tool=spec.tool,
+            paths_field=CONTEXT_PATHS_FIELD,
+        )
+    meta.redacted_paths = list(pack.redacted_paths)
+    return pack

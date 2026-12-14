@@ -297,6 +297,12 @@ def _compose(
         if isinstance(gathered, dict):
             return gathered
         diff = gathered
+    packed: DiffResult | None = None
+    if packs_files(spec):
+        gathered = review.gather_context(spec, meta, plugin)
+        if isinstance(gathered, dict):
+            return gathered
+        packed = gathered
     # A focused pass is never a full review (per the `focus` parameter contract), so the
     # coverage records it and apply_coverage downgrades a model `pass` over it.
     coverage = review.build_coverage(
@@ -304,8 +310,16 @@ def _compose(
         diff,
         focused=spec.kind in ("review_changes", "adversarial_review") and review.is_focused(spec),
     )
-    prompt, schema = frame(spec, diff.text if diff is not None else None, plugin)
+    attached = diff if diff is not None else packed
+    prompt, schema = frame(spec, attached.text if attached is not None else None, plugin)
     return prompt, schema, coverage
+
+
+def packs_files(spec: RunSpec) -> bool:
+    """Whether the run packs `context_paths` into its prompt (#711): a consult that named
+    some. The spec carries them in `paths`, the field a review's path filter already uses,
+    so a record written before packing existed keeps its keyed identity."""
+    return spec.kind == "consult" and bool(spec.paths)
 
 
 def frame(
@@ -337,7 +351,11 @@ def frame(
         schema = prompts.REVIEW_OUTPUT_SCHEMA
     elif spec.kind == "consult":
         prompt = prompts.consult_prompt(
-            spec.host_name, spec.question or "", spec.extra_context, plugin=plugin
+            spec.host_name,
+            spec.question or "",
+            spec.extra_context,
+            plugin=plugin,
+            files_text=gathered_text,
         )
         schema = prompts.CONSULT_OUTPUT_SCHEMA
     else:

@@ -31,6 +31,19 @@ per-change, as its own lead says.
   fetched or exported in one call; a wait that runs out returns `job_running` as before, and the
   caller repeats the call at once. `amicus_job_consume_result` takes no wait, so a consume is never held long enough to
   outlive a client's timeout and delete a result it did not receive. The default stays 0 everywhere.
+- **Surface:** `amicus_consult` and `amicus_consult_async` take `context_paths`, and a new free
+  tool, `amicus_consult_dry_run`, previews a consult (#711, ADR 0057). `context_paths` names
+  tracked files (1 to 64 repo-relative paths, directories or globs) that amicus packs into the
+  prompt with their working-tree content, through the same best-effort secret redaction as a
+  review's diff, so a model with a large context reads a tree in one request instead of
+  fetching it through its tools and re-sending it on every model call. Untracked files are
+  never packed; an entry that matches no tracked file is `invalid_paths`; and a pack over
+  `AMICUS_MAX_INPUT_BYTES` (default 200,000, so raise it for a large tree) is refused as
+  `input_too_large` before any spend, never cut. `meta.context_summary` counts the files
+  matched and `meta.redacted_paths` names any withheld or masked. The preview reports
+  `prompt_bytes`, `context_bytes` and the redaction breakdown and starts no job. A backend
+  with file tools can still read other files: on `codex` and `pi` packing saves the reads, it
+  does not forbid them.
 
 - codex-cli 0.177 is a supported version, so `amicus_backends` no longer warns on it (#720).
   0.177.4 rewords the strict-config rejection of an unknown `-c` key, and amicus now parses both
@@ -95,6 +108,20 @@ per-change, as its own lead says.
 
 ### Fixed
 
+- **Security:** a repository whose git config sets `color.diff` or `color.ui` to `always` no
+  longer weakens redaction (#711). Git colored the diff even into a pipe, and an escape
+  sequence ahead of a line's `+` hid it from the redactor, so a review's added lines were sent
+  with their secrets unmasked. Every git call amicus makes now forces color off.
+- **Security:** a repository's `diff.srcPrefix`, `diff.dstPrefix`, `diff.noprefix` or
+  `diff.mnemonicPrefix` no longer changes the paths the redactor reads (#711). With both
+  prefixes set to `foo`, a private key named `id_rsa` appeared as `fooid_rsa` and was sent
+  instead of withheld, in a review's diff as well. Every git call now pins `a/` and `b/`.
+- **Security:** a changed line that itself begins `++` or `--` is now scanned for secrets
+  (#711). It renders as `+++` or `---`, which the redactor read as patch metadata and passed
+  through; it now treats those as metadata only ahead of a file's first hunk header.
+- A review's diff shows a submodule as its one `Subproject commit` line whatever
+  `diff.submodule` the repository configures (#711); `log` or `diff` there expanded it into
+  another repository's history or files.
 - An operator's bad dotted `-c` key in `AMICUS_CODEX_EXTRA_ARGS`, which codex's strict-config
   rejection names only up to its first unknown segment, now fails as `extra_args_rejected`
   rather than as `cli_contract_changed`, on both rejection wordings (#722). A reported key that

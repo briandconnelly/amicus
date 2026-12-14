@@ -109,11 +109,11 @@ backends/            __init__.py IN_TREE lazy factories; codex/, kimi/, claude/ 
 Import rules, enforced with import-linter: `backends/*` may import `amicus.plugin`, `amicus.config.envspec`, `amicus.schemas.codes` and `amicus.sdk`, never `tools`/`server`/`orchestration`; `orchestration`, `jobs`, `_worker` never import `server` or `tools`.
 The worktree prefix `amicus-wt-` is orchestration policy, not a plugin choice (the job store has one `cleanup_prefix`); it is the worktree module's own default, read through `isolation.py` (#123).
 
-### Tool surface (18 tools, deterministic order)
+### Tool surface (20 tools, deterministic order)
 
 Paid, sync (`task=True` when tasks enabled): `amicus_consult`, `amicus_review_changes`, `amicus_delegate` (feature `delegate`), `amicus_adversarial_review` (feature `adversarial_review`).
 Async twins: the four `_async` variants (drop `timeout_seconds`/`detail`; `idempotency_key` is on both since ADR 0020).
-Free: `amicus_review_changes_dry_run` (its deprecated alias `amicus_dry_run` was removed in 0.5.0 at the end of its window, ADR 0028), `amicus_delegate_dry_run`, `amicus_backends` (catalog + readiness probe + option applicability + env warnings, including a retired sibling name still set; optional `backend` filter; replaces per-backend `*_status`), `amicus_models(backend, query?)` (`query` filters, sorts and limits the listing, ADR 0053), `amicus_capabilities` (error catalog, schemas on request, fingerprint + surface digest, annotation policy).
+Free: `amicus_consult_dry_run` (ADR 0057), `amicus_review_changes_dry_run` (its deprecated alias `amicus_dry_run` was removed in 0.5.0 at the end of its window, ADR 0028), `amicus_delegate_dry_run`, `amicus_backends` (catalog + readiness probe + option applicability + env warnings, including a retired sibling name still set; optional `backend` filter; replaces per-backend `*_status`), `amicus_models(backend, query?)` (`query` filters, sorts and limits the listing, ADR 0053), `amicus_capabilities` (error catalog, schemas on request, fingerprint + surface digest, annotation policy).
 Jobs: `amicus_job_status`, `amicus_job_result`, `amicus_job_consume_result`, `amicus_job_export_diff`, `amicus_job_cancel`, `amicus_job_list` (all backends; `backend` and `task_id` filters; a consume that delivers a stored envelope or returns a failed, cancelled or timed-out job's terminal error reports its discard outcome in `meta.consume`, ADR 0022).
 `amicus_job_export_diff` writes a delegate job's diff, or a stopped run's `partial.diff`, to one new file at a path the caller names and returns the envelope with that diff null and `meta.diff_export` set (ADR 0054).
 Codex `transfer` deferred.
@@ -124,6 +124,7 @@ Codex `transfer` deferred.
 |---|---|---|---|---|
 | `backend` (required enum), `workspace_root`, `model`, `reasoning_effort`, `timeout_seconds`, `detail`, `idempotency_key` (async only until ADR 0020) | ✓ | ✓ | ✓ | ✓ |
 | `extra_context` | ✓ | ✓ | ✓ | – |
+| `context_paths` | ✓ | – | – | – |
 | `instructions_append` (codex `developer_instructions`, claude `system_prompt_append`) | ✓ | ✓ | **–** (fixed critic stance is the product) | **–** (edits files) |
 | `scope`, `base`, `commit`, `paths`, `untracked` | – | ✓ | ✓ (optional attached diff, as today) | – |
 | `focus` | – | ✓ (as today) | ✓ | – |
