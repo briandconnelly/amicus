@@ -51,6 +51,7 @@ import contextlib
 import json
 import math
 import os
+import stat
 import tempfile
 import time
 from pathlib import Path
@@ -144,9 +145,16 @@ class TaskJobMap:
         and never removing the live path, so a failed replace still leaves it in place. A
         copy already linked to the same file is reused, so repeated failed records do not
         pile up links to one inode."""
+        live = self._path.stat()
         for existing in self._path.parent.glob(f"{self._path.name}.corrupt-*"):
             with contextlib.suppress(OSError):
-                if existing.samefile(self._path):
+                # lstat, not samefile: a symlink to the live path would resolve to the
+                # replacement once it lands and preserve nothing.
+                st = existing.lstat()
+                if stat.S_ISREG(st.st_mode) and (st.st_dev, st.st_ino) == (
+                    live.st_dev,
+                    live.st_ino,
+                ):
                     return existing
         while True:
             backup = self._path.with_name(f"{self._path.name}.corrupt-{time.time_ns()}")

@@ -209,3 +209,12 @@ def test_a_failed_read_still_reads_as_empty_for_a_lookup(tmp_path, monkeypatch):
     assert task_map.entries() == {} and task_map.job_for("t1") is None
     with pytest.raises(OSError, match="Input/output error"):
         task_map.read_strict()
+
+
+def test_a_symlink_to_the_live_map_is_not_taken_as_its_copy(tmp_path):
+    path = tmp_path / "tasks.json"
+    path.write_bytes(b"{not json")
+    (tmp_path / "tasks.json.corrupt-0").symlink_to(path)
+    TaskJobMap(path).record("t", "j")
+    copies = [b.read_bytes() for b in tmp_path.glob("tasks.json.corrupt-*") if not b.is_symlink()]
+    assert copies == [b"{not json"]
