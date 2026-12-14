@@ -29,8 +29,8 @@ per-change, as its own lead says.
   for them. `amicus_job_result` and
   `amicus_job_export_diff` take the same `wait_seconds`, so a finished job is waited for and
   fetched or exported in one call; a wait that runs out returns `job_running` as before, and the
-  caller repeats the call at once. `amicus_job_consume_result` takes no wait, so a consume that
-  outlives its client never deletes a result nobody received. The default stays 0 everywhere.
+  caller repeats the call at once. `amicus_job_consume_result` takes no wait, so a consume is never held long enough to
+  outlive a client's timeout and delete a result it did not receive. The default stays 0 everywhere.
 
 - codex-cli 0.177 is a supported version, so `amicus_backends` no longer warns on it (#720).
   0.177.4 rewords the strict-config rejection of an unknown `-c` key, and amicus now parses both

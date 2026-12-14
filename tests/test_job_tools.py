@@ -2345,11 +2345,21 @@ async def test_consume_takes_no_wait(app, tmp_path):
 
 async def test_export_with_a_wait_writes_a_delegates_diff(app, store, repo, scratch, monkeypatch):
     target = scratch / "waited.patch"
+    monkeypatch.setenv("FAKE_CODEX_WRITE", "b.py")
+    monkeypatch.setenv("FAKE_CODEX_WRITE_CONTENT", "export me\n")
+    monkeypatch.setenv("FAKE_CODEX_SLEEP", "1")
     async with Client(app) as c:
-        job_id = await _delegate_job(c, store, repo, monkeypatch)
+        started = (
+            await c.call_tool(
+                "amicus_delegate_async",
+                {"backend": "codex", "task": "add b", "workspace_root": str(repo)},
+            )
+        ).structured_content
+        job_id = started["job_id"]
+        assert store.status(str(repo), job_id)["status"] == "running"
         body = (
             await c.call_tool(
-                "amicus_job_export_diff", {**_export_args(job_id, repo, target), "wait_seconds": 5}
+                "amicus_job_export_diff", {**_export_args(job_id, repo, target), "wait_seconds": 20}
             )
         ).structured_content
     assert body["ok"] is True and target.read_text()
@@ -2367,4 +2377,5 @@ async def test_export_running_repair_names_the_wait(app, tmp_path, monkeypatch):
             raise_on_error=False,
         )
         await c.call_tool("amicus_job_cancel", {"job_id": job_id, **ws})
-    assert "positive wait_seconds" in res.structured_content["error"]["repair"]["alternative"]
+    alternative = res.structured_content["error"]["repair"]["alternative"]
+    assert "repeat this export at once with a positive wait_seconds" in alternative
