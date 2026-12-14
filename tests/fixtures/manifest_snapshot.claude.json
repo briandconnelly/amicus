@@ -170,7 +170,7 @@
     "tasks": {
       "enabled": false,
       "extension": "io.modelcontextprotocol/tasks",
-      "fallback": "A `completed` task is a delivery statement, not a success statement: inspect the delivered result's ok field (isError is set on it too). Only a modern-era client that declares the extension gets a task; a handshake-era client gets the plain result. A task result is readable through tasks/get for 15 minutes after completion; the job behind it is retained separately for AMICUS_JOB_TTL (default 24h, operator-configurable down to 60s, so it can expire before or after the task result), amicus_job_list(task_id=...) recovers it while retained, cancelling the task cancels the job unless the call carried an idempotency_key (a keyed job is shared and survives; replay the key or use amicus_job_list), and every host can use the amicus_job_* tools instead.",
+      "fallback": "A `completed` task is a delivery statement, not a success statement: inspect the delivered result's ok field (isError is set on it too). Only a modern-era client that declares the extension gets a task; a handshake-era client gets the plain result. A task result is readable through tasks/get for 15 minutes after completion; the job behind it is retained separately for AMICUS_JOB_TTL (default 24h, operator-configurable down to 60s, so it can expire before or after the task result), amicus_job_list(task_id=...) recovers it while retained and while its task_id is among the 1,000 distinct task ids most recently first recorded on this server's state directory (every tasked call in every workspace counts, finished or not, and recording a task id again does not refresh it; omit task_id to list the workspace's retained jobs once it is evicted), cancelling the task cancels the job unless the call carried an idempotency_key (a keyed job is shared and survives; replay the key or use amicus_job_list), and every host can use the amicus_job_* tools instead.",
       "task_tools": []
     },
     "tool_details": [
@@ -1902,7 +1902,7 @@
                 "type": "integer"
               },
               "fingerprint": {
-                "default": "amicus/0.1/schema-97",
+                "default": "amicus/0.1/schema-98",
                 "title": "Fingerprint",
                 "type": "string"
               },
@@ -4952,7 +4952,7 @@
             "type": "integer"
           },
           "fingerprint": {
-            "default": "amicus/0.1/schema-97",
+            "default": "amicus/0.1/schema-98",
             "title": "Fingerprint",
             "type": "string"
           },

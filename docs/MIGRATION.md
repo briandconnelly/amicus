@@ -200,7 +200,7 @@ The `amicus://backends/{backend}` resource is always the full entry.
 
 ## Upgrading from 0.20.0
 
-The fingerprint moves to `amicus/0.1/schema-97`, so a fingerprint-aware client re-reads the catalog.
+The fingerprint moves to `amicus/0.1/schema-98`, so a fingerprint-aware client re-reads the catalog.
 `wait_seconds` now accepts up to 600 s and is also taken by `amicus_job_result` and `amicus_job_export_diff` (#724), and job waits send progress notifications to a client that passes a progress token; nothing changes for a caller that omits it, and 50 s remains the value that fits the common 60 s request timeout.
 Codex 0.177.4 cancels a tool call at 300 s by default, so a Codex host should pass at most about 280 s or raise amicus's `tool_timeout_sec` in its Codex config (`docs/HOST-TOOL-TIMEOUTS.md`).
 The same limit bounds a sync paid call, and a host cancellation cancels an unkeyed call's job; on Codex prefer the `_async` twin or an `idempotency_key` for work that may run past about four minutes (#733).
@@ -212,6 +212,9 @@ Three `_async` descriptions now carry a disclosure their sync twin already made 
 `RESULT_FORMAT` moves to 14, because a stored delegate result can carry the new `meta.omitted_paths` (#683), a stored error can carry the new `approval_pin_overridden` code (#672), and a stored result's `meta.usage` can carry the new `cost_source` and loop-shape fields (#710); fetch or consume any result a 0.20.0 server stored before upgrading.
 When the provider reports no cost, a pi run's `meta.usage.cost_usd` now carries pi's own positive price, marked `cost_source: "estimate"`, as claude's cost now is too (#710); where pi has no price either, both stay `null`, so branch on `cost_source` before treating `cost_usd` as billed.
 On codex 0.170 and later, a codex run is now refused before spending as `approval_pin_overridden` when the administrator's managed requirements disallow `approval_policy = "never"`, or when amicus cannot read them (#672); `details.reason` says which, and codex 0.152 through 0.169 runs unchecked as before.
+`amicus_job_list(task_id=...)` now returns a temporary `internal_error` whose repair repeats the same call when the task-to-job index cannot be read, instead of an empty page that looked like a miss (#678); do not start a new job on it.
+That index keeps the 1,000 distinct task ids most recently first recorded per state directory, counting every tasked call whether or not its job has finished, and recording a task id again does not refresh it, so an older job is found by listing without `task_id` (#680).
+A damaged index is now kept beside it as `tasks.json.corrupt-*` when the next association is recorded, rather than overwritten (#679).
 A delegate's binary changes are no longer returned as a stub that does not apply: they are left out of `diff`, named in `meta.omitted_paths` and flagged by `meta.truncated`, so recreate those files by hand.
 A `scope="commit"` review of a merge now reviews the merge against its first parent (#682), and a review whose summary counts changes but whose patch is empty returns `not_run` when the cause is known (a byte cut or files withheld) and is refused before spending as `git_unavailable` otherwise.
 From a nested `workspace_root`, review gathering now uses the whole repository as its boundary (#684): `untracked="include"` also gathers and sends untracked files outside the workspace subdirectory.

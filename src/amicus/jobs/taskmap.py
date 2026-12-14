@@ -27,14 +27,24 @@ the SDK's job store (import-linter only forbids ``amicus.server``/``amicus.tools
 this package) but the SDK's own store API requires a ``cwd`` for every existence check,
 there is no coupling that is both correct and decoupled from the persisted shape. So this
 prunes by a bounded, oldest-first eviction instead: entries are written in insertion order
-(the JSON object key order, no longer alphabetically sorted) and, once the map holds more
-than MAX_ENTRIES, the oldest are dropped first. This can, in principle, evict a mapping
-for a job that is still running if a single amicus process ever has more than MAX_ENTRIES
-tasked jobs in flight at once across every workspace sharing this state dir — the bound
-below is chosen to make that practically impossible: it comfortably exceeds
-AMICUS_JOB_MAX_COUNT's default (50, itself a per-workspace cap) many times over, and this
-suite's own largest concurrency scenario (200 simultaneous writers, all of which must
-survive)."""
+(the JSON object key order, no longer alphabetically sorted) and, once a new task_id would
+push the map past MAX_ENTRIES, the oldest first insertions are dropped first. Re-recording a
+task_id already present updates its job without refreshing its position.
+
+The bound counts distinct task_ids recorded, not jobs in flight (#680). Every tasked call
+on every workspace sharing this state dir records one, whether or not its job has
+finished, so a job's association is evicted once MAX_ENTRIES later task_ids have been
+recorded, even if every one of those jobs ran and finished before the next started. A
+long-running job can therefore lose recovery by task_id while it is still running; the
+job itself is untouched and an unfiltered amicus_job_list in its workspace still finds
+it. amicus_capabilities' tasks.fallback discloses this bound to clients.
+
+A map that reads but does not decode to a JSON object (malformed JSON, invalid UTF-8, a
+non-object root) is damaged, not empty (#679); an object's non-string values are coerced
+with str(), not treated as damage. Lookups read it as empty, but record()
+first preserves its bytes under a unique ``tasks.json.corrupt-*`` name beside it, by a
+hard link that leaves the live path in place, before replacing the map, so the earlier
+associations stay recoverable by hand. Preserved copies are never pruned here."""
 
 from __future__ import annotations
 
@@ -42,6 +52,7 @@ import contextlib
 import json
 import math
 import os
+import stat
 import tempfile
 import time
 from pathlib import Path
@@ -91,28 +102,68 @@ def _release_flock(fd: int) -> None:
         fcntl.flock(fd, fcntl.LOCK_UN)
 
 
+class TaskMapDamaged(ValueError):
+    """The map file was read but does not hold a JSON object."""
+
+
 class TaskJobMap:
     def __init__(self, path: Path) -> None:
         self._path = Path(path)
 
     def _load(self) -> dict[str, str]:
-        """The map on disk. A missing file, or one that is not a JSON object, is an empty
-        map. Any other OSError propagates: it says nothing about what the file holds, so
-        a writer that took it for an empty map would replace every entry with its own."""
+        """The map on disk. A missing file is an empty map. A file that reads but is not a
+        JSON object raises TaskMapDamaged. Any other OSError propagates: it says nothing
+        about what the file holds, so a writer that took it for an empty map would replace
+        every entry with its own."""
         try:
             raw = json.loads(self._path.read_text(encoding="utf-8"))
-        except (FileNotFoundError, ValueError):
+        except FileNotFoundError:
             return {}
+        except ValueError as exc:  # JSONDecodeError and UnicodeDecodeError
+            raise TaskMapDamaged(str(exc)) from exc
         if not isinstance(raw, dict):
-            return {}
+            raise TaskMapDamaged(f"root is {type(raw).__name__}, not an object")
         return {str(k): str(v) for k, v in raw.items()}
 
     def _read(self) -> dict[str, str]:
-        """``_load`` for a lookup, which writes nothing: a failed read is an empty map."""
+        """``_load`` for a lookup, which writes nothing: a damaged or unreadable map is
+        empty. A caller that must tell an unreadable map from a miss uses read_strict."""
         try:
-            return self._load()
+            return self.read_strict()
         except OSError:
             return {}
+
+    def read_strict(self) -> dict[str, str]:
+        """``_load`` with a damaged map read as empty, as a lookup reads it, but an OSError
+        raised: a filtered lookup that read no map must not report a genuine miss (#678)."""
+        try:
+            return self._load()
+        except TaskMapDamaged:
+            return {}
+
+    def _preserve_damaged(self) -> Path:
+        """Hard-link the damaged map to a new unique name beside it, never overwriting one
+        and never removing the live path, so a failed replace still leaves it in place. A
+        copy already linked to the same file is reused, so repeated failed records do not
+        pile up links to one inode."""
+        live = self._path.stat()
+        for existing in self._path.parent.glob(f"{self._path.name}.corrupt-*"):
+            with contextlib.suppress(OSError):
+                # lstat, not samefile: a symlink to the live path would resolve to the
+                # replacement once it lands and preserve nothing.
+                st = existing.lstat()
+                if stat.S_ISREG(st.st_mode) and (st.st_dev, st.st_ino) == (
+                    live.st_dev,
+                    live.st_ino,
+                ):
+                    return existing
+        while True:
+            backup = self._path.with_name(f"{self._path.name}.corrupt-{time.time_ns()}")
+            try:
+                os.link(self._path, backup)
+            except FileExistsError:
+                continue
+            return backup
 
     def entries(self) -> dict[str, str]:
         return self._read()
@@ -135,7 +186,8 @@ class TaskJobMap:
         """Read-modify-write the whole map under an exclusive cross-process lock, so
         concurrent tasked runs never clobber each other's entries. Raises OSError (never
         blocks indefinitely) if the lock cannot be taken within LOCK_ACQUIRE_TIMEOUT_S, or
-        if the existing map cannot be read, in which case nothing is written.
+        if the existing map cannot be read, in which case nothing is written. A damaged map is
+        preserved beside it first, then replaced (#679).
 
         Prunes under the SAME lock, before writing: once the map would hold more than
         MAX_ENTRIES, the oldest entries (by insertion order, i.e. JSON object key order —
@@ -149,7 +201,11 @@ class TaskJobMap:
         try:
             _acquire_flock(lock_fd, LOCK_ACQUIRE_TIMEOUT_S)
             try:
-                data = self._load()
+                try:
+                    data = self._load()
+                except TaskMapDamaged:
+                    self._preserve_damaged()
+                    data = {}
                 data[task_id] = job_id
                 if len(data) > MAX_ENTRIES:
                     for stale_task_id in list(data)[: len(data) - MAX_ENTRIES]:

@@ -528,6 +528,44 @@ async def test_cancel_running_then_terminal_is_idempotent(app, store, tmp_path, 
         assert missing.structured_content["error"]["code"] == "job_not_found"
 
 
+async def test_a_filtered_list_reports_an_unreadable_task_index(
+    app, store, settings, tmp_path, monkeypatch
+):
+    """#678: a task_id lookup that cannot read the index is a retryable error, never an
+    empty page; unfiltered discovery still finds the job, and the repair then recovers it."""
+    ws = {"workspace_root": str(tmp_path)}
+    async with Client(app) as c:
+        job_id = await _start(c, tmp_path)
+        await _wait_done(store, tmp_path, job_id)
+        task_map = lookup.task_map(settings)
+        task_map.record("task-io", job_id)
+        map_path = task_map._path
+        real_read_text = Path.read_text
+
+        def _eio(self, *args, **kwargs):
+            if self == map_path:
+                raise OSError(5, "Input/output error")
+            return real_read_text(self, *args, **kwargs)
+
+        monkeypatch.setattr(Path, "read_text", _eio)
+        args = {"task_id": "task-io", "limit": 5, **ws}
+        res = await c.call_tool("amicus_job_list", args, raise_on_error=False)
+        assert res.is_error
+        err = res.structured_content["error"]
+        assert err["code"] == "internal_error" and err["temporary"] is True
+        assert err["retry_after_ms"] > 0 and "do not start a new job" in err["message"]
+        assert err["repair"]["tool"] == "amicus_job_list"
+        assert err["repair"]["arguments"] == args
+        unfiltered = (await c.call_tool("amicus_job_list", ws)).structured_content
+        assert [j["job_id"] for j in unfiltered["jobs"]] == [job_id]
+        assert unfiltered["jobs"][0]["task_id"] is None, "annotation lost, job still listed"
+        monkeypatch.setattr(Path, "read_text", real_read_text)
+        again = (
+            await c.call_tool("amicus_job_list", err["repair"]["arguments"])
+        ).structured_content
+        assert [j["job_id"] for j in again["jobs"]] == [job_id]
+
+
 async def test_list_filters_and_the_task_id_lookup(app, store, settings, tmp_path):
     ws = {"workspace_root": str(tmp_path)}
     async with Client(app) as c:

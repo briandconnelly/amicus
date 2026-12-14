@@ -16,6 +16,7 @@ from fastmcp import Context
 from amicus.errors import error_envelope
 from amicus.jobs import lifecycle, lookup
 from amicus.jobs.delivery import (
+    RESULT_READ_RETRY_MS,
     attach_consume_disposition,
     attach_diff_export,
     consumable_state,
@@ -120,6 +121,28 @@ def _parse_cursor(cursor: str) -> tuple[float, str] | None:
         return None
     # `nan` compares false to every row, so it would page to nothing rather than fail.
     return (started, job_id) if math.isfinite(started) else None
+
+
+def _task_map_unreadable(meta: Any, arguments: dict[str, Any], errno: int | None) -> dict[str, Any]:
+    """amicus_job_list(task_id=...) when the task-to-job index could not be read (#678):
+    temporary, repaired by the same free call, never a successful empty page."""
+    cause = f"errno {errno}" if errno is not None else "an I/O error"
+    return error_envelope(
+        "internal_error",
+        f"the task-to-job index could not be read ({cause}), so whether a job matches this "
+        "task_id is unknown; do not start a new job.",
+        meta,
+        temporary=True,
+        retry_after_ms=RESULT_READ_RETRY_MS,
+        repair_next_step="list_jobs",
+        repair_tool="amicus_job_list",
+        repair_arguments=arguments,
+        repair_alternative=(
+            "Retry amicus_job_list with these arguments after retry_after_ms; it is free. "
+            "Omitting task_id lists this workspace's jobs even when the index cannot be "
+            "read, without their task_id annotations."
+        ),
+    )
 
 
 def register(app: FastMCP, settings: Settings, registry: BackendRegistry) -> tuple[str, ...]:
@@ -588,7 +611,33 @@ def register(app: FastMCP, settings: Settings, registry: BackendRegistry) -> tup
                 record=isinstance(exc, MetaUnreadable),
                 corrupt=isinstance(exc, MetaCorrupt),
             )
-        tasks = lookup.task_map(settings).entries()
+        task_map = lookup.task_map(settings)
+        if task_id is None:
+            tasks = task_map.entries()
+        else:
+            # #678: a filtered lookup that could not read the map must not answer as a
+            # genuine miss, or the caller starts another paid run for a job that exists.
+            try:
+                tasks = await asyncio.to_thread(task_map.read_strict)
+            except OSError as exc:
+                return _task_map_unreadable(
+                    lookup.job_meta(cwd, source, roots_source),
+                    {
+                        "workspace_root": workspace_root,
+                        **{
+                            k: v
+                            for k, v in {
+                                "limit": limit,
+                                "cursor": cursor,
+                                "status": status,
+                                "backend": backend,
+                                "task_id": task_id,
+                            }.items()
+                            if v is not None
+                        },
+                    },
+                    exc.errno,
+                )
         # First association wins, as TaskJobMap.task_for does: a keyed replay from another
         # task adds a forward entry for recovery, and the job's own task_id is the first
         # task that named it on every surface (ADR 0020). "First" is record order, not

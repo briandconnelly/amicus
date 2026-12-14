@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING, Any
 from amicus import SERVER_NAME, __version__, surface
 from amicus.backends import KNOWN_DISPLAY_NAMES, KNOWN_EFFECTS, backend_deprecation
 from amicus.errors import error_envelope
+from amicus.jobs.taskmap import MAX_ENTRIES
 from amicus.schemas.codes import BACKEND_IDS, ERROR_CODES, VERB_BACKENDS
 from amicus.schemas.envelope import ERROR_ENVELOPE_SCHEMA, RESULT_META_SCHEMA, Meta
 from amicus.schemas.options import OPTION_ALLOWED_VALUES
@@ -964,7 +965,12 @@ async def capabilities_payload(
                 "after completion; the job behind it is retained separately for AMICUS_JOB_TTL "
                 "(default 24h, operator-configurable down to 60s, so it can expire before or "
                 "after the task result), amicus_job_list(task_id=...) recovers it while "
-                "retained, cancelling the task cancels the job unless the call carried an "
+                f"retained and while its task_id is among the {MAX_ENTRIES:,} distinct task ids "
+                "most recently first recorded on this server's state directory (every tasked "
+                "call in every workspace counts, finished or not, and recording a task id again "
+                "does not refresh it; omit task_id to list the workspace's retained "
+                "jobs once it is evicted), cancelling the task cancels the job unless the "
+                "call carried an "
                 "idempotency_key (a keyed job is shared and survives; replay the key or use "
                 "amicus_job_list), and every host can use the amicus_job_* tools instead."
             ),
