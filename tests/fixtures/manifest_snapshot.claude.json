@@ -955,7 +955,8 @@
         ],
         "key_optional_params": [
           "workspace_root",
-          "detail"
+          "detail",
+          "wait_seconds"
         ],
         "name": "amicus_job_result",
         "required_params": [
@@ -1023,7 +1024,8 @@
         ],
         "key_optional_params": [
           "workspace_root",
-          "detail"
+          "detail",
+          "wait_seconds"
         ],
         "name": "amicus_job_consume_result",
         "required_params": [
@@ -1084,7 +1086,8 @@
           "idempotency_result_unavailable"
         ],
         "key_optional_params": [
-          "workspace_root"
+          "workspace_root",
+          "wait_seconds"
         ],
         "name": "amicus_job_export_diff",
         "required_params": [
@@ -1845,7 +1848,7 @@
                 "type": "integer"
               },
               "fingerprint": {
-                "default": "amicus/0.1/schema-93",
+                "default": "amicus/0.1/schema-94",
                 "title": "Fingerprint",
                 "type": "string"
               },
@@ -4891,7 +4894,7 @@
             "type": "integer"
           },
           "fingerprint": {
-            "default": "amicus/0.1/schema-93",
+            "default": "amicus/0.1/schema-94",
             "title": "Fingerprint",
             "type": "string"
           },
@@ -9502,7 +9505,7 @@
         "openWorldHint": false,
         "readOnlyHint": false
       },
-      "description": "Free — no model call. Like amicus_job_result, then delete the record; meta.consume.discard_outcome says what happened. After removed or missing a repeat call returns job_not_found (not idempotent); otherwise the record may remain, so see meta.consume.follow_up. A failed, cancelled or timed-out job returns its terminal error, and meta.consume reports its discard too. A corrupt or incompatible record is kept.",
+      "description": "Free — no model call. Like amicus_job_result, then delete the record; meta.consume.discard_outcome says what happened. After removed or missing a repeat call returns job_not_found (not idempotent); otherwise the record may remain, so see meta.consume.follow_up. A failed, cancelled or timed-out job returns its terminal error, and meta.consume reports its discard too. A corrupt or incompatible record is kept. wait_seconds waits first.",
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,
@@ -9521,6 +9524,13 @@
             "maxLength": 64,
             "pattern": "^[^\\x00-\\x1F\\x7F-\\x9F]*$",
             "type": "string"
+          },
+          "wait_seconds": {
+            "default": 0,
+            "description": "Hold the call up to this many seconds (0-600) while the job runs, returning as soon as it is terminal; 0 returns at once. Over 50 only if your host's tool timeout allows. Wait here, never on amicus's job store.",
+            "maximum": 600,
+            "minimum": 0,
+            "type": "integer"
           },
           "workspace_root": {
             "anyOf": [
@@ -9610,7 +9620,7 @@
         "openWorldHint": false,
         "readOnlyHint": false
       },
-      "description": "Free — no model call. Write a finished delegate job's diff (or partial.diff) to one new file at `path` on the server's filesystem, never overwriting; returns amicus_job_result's envelope with that diff null. amicus applies nothing; review the diff. meta.diff_export gives bytes, SHA-256, source (\"partial\" is incomplete); check meta.truncated, meta.redacted_paths, meta.omitted_paths too. The file is yours to delete, outside the job retention.",
+      "description": "Free — no model call. Write a finished delegate job's diff (or partial.diff) to one new file at `path` on the server's filesystem, never overwriting; returns amicus_job_result's envelope with that diff null. amicus applies nothing; review the diff. meta.diff_export gives bytes, SHA-256, source (\"partial\" is incomplete); check meta.truncated, meta.redacted_paths, meta.omitted_paths too. The file is yours to delete, outside the job retention. wait_seconds waits first.",
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,
@@ -9626,6 +9636,13 @@
             "maxLength": 4096,
             "pattern": "^[^\\x00-\\x1F\\x7F-\\x9F]*$",
             "type": "string"
+          },
+          "wait_seconds": {
+            "default": 0,
+            "description": "Hold the call up to this many seconds (0-600) while the job runs, returning as soon as it is terminal; 0 returns at once. Over 50 only if your host's tool timeout allows. Wait here, never on amicus's job store.",
+            "maximum": 600,
+            "minimum": 0,
+            "type": "integer"
           },
           "workspace_root": {
             "anyOf": [
@@ -10019,7 +10036,7 @@
         "openWorldHint": false,
         "readOnlyHint": true
       },
-      "description": "Free — no model call. Fetch a job once amicus_job_status reports a terminal status: `done` returns the originating paid tool's stored envelope — check `ok`, then branch on `tool`; `cancelled`, `failed` and `timeout` return that terminal error instead. A re-read is free until the record expires or, once this tool has returned it, the per-workspace cap evicts it for a later paid call. A still-running job is job_running with retry_after_ms. Records expire after AMICUS_JOB_TTL (default 24h); unfetched results fill a per-workspace cap that refuses paid calls (job_cap_reached).",
+      "description": "Free — no model call. Fetch a job once amicus_job_status reports a terminal status: `done` returns the originating paid tool's stored envelope — check `ok`, then branch on `tool`; `cancelled`, `failed` and `timeout` return that terminal error instead. A re-read is free until the record expires or, once this tool has returned it, the per-workspace cap evicts it for a later paid call. A still-running job is job_running with retry_after_ms, after any wait_seconds wait. Records expire after AMICUS_JOB_TTL (default 24h); unfetched results fill a per-workspace cap that refuses paid calls (job_cap_reached).",
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,
@@ -10038,6 +10055,13 @@
             "maxLength": 64,
             "pattern": "^[^\\x00-\\x1F\\x7F-\\x9F]*$",
             "type": "string"
+          },
+          "wait_seconds": {
+            "default": 0,
+            "description": "Hold the call up to this many seconds (0-600) while the job runs, returning as soon as it is terminal; 0 returns at once. Over 50 only if your host's tool timeout allows. Wait here, never on amicus's job store.",
+            "maximum": 600,
+            "minimum": 0,
+            "type": "integer"
           },
           "workspace_root": {
             "anyOf": [
@@ -10125,7 +10149,7 @@
         "openWorldHint": false,
         "readOnlyHint": true
       },
-      "description": "Free — no model call. Poll a job's state without fetching its result: status, elapsed time, result_available, result_ok, and poll_after_ms to honor before the next poll while status is running (it grows with elapsed time, up to 30 s; null on any terminal status), or pass a positive wait_seconds, which is itself the wait (at most 50 s): call again at once if it returns running. Records expire after AMICUS_JOB_TTL (default 24h); unfetched results fill a per-workspace cap that refuses paid calls (job_cap_reached).",
+      "description": "Free — no model call. Poll a job's state without fetching its result: status, elapsed time, result_available, result_ok, and poll_after_ms to honor before the next poll while status is running (it grows with elapsed time, up to 30 s; null on any terminal status), or pass a positive wait_seconds, which is itself the wait (at most 600 s; 50 s is host-safe): call again at once if it returns running. Records expire after AMICUS_JOB_TTL (default 24h); unfetched results fill a per-workspace cap that refuses paid calls (job_cap_reached).",
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,
@@ -10138,8 +10162,8 @@
           },
           "wait_seconds": {
             "default": 0,
-            "description": "Hold the call up to this many seconds (0-50) while the job runs, returning as soon as it is terminal; 0 returns at once. Wait here, never on amicus's job store.",
-            "maximum": 50,
+            "description": "Hold the call up to this many seconds (0-600) while the job runs, returning as soon as it is terminal; 0 returns at once. Over 50 only if your host's tool timeout allows. Wait here, never on amicus's job store.",
+            "maximum": 600,
             "minimum": 0,
             "type": "integer"
           },
