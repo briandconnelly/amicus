@@ -154,6 +154,10 @@ macOS has no `timeout`, so bound a probe run by hand with `perl -e 'alarm 90; ex
 - **Pins and disables.**
   The five `PLUGIN_OWNED_CONFIG_KEYS` pins and every `--disable` in `MODEL_RUN_DISABLED_FEATURES`, sent together under `--strict-config`, must get past config loading on both binaries.
   `--strict-config` turns a renamed or removed key into a startup failure, and an unknown `--disable` name fails as `Error: Unknown feature flag`, which amicus classifies as `cli_contract_changed`.
+  This probe also checks legacy-key admission: codex 0.175.0 deprecated `-c`/`--config` and restricted it to a frozen list of legacy keys (openai/codex#65357), and from that release `exec` rejects any other key with ``Error: unknown configuration field `<key>` for -c/--config. Use a dedicated flag or set the key in config.toml.``, with or without `--strict-config` (observed on 0.177.4; "from 0.177" in the grammar check below is when amicus began parsing that form, because 0.175 and 0.176 were never supported).
+  All five pins are on that list at `codex-rs/utils/cli/src/legacy_fields.rs` in `rust-v0.177.4`, and the 0.177.4 `exec --help` offers no dedicated flag for any of them; `--add-dir` only adds writable roots, so it cannot express `writable_roots=[]`.
+  `app-server` skips the legacy-key check, so `--print-startup-config` showing a key accepted says nothing about `exec`; only the `exec` probe here answers that.
+  If a release drops a pin from the list or removes `-c` altogether, follow the fallback in ADR 0007's addendum rather than moving the key into a config file.
 - **Strict-config grammar.**
   An unknown key in a `-c` override and an unknown key in the scratch `config.toml` must each still produce a form `parse_strict_config_rejection` parses with the right origin and key.
   The file form starts with `STRICT_CONFIG_ERROR_PREFIX`; the override form is the older `STRICT_CONFIG_ERROR_PREFIX` line ending in `STRICT_CONFIG_OVERRIDE_ORIGIN_PHRASE`, or, from 0.177, the line starting `STRICT_CONFIG_OVERRIDE_PREFIX_0_177` and ending in `STRICT_CONFIG_OVERRIDE_ORIGIN_PHRASE_0_177`.
