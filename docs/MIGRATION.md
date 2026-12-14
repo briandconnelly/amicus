@@ -200,7 +200,9 @@ The `amicus://backends/{backend}` resource is always the full entry.
 
 ## Upgrading from 0.20.0
 
-The fingerprint moves to `amicus/0.1/schema-93`, so a fingerprint-aware client re-reads the catalog.
+The fingerprint moves to `amicus/0.1/schema-94`, so a fingerprint-aware client re-reads the catalog.
+`amicus_consult` and `amicus_consult_async` gain an optional `context_paths`, and there is a new free tool, `amicus_consult_dry_run` (#711, ADR 0057): a call that names no `context_paths` behaves as before, and one that does sends the tracked files it names, best-effort secret-redacted, to the backend's provider inside the prompt.
+Git output that amicus gathers is now read with color forced off and submodules as one line, and a file line that begins `++` or `--` is scanned for secrets like any other (#711): under a repository's `color.diff=always`, a review's added lines had been sent unmasked.
 pi gains `backend_options.budget_basis` (#716): omitted, it is `provider` and the cap behaves as before; `estimate` lets `max_budget_usd` count pi's own price for a call whose provider reported no cost, a weaker cap because that price table can be wrong.
 A keyed pi call made on a 0.20.0 server and repeated with the same `idempotency_key` after the upgrade is refused as a conflict rather than replayed, because the resolved options it is matched on now include the basis; this server cannot read that job's stored result either, so fetch or consume it on 0.20.0 before upgrading.
 Three `_async` descriptions now carry a disclosure their sync twin already made (#697): `amicus_consult_async` that pi may rename the workspace's `.pi/commands/` to `.pi/prompts/` at startup, and `amicus_review_changes_async` and `amicus_adversarial_review_async` that a scope that gathers nothing returns `review_status=not_run` with no spend; no tool's behavior changes.

@@ -431,3 +431,79 @@ async def test_the_preview_refuses_where_the_paid_call_would(app, repo, tmp_path
     assert typo.structured_content["error"]["details"]["field"] == "context_paths"
     assert blank.structured_content["error"]["code"] == "invalid_arguments"
     assert outside.structured_content["error"]["code"] == "invalid_workspace_root"
+
+
+# --- what a review of this change found (ADR 0057, "Review") -----------------------------
+
+
+@pytest.mark.parametrize("key", ["color.diff", "color.ui"])
+def test_a_repository_that_forces_color_cannot_hide_a_file_from_the_redactor(repo, key):
+    (repo / ".env").write_text(f"TOKEN={FAKE_TOKEN}\n")
+    (repo / "conf.ini").write_text(f"api_token={FAKE_TOKEN}\n")
+    _git(repo, "add", "-f", ".env", "conf.ini")
+    _git(repo, "config", key, "always")
+    pack = _pack(repo, [".env", "conf.ini"])
+    assert "\x1b" not in pack.text and FAKE_TOKEN not in pack.text
+    assert pack.withheld_paths == [".env"] and pack.masked_paths == ["conf.ini"]
+    (repo / ".env").write_text(f"TOKEN={FAKE_TOKEN}\nMORE={FAKE_TOKEN}\n")
+    _git(repo, "commit", "-qm", "secrets", "--", "conf.ini")
+    review = gitdiff.gather_diff(str(repo), "working_tree", timeout=30, max_bytes=200_000)
+    assert "\x1b" not in review.text and FAKE_TOKEN not in review.text
+
+
+@pytest.mark.parametrize("lead", ["++", "--"])
+def test_a_file_line_that_starts_like_patch_metadata_is_still_masked(repo, lead):
+    (repo / "code.txt").write_text(f"{lead}count; api_token={FAKE_TOKEN}\nplain = 1\n")
+    _git(repo, "add", "-A")
+    pack = _pack(repo, ["code.txt"])
+    assert FAKE_TOKEN not in pack.text and f"+{lead}count;" in pack.text
+    assert pack.masked_paths == ["code.txt"]
+
+
+def test_a_submodule_is_one_line_whatever_the_repository_configures(repo, tmp_path):
+    sub = tmp_path / "sub"
+    sub.mkdir()
+    _git(sub, "init", "-q")
+    _git(sub, "config", "user.email", "t@t.co")
+    _git(sub, "config", "user.name", "t")
+    (sub / "inner.txt").write_text("SUBMODULE_BODY\n")
+    _git(sub, "add", "-A")
+    _git(sub, "commit", "-qm", "inner")
+    _git(repo, "-c", "protocol.file.allow=always", "submodule", "add", "-q", str(sub), "vendor")
+    _git(repo, "config", "diff.submodule", "diff")
+    pack = _pack(repo, ["vendor"])
+    assert "Subproject commit" in pack.text and "SUBMODULE_BODY" not in pack.text
+
+
+def test_a_nul_in_a_path_is_refused_before_git_runs(repo):
+    with pytest.raises(gitdiff.InvalidPathsError, match="NUL"):
+        _pack(repo, ["a\0b"])
+
+
+def test_a_bare_repository_is_refused_for_having_no_working_tree(repo, tmp_path):
+    bare = tmp_path / "bare.git"
+    _git(tmp_path, "clone", "-q", "--bare", str(repo), str(bare))
+    with pytest.raises(gitdiff.NotAGitRepoError, match="working tree"):
+        _pack(bare, ["README.md"])
+
+
+async def test_the_preview_sizes_a_file_that_is_not_utf8(app, repo, tmp_path):
+    (repo / "latin.txt").write_bytes(b"caf\xe9 latin\n")
+    _git(repo, "add", "-A")
+    args = _args(repo, context_paths=["latin.txt"])
+    async with Client(app) as c:
+        preview = await c.call_tool("amicus_consult_dry_run", args)
+        paid = await c.call_tool("amicus_consult", args)
+    assert preview.structured_content["ok"] is True and paid.structured_content["ok"] is True
+    sent = (tmp_path / "prompt.txt").read_bytes()
+    assert preview.structured_content["prompt_bytes"] == len(sent)
+
+
+@pytest.mark.parametrize("flag", ["--assume-unchanged", "--skip-worktree"])
+def test_an_entry_git_would_serve_from_the_index_is_refused(repo, flag):
+    _git(repo, "update-index", flag, "README.md")
+    (repo / "README.md").write_text("EDITED ON DISK\n")
+    with pytest.raises(gitdiff.InvalidPathsError, match="does not read from the working tree"):
+        _pack(repo, ["README.md"])
+    with pytest.raises(gitdiff.InvalidPathsError, match=r"'\.'"):
+        _pack(repo, ["."])

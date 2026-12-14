@@ -50,13 +50,22 @@ The preview's result is new and is never stored, so it carries the full breakdow
 **`context_paths` is not a prompt input; the files' content is never stored.**
 The paths ride `RunSpec.paths`, the public field a review's path filter already uses, so they are in `spec.json` and in the keyed identity, and a record written before this change keeps its `arg_hash`.
 They are not added to `INPUT_FIELDS`, which AGENTS.md rule 18 enumerates.
-The content is read in the worker and reaches the backend on its stdin inside the prompt, as a review's diff does; amicus writes it to no file, argv or log.
+The packed prompt is built in the worker and reaches the backend on its stdin, as a review's diff does; amicus writes that prompt to no file, argv or log.
+That is a statement about the prompt, not about the files: a backend that runs in a worktree, as `pi` does, is given a copy of the repository's uncommitted state there, as it is for any consult.
 A keyed replay returns the stored answer and does not read the files again, so a caller who wants the current bytes uses a new key.
 
 **The preview is a tool of its own.**
 `amicus_consult_dry_run` takes a consult's arguments, packs and frames exactly as the paid call does, runs the backend's free pre-spend checks and starts no job.
 It also previews a consult that names no files.
 The paid call packs again: a preview is a measurement at one moment, not a reservation.
+
+**What the implementation's review changed.**
+Codex reviewed the first implementation, and five of its findings were confirmed by probe and fixed in this change.
+A repository that sets `color.diff` or `color.ui` to `always` colored the patch even into a pipe, and an escape sequence ahead of `diff --git` or of a line's `+` hid both from the redactor, so a `.env` was sent whole; every git call now forces color off, which also covers a review's diff, where the same setting stopped added lines being masked.
+A file line that begins `++` or `--` renders as `+++` or `---`, which the redactor read as patch metadata and did not scan; it now reads those as metadata only ahead of a file's first hunk header.
+With `diff.submodule=diff`, naming a submodule packed that repository's files, rendered by a child git the hardening flags do not reach; `diff.submodule=short` is now forced, so a submodule is its one `Subproject commit` line.
+An entry that matches a skip-worktree or assume-unchanged file is refused as `invalid_paths`, because git serves the indexed blob for it and the pack is described as working-tree content.
+A path holding a NUL and a bare repository are each refused with a typed error instead of an internal one, and the preview sizes a file that is not UTF-8 as the paid call sends it.
 
 ## Consequences
 
@@ -74,4 +83,8 @@ Redaction is best effort and never a guarantee: it cannot recognize every creden
 Packing is not a read boundary: a backend with file tools can read files the caller did not name, inside the workspace or outside it.
 The pack is no snapshot: files that change while git reads them are read as they are at that moment, and nothing discloses it.
 The byte budget is not a token budget: it neither predicts cost nor proves the prompt fits a model's context window.
+A workspace nested inside a repository can name any tracked file of that repository, above the workspace included, as a review of it already can (#684), so a client's declared roots do not bound the pack.
+A pattern entry is a git pathspec, so `report[1].md` also matches `report1.md`, and pathspec magic such as `:(literal)` is refused, so such a file cannot be named without its look-alikes.
+A single line longer than the stream reader's record ceiling (8 MiB) is cut by that reader before it is counted, so the never-cut rule holds only below it.
+The preview's `prompt_bytes` measures the prompt amicus frames, as a review preview's does, not what a backend adapter adds around it, and `would_call_model` reports the free pre-spend checks, not that the backend binary will start.
 Git may run a repository's configured clean filters while it compares the working tree, as it does for a `working_tree` review.

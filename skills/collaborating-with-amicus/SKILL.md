@@ -254,7 +254,7 @@ and `carriers` on `amicus_backends(detail="full")` is authoritative: on `codex`,
 `instructions_append` rides argv. On `pi` the provider is the one the model's `provider/id` prefix names, a
 router included, so the model you pick is also the egress destination, unless pi's `models.json`
 overrides that provider's endpoint (`baseUrl`), which amicus does not inspect. A backend can read files
-outside the workspace during a call, redaction covers only gathered diffs and returned output,
+outside the workspace during a call, redaction covers only gathered diffs, packed files and returned output,
 and a dry run calls no model (it runs only the backend's free pre-spend checks), so it proves
 nothing about what a paid call reads or sends.
 [choosing a backend](references/choosing-a-backend.md) has the per-backend table.

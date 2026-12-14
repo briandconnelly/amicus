@@ -177,7 +177,9 @@ def _register_consult_preview(
         refused = await _refusal(prep, prompt, schema)
         if refused is not None:
             return refused
-        prompt_bytes = len(prompt.encode("utf-8"))
+        # "replace", as the pack's own accounting and the backend's stdin writer use: a
+        # tracked file that is not UTF-8 reaches here as lone surrogates.
+        prompt_bytes = len(prompt.encode("utf-8", "replace"))
         warnings: list[str] = []
         redaction_summary: RedactionSummary | None = None
         if packed is not None and (packed.withheld_paths or packed.masked_paths):

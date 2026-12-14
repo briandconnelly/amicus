@@ -72,7 +72,7 @@ async def test_free_and_job_tool_markers_and_annotations():
 
 async def _lifecycle_stability_tiers(app) -> dict[str, str]:
     """Every stability value the discovery records carry in `_meta`, keyed by where it
-    appears: 19 tools, 4 static resources, 2 templates. One collector covers all three
+    appears: 20 tools, 4 static resources, 2 templates. One collector covers all three
     surfaces, so none of them can drift on its own. These blocks are plain dicts with no
     model behind them, so nothing rejects an illegal tier at runtime -- the declared type
     of `SERVER_STABILITY` and this collector are what hold them."""
@@ -101,7 +101,7 @@ async def test_every_published_stability_tier_is_in_the_closed_set():
     for entry in caps["tool_details"]:
         if entry["stability"] is not None:
             tiers[f"capabilities:tool_details:{entry['name']}"] = entry["stability"]
-    # 45 = 25 lifecycle records + capabilities.stability + 19 tool_details rows: every row
+    # 47 = 26 lifecycle records + capabilities.stability + 20 tool_details rows: every row
     # now carries its effective tier rather than a null override (#250).
     assert len(tiers) == 47, sorted(tiers)
     assert {v for v in tiers.values() if v not in set(get_args(results.ToolStability))} == set()

@@ -84,6 +84,16 @@ per-change, as its own lead says.
 
 ### Fixed
 
+- **Security:** a repository whose git config sets `color.diff` or `color.ui` to `always` no
+  longer weakens redaction (#711). Git colored the diff even into a pipe, and an escape
+  sequence ahead of a line's `+` hid it from the redactor, so a review's added lines were sent
+  with their secrets unmasked. Every git call amicus makes now forces color off.
+- **Security:** a changed line that itself begins `++` or `--` is now scanned for secrets
+  (#711). It renders as `+++` or `---`, which the redactor read as patch metadata and passed
+  through; it now treats those as metadata only ahead of a file's first hunk header.
+- A review's diff shows a submodule as its one `Subproject commit` line whatever
+  `diff.submodule` the repository configures (#711); `log` or `diff` there expanded it into
+  another repository's history or files.
 - An operator's bad dotted `-c` key in `AMICUS_CODEX_EXTRA_ARGS`, which codex's strict-config
   rejection names only up to its first unknown segment, now fails as `extra_args_rejected`
   rather than as `cli_contract_changed`, on both rejection wordings (#722). A reported key that
