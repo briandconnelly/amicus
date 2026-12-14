@@ -112,6 +112,11 @@ per-change, as its own lead says.
 
 ### Fixed
 
+- **Jobs:** `amicus_job_list(task_id=...)` returns a temporary, repairable `internal_error`
+  when the task-to-job index cannot be read, instead of an empty page a caller could take for
+  a miss (#678). A damaged index is preserved as `tasks.json.corrupt-*` before the next
+  association replaces it (#679). The index's 1,000-entry bound counts every task id recorded,
+  finished jobs included; `amicus_capabilities`' `tasks.fallback` now says so (#680).
 - **Security:** a repository whose git config sets `color.diff` or `color.ui` to `always` no
   longer weakens redaction (#711). Git colored the diff even into a pipe, and an escape
   sequence ahead of a line's `+` hid it from the redactor, so a review's added lines were sent
