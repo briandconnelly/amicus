@@ -83,9 +83,13 @@ def expected_required(tool_name: str) -> frozenset[str]:
 # --- shape facts ------------------------------------------------------------------------
 
 MIN_TIMEOUT_SECONDS, MAX_TIMEOUT_SECONDS = 10, 600
-# Under the MCP TypeScript SDK's 60 s default request timeout, so a status wait returns
-# before a client on that default abandons the call (#266).
-MAX_STATUS_WAIT_SECONDS = 50
+# A job wait (status, result, export) may hold a call as long as a sync call may (#724);
+# progress notifications keep it alive on hosts that reset their timeout on progress. 50 s
+# stays the advertised conservative value: under the MCP TypeScript SDK's 60 s default
+# request timeout, a wait that long returns before a client on that default abandons the
+# call (#266).
+MAX_STATUS_WAIT_SECONDS = MAX_TIMEOUT_SECONDS
+SAFE_STATUS_WAIT_SECONDS = 50
 # No Unicode Cc code point (C0, DEL, C1). ECMA-safe; deliberately names no surrogates.
 CONTROL_CHAR_FREE_PATTERN = r"^[^\x00-\x1F\x7F-\x9F]*$"
 REASONING_EFFORT_MAX_LENGTH = 128
@@ -612,8 +616,9 @@ WaitSecondsParam = Annotated[
     Field(
         description=(
             f"Hold the call up to this many seconds (0-{MAX_STATUS_WAIT_SECONDS}) while the job "
-            "runs, returning as soon as it is terminal; 0 returns at once. Wait here, never on "
-            "amicus's job store."
+            "runs, returning as soon as it is terminal; 0 returns at once. Over "
+            f"{SAFE_STATUS_WAIT_SECONDS} only if your host's tool timeout allows. Wait here, never "
+            "on amicus's job store."
         ),
         ge=0,
         le=MAX_STATUS_WAIT_SECONDS,

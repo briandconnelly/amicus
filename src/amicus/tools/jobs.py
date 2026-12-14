@@ -6,6 +6,7 @@ backend tag is foreign and reported not-found (ADR 0008)."""
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import math
 import re
 import time
@@ -30,6 +31,7 @@ from amicus.jobs.store import MAX_POLL_AFTER_MS
 from amicus.schemas.envelope import InvalidArgument
 from amicus.schemas.params import (
     MAX_STATUS_WAIT_SECONDS,
+    SAFE_STATUS_WAIT_SECONDS,
     DetailParam,
     DiffPathParam,
     JobCursorParam,
@@ -66,7 +68,7 @@ _RETENTION = (
 # (#249, ADR 0042): a page after it is every row that sorts below it, so an anchor that has
 # since been consumed or evicted still resolves. Opaque to callers; this tool alone mints it.
 _JOB_ID_RE = re.compile(r"[0-9a-f]{32}")
-# How often a status wait re-reads the record; a read is a local file stat, not a spend.
+# How often a job wait re-reads the record; a read is a local file stat, not a spend.
 _WAIT_POLL_SECONDS = 0.25
 
 
@@ -74,7 +76,8 @@ _EXPORT_RUNNING_ALTERNATIVE = (
     "Poll amicus_job_status while status is running, honoring poll_after_ms, or pass a "
     "positive wait_seconds, which is itself the wait. On any terminal status, repeat this "
     "amicus_job_export_diff call with the same job_id, workspace_root and path; fetching "
-    "the result with amicus_job_result instead returns the whole diff inline."
+    "the result with amicus_job_result instead returns the whole diff inline. Or repeat "
+    "this export at once with a positive wait_seconds, which waits first."
 )
 
 
@@ -130,6 +133,45 @@ def register(app: FastMCP, settings: Settings, registry: BackendRegistry) -> tup
     def task_for(job_id: str) -> str | None:
         return lookup.task_map(settings).task_for(job_id)
 
+    async def await_terminal(ctx: Any, cwd: str, job_id: str, wait: int) -> dict[str, Any] | None:
+        """The job's row once it is terminal or `wait` seconds pass, whichever is first.
+        Throttled progress rides ctx.report_progress meanwhile (a no-op without a progress
+        token), so a host that resets its timeout on progress survives a long hold (#724)."""
+        row = await asyncio.to_thread(store().status, cwd, job_id)
+        deadline = time.monotonic() + wait
+        last_progress_at = time.monotonic()
+        while (
+            row is not None
+            and row["status"] == "running"
+            and lookup.backend_of(row) is not None
+            and (remaining := deadline - time.monotonic()) > 0
+        ):
+            await asyncio.sleep(min(_WAIT_POLL_SECONDS, remaining))
+            row = await asyncio.to_thread(store().status, cwd, job_id)
+            now = time.monotonic()
+            left = deadline - now
+            # Never report once the job is terminal or the wait is spent, and never let a
+            # stalled report hold the call past the wait the caller asked for.
+            if (
+                ctx is not None
+                and row is not None
+                and row["status"] == "running"
+                and left > 0
+                and now - last_progress_at >= lifecycle.SYNC_PROGRESS_THROTTLE_S
+            ):
+                last_progress_at = now
+                waited = float(wait) - left
+                with contextlib.suppress(Exception):
+                    await asyncio.wait_for(
+                        ctx.report_progress(
+                            progress=waited,
+                            total=float(wait),
+                            message=f"waiting: {waited:.0f}s of {wait}s",
+                        ),
+                        timeout=min(lifecycle.SYNC_PROGRESS_REPORT_TIMEOUT_S, left),
+                    )
+        return row
+
     async def read_status(
         ctx: Any, workspace_root: str | None, job_id: str, *, cancel: bool, wait: int = 0
     ) -> dict[str, Any]:
@@ -139,16 +181,7 @@ def register(app: FastMCP, settings: Settings, registry: BackendRegistry) -> tup
         assert cwd is not None
         # Read first, even for a cancel: a foreign record is never signalled (decision 6).
         try:
-            row = await asyncio.to_thread(store().status, cwd, job_id)
-            deadline = time.monotonic() + wait
-            while (
-                row is not None
-                and row["status"] == "running"
-                and lookup.backend_of(row) is not None
-                and (remaining := deadline - time.monotonic()) > 0
-            ):
-                await asyncio.sleep(min(_WAIT_POLL_SECONDS, remaining))
-                row = await asyncio.to_thread(store().status, cwd, job_id)
+            row = await await_terminal(ctx, cwd, job_id, wait)
             if row is not None and cancel and lookup.backend_of(row) is not None:
                 row = await asyncio.to_thread(store().cancel, cwd, job_id)
         except ResultUnreadable as exc:
@@ -193,17 +226,22 @@ def register(app: FastMCP, settings: Settings, registry: BackendRegistry) -> tup
         *,
         consume: bool,
         retry: tuple[str, dict[str, Any]] | None = None,
+        wait: int = 0,
     ) -> tuple[dict[str, Any], dict[str, Any] | None, str | None, bool, Any]:
         """The resolution, lookup and `finished_job_envelope` path every result reader
         shares: (envelope, record, cwd, delivered, meta). A workspace, read or lookup
         failure comes back as the envelope with no record. Nothing is marked delivered.
         `retry` is the (tool, arguments) an unreadable result's repair repeats; omitted,
-        it is the fetch or consume this call made."""
+        it is the fetch or consume this call made. A positive `wait` first holds the call
+        while the job runs, as amicus_job_status does; a job still running after it is the
+        usual job_running."""
         cwd, source, roots_source, err = await resolve(ctx, workspace_root)
         if err is not None:
             return err, None, None, False, None
         assert cwd is not None
         try:
+            if wait > 0:
+                await await_terminal(ctx, cwd, job_id, wait)
             rec, payload = await asyncio.to_thread(store().result_payload, cwd, job_id)
         except ResultUnreadable as exc:
             # Either read (status, then the payload) found a result that exists but cannot
@@ -242,10 +280,16 @@ def register(app: FastMCP, settings: Settings, registry: BackendRegistry) -> tup
         return envelope, rec, cwd, delivered, meta
 
     async def read_result(
-        ctx: Any, workspace_root: str | None, job_id: str, detail: str, *, consume: bool
+        ctx: Any,
+        workspace_root: str | None,
+        job_id: str,
+        detail: str,
+        *,
+        consume: bool,
+        wait: int = 0,
     ) -> dict[str, Any]:
         envelope, rec, cwd, delivered, _meta = await deliver(
-            ctx, workspace_root, job_id, detail, consume=consume
+            ctx, workspace_root, job_id, detail, consume=consume, wait=wait
         )
         if rec is None:
             return envelope
@@ -276,7 +320,8 @@ def register(app: FastMCP, settings: Settings, registry: BackendRegistry) -> tup
             "poll while status is running (it grows with elapsed time, up to "
             f"{MAX_POLL_AFTER_MS / 1000:g} s; null on any terminal status), or pass a positive "
             "wait_seconds, which is itself the wait (at most "
-            f"{MAX_STATUS_WAIT_SECONDS} s): call again at once if it returns running. "
+            f"{MAX_STATUS_WAIT_SECONDS} s; {SAFE_STATUS_WAIT_SECONDS} s fits a 60 s timeout): "
+            "call again at once if it returns running. "
             f"{_RETENTION}"
         ),
     )
@@ -302,7 +347,8 @@ def register(app: FastMCP, settings: Settings, registry: BackendRegistry) -> tup
             "branch on `tool`; `cancelled`, `failed` and `timeout` return that terminal error "
             "instead. A re-read is free until the record expires or, once this tool has "
             "returned it, the per-workspace cap evicts it for a later paid call. A "
-            f"still-running job is job_running with retry_after_ms. {_RETENTION}"
+            "still-running job is job_running with retry_after_ms; after a positive "
+            f"wait_seconds, repeat at once instead. {_RETENTION}"
         ),
     )
     @guard("amicus_job_result")
@@ -311,9 +357,12 @@ def register(app: FastMCP, settings: Settings, registry: BackendRegistry) -> tup
         ctx: Context | None = None,
         workspace_root: WorkspaceRootParam = None,
         detail: DetailParam = "summary",
+        wait_seconds: WaitSecondsParam = 0,
     ) -> dict[str, Any]:
         """Fetch a background job's result."""
-        return await read_result(ctx, workspace_root, job_id, detail, consume=False)
+        return await read_result(
+            ctx, workspace_root, job_id, detail, consume=False, wait=wait_seconds
+        )
 
     @app.tool(
         name="amicus_job_consume_result",
@@ -338,10 +387,12 @@ def register(app: FastMCP, settings: Settings, registry: BackendRegistry) -> tup
         detail: DetailParam = "summary",
     ) -> dict[str, Any]:
         """Fetch and delete a background job's result."""
+        # No wait_seconds here (#724): a consume still holding when its client gives up
+        # would delete a result nobody received.
         return await read_result(ctx, workspace_root, job_id, detail, consume=True)
 
     async def export_diff(
-        ctx: Any, workspace_root: str | None, job_id: str, path: str
+        ctx: Any, workspace_root: str | None, job_id: str, path: str, wait: int = 0
     ) -> dict[str, Any]:
         # The same read amicus_job_result makes at its default detail, so every workspace,
         # lookup, corrupt or incompatible outcome is that tool's (#556). Two repairs differ,
@@ -357,6 +408,7 @@ def register(app: FastMCP, settings: Settings, registry: BackendRegistry) -> tup
             "summary",
             consume=False,
             retry=("amicus_job_export_diff", retry_args),
+            wait=wait,
         )
         error = envelope.get("error") if envelope.get("ok") is False else None
         if rec is not None and isinstance(error, dict) and error.get("code") == "job_running":
@@ -428,7 +480,8 @@ def register(app: FastMCP, settings: Settings, registry: BackendRegistry) -> tup
             "review the diff. meta.diff_export gives bytes, SHA-256, source "
             '("partial" is incomplete); check meta.truncated, meta.redacted_paths, '
             "meta.omitted_paths too. The "
-            "file is yours to delete, outside the job retention."
+            "file is yours to delete, outside the job retention. "
+            "wait_seconds waits first."
         ),
     )
     @guard("amicus_job_export_diff")
@@ -437,9 +490,10 @@ def register(app: FastMCP, settings: Settings, registry: BackendRegistry) -> tup
         path: DiffPathParam,
         ctx: Context | None = None,
         workspace_root: WorkspaceRootParam = None,
+        wait_seconds: WaitSecondsParam = 0,
     ) -> dict[str, Any]:
         """Write a delegate job's diff to a new file."""
-        return await export_diff(ctx, workspace_root, job_id, path)
+        return await export_diff(ctx, workspace_root, job_id, path, wait=wait_seconds)
 
     @app.tool(
         name="amicus_job_cancel",

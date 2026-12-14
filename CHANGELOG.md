@@ -22,6 +22,16 @@ per-change, as its own lead says.
 
 ### Added
 
+- **Surface:** a job wait can now hold one call until a long job finishes (#724).
+  `wait_seconds` accepts up to 600 s, the sync tools' ceiling, instead of 50 s; 50 s stays the
+  value that fits the common 60 s request timeout, and a larger one is for hosts whose tool-call
+  timeout allows it. amicus sends progress notifications while it waits, to a client that asked
+  for them. `amicus_job_result` and
+  `amicus_job_export_diff` take the same `wait_seconds`, so a finished job is waited for and
+  fetched or exported in one call; a wait that runs out returns `job_running` as before, and the
+  caller repeats the call at once. `amicus_job_consume_result` takes no wait, so a consume is never held long enough to
+  outlive a client's timeout and delete a result it did not receive. The default stays 0 everywhere.
+
 - codex-cli 0.177 is a supported version, so `amicus_backends` no longer warns on it (#720).
   0.177.4 rewords the strict-config rejection of an unknown `-c` key, and amicus now parses both
   wordings, so a drifted pin on 0.177 still fails as `cli_contract_changed` and an operator's bad
