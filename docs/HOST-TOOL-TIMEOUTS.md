@@ -22,7 +22,10 @@ tool_timeout_sec = 660
 
 If the config already has an `[mcp_servers.amicus]` table, add the key to it.
 Only the 20 s override was measured; that 660 s is honored is inferred from it, not observed.
-The same limit bounds amicus's sync tools on Codex, whose default 300 s deadline plus its 30 s grace window can outlast the host.
+The same limit bounds amicus's sync tools on Codex, whose default 300 s deadline plus its 30 s grace window can outlast the host (#733).
+When the host cancels an unkeyed sync call, amicus treats that as the caller stopping and cancels the job, so its work is lost; a keyed call's job keeps running and stays recoverable (ADR 0020).
+That outcome is read from `await_job_result` in `src/amicus/jobs/lifecycle.py` and its unit test; a real amicus call cut off by Codex has not been observed.
+amicus cannot see a host's `tool_timeout_sec`, so it neither clamps nor warns: the `timeout_seconds` parameter description and the server instructions carry the advice instead.
 Both hosts sent a progress token with every call.
 Neither environment set `MCP_TOOL_TIMEOUT`, and neither config set a tool timeout, so these are the defaults.
 

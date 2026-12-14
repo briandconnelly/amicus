@@ -40,12 +40,21 @@ default 1800s). Starting the job commits the spend right away, even if you never
 The default leaves a review little margin. A review of a few hundred lines at medium effort has
 been reported to take two to four minutes on `codex` ([#84](https://github.com/briandconnelly/amicus/issues/84)): inside the 300s default,
 but close enough that a slower draw is lost with it. For an unkeyed sync review of more than a
-small diff, raise `timeout_seconds` toward its ceiling, or use a form that keeps the result.
-Your host's own tool-call limit bounds a sync call too, and it counts the whole call, not only
-the deadline: on Codex 0.177.4, which cancels a tool call at 300 s
-(docs/HOST-TOOL-TIMEOUTS.md in the amicus repository), even the default deadline can outlast the
-host, and a cancelled unkeyed call loses its work. On Codex, prefer `_async` or an
-`idempotency_key` for anything that may run past about four and a half minutes.
+small diff, use a form that keeps the result, or raise `timeout_seconds` toward its ceiling on
+a host whose own limit allows it.
+
+Your host's own tool-call limit bounds a sync call too, and it counts the whole call: setup,
+`timeout_seconds`, and the 30 s grace amicus waits after it. Codex 0.177.4 cancels a tool call
+at 300 s by default (docs/HOST-TOOL-TIMEOUTS.md in the amicus repository), so even the default
+deadline can outlast it, and raising `timeout_seconds` there does not help. Read from the code,
+not yet observed live: a host cancellation returns no amicus envelope and no `error.repair`, and for an unkeyed call
+amicus treats it as the caller stopping: it cancels the job, so the work is lost. On Codex, use
+`_async` or an `idempotency_key` for anything that may run past about four minutes. If you do
+make an unkeyed sync call there, keep `timeout_seconds` under about 240, so amicus's own
+`timeout` envelope, with its repair and a delegate's `partial` diff, arrives before the host
+cuts the call. A keyed call cut off by the host keeps running: recover it
+with `amicus_job_list` and `amicus_job_result`, or repeat the same keyed call. Do not switch to
+the `_async` twin then, which pays for a second run.
 
 Prefer `_async`, or a sync call with an `idempotency_key`, for:
 

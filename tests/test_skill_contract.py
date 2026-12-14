@@ -354,6 +354,18 @@ def test_the_deadline_reference_states_both_sync_bounds_and_names_the_keyed_alte
     )
 
 
+def test_the_host_limit_advice_states_the_real_grace_window():
+    # The grace is a literal in prose that cannot import it (schemas must not import jobs),
+    # so pin every copy to the constant instead (#733).
+    from amicus.jobs.lifecycle import SYNC_AWAIT_GRACE_S
+    from amicus.schemas.params import PARAMETER_CONTRACTS
+
+    grace = f"{SYNC_AWAIT_GRACE_S} s grace"
+    deadline = " ".join(_SYNC_REF.partition("\n## The deadline\n")[2].split())
+    assert grace in deadline
+    assert grace in " ".join(PARAMETER_CONTRACTS["timeout_seconds"].full.split())
+
+
 def test_the_disclosure_rules_name_the_full_detail_level():
     """amicus_backends' default summary omits egress/carriers/readonly_honesty/
     implicit_context (#46). A binding rule that sends the agent to `carriers` on a bare
