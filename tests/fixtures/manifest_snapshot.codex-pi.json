@@ -1848,7 +1848,7 @@
                 "type": "integer"
               },
               "fingerprint": {
-                "default": "amicus/0.1/schema-94",
+                "default": "amicus/0.1/schema-95",
                 "title": "Fingerprint",
                 "type": "string"
               },
@@ -4894,7 +4894,7 @@
             "type": "integer"
           },
           "fingerprint": {
-            "default": "amicus/0.1/schema-94",
+            "default": "amicus/0.1/schema-95",
             "title": "Fingerprint",
             "type": "string"
           },
@@ -5964,7 +5964,7 @@
         "openWorldHint": true,
         "readOnlyHint": false
       },
-      "description": "PAID — spends the selected backend's quota on every new call. Async twin of amicus_adversarial_review: returns a job handle; poll amicus_job_status while status is running, then read amicus_job_result. Same egress and feature gate. An attached scope that gathers nothing returns review_status=not_run with no spend. The job record keeps the whole answer — best-effort secret-redacted, and it can quote your inputs — whatever `detail` delivered, until it expires (AMICUS_JOB_TTL, default 24h; an expired record is removed on a later job call, not by a daemon), the per-workspace cap evicts it once returned, or amicus_job_consume_result removes it.",
+      "description": "PAID — spends the selected backend's quota on every new call. Async twin of amicus_adversarial_review: returns a job handle; poll amicus_job_status while status is running, then read amicus_job_result, or give amicus_job_result a wait_seconds to wait and read in one call. Same egress and feature gate. An attached scope that gathers nothing returns review_status=not_run with no spend. The job record keeps the whole answer — best-effort secret-redacted, and it can quote your inputs — whatever `detail` delivered, until it expires (AMICUS_JOB_TTL, default 24h; an expired record is removed on a later job call, not by a daemon), the per-workspace cap evicts it once returned, or amicus_job_consume_result removes it.",
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,
@@ -7739,7 +7739,7 @@
         "openWorldHint": true,
         "readOnlyHint": false
       },
-      "description": "PAID — spends the selected backend's quota on every new call. Async twin of amicus_consult: returns a job handle immediately; poll amicus_job_status while status is running, then read amicus_job_result. Egress: sends question, extra_context and instructions_append raw to the backend's provider; the backend can read files outside the workspace. Starting a job commits to spend. The job record keeps the whole answer — best-effort secret-redacted, and it can quote your inputs — whatever `detail` delivered, until it expires (AMICUS_JOB_TTL, default 24h; an expired record is removed on a later job call, not by a daemon), the per-workspace cap evicts it once returned, or amicus_job_consume_result removes it. Deadline: AMICUS_JOB_MAX_SECONDS (default 1800s). pi may rename the workspace's .pi/commands/ to .pi/prompts/ at startup.",
+      "description": "PAID — spends the selected backend's quota on every new call. Async twin of amicus_consult: returns a job handle immediately; poll amicus_job_status while status is running, then read amicus_job_result, or give amicus_job_result a wait_seconds to wait and read in one call. Egress: sends question, extra_context and instructions_append raw to the backend's provider; the backend can read files outside the workspace. Starting a job commits to spend. The job record keeps the whole answer — best-effort secret-redacted, and it can quote your inputs — whatever `detail` delivered, until it expires (AMICUS_JOB_TTL, default 24h; an expired record is removed on a later job call, not by a daemon), the per-workspace cap evicts it once returned, or amicus_job_consume_result removes it. Deadline: AMICUS_JOB_MAX_SECONDS (default 1800s). pi may rename the workspace's .pi/commands/ to .pi/prompts/ at startup.",
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,
@@ -8606,7 +8606,7 @@
         "openWorldHint": true,
         "readOnlyHint": false
       },
-      "description": "PAID — spends the selected backend's quota on every new call. Async twin of amicus_delegate: returns a job handle; poll amicus_job_status while status is running, then read it with amicus_job_export_diff (the diff to a new file) or amicus_job_result. Same egress and feature gate. Starting a job commits to spend. The job record keeps the whole answer — best-effort secret-redacted, and it can quote your inputs — whatever `detail` delivered, until it expires (AMICUS_JOB_TTL, default 24h; an expired record is removed on a later job call, not by a daemon), the per-workspace cap evicts it once returned, or amicus_job_consume_result removes it. Deadline: AMICUS_JOB_MAX_SECONDS (default 1800s); the backend stops a short reserve before it and the timeout error carries its incomplete diff as `partial`. Keep slow verification such as a full test suite out of the task.",
+      "description": "PAID — spends the selected backend's quota on every new call. Async twin of amicus_delegate: returns a job handle; poll amicus_job_status while status is running, then read it with amicus_job_export_diff (the diff to a new file) or amicus_job_result; either takes a wait_seconds to wait and read in one call. Same egress and feature gate. Starting a job commits to spend. The job record keeps the whole answer — best-effort secret-redacted, and it can quote your inputs — whatever `detail` delivered, until it expires (AMICUS_JOB_TTL, default 24h; an expired record is removed on a later job call, not by a daemon), the per-workspace cap evicts it once returned, or amicus_job_consume_result removes it. Deadline: AMICUS_JOB_MAX_SECONDS (default 1800s); the backend stops a short reserve before it and the timeout error carries its incomplete diff as `partial`. Keep slow verification such as a full test suite out of the task.",
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,
@@ -11599,7 +11599,7 @@
         "openWorldHint": true,
         "readOnlyHint": false
       },
-      "description": "PAID — spends the selected backend's quota on every new call. Async twin of amicus_review_changes: returns a job handle; poll amicus_job_status while status is running, then read amicus_job_result. Same egress. Starting a job commits to spend. An empty scope returns review_status=not_run with no spend. The job record keeps the whole answer — best-effort secret-redacted, and it can quote your inputs — whatever `detail` delivered, until it expires (AMICUS_JOB_TTL, default 24h; an expired record is removed on a later job call, not by a daemon), the per-workspace cap evicts it once returned, or amicus_job_consume_result removes it. Deadline: AMICUS_JOB_MAX_SECONDS (default 1800s).",
+      "description": "PAID — spends the selected backend's quota on every new call. Async twin of amicus_review_changes: returns a job handle; poll amicus_job_status while status is running, then read amicus_job_result, or give amicus_job_result a wait_seconds to wait and read in one call. Same egress. Starting a job commits to spend. An empty scope returns review_status=not_run with no spend. The job record keeps the whole answer — best-effort secret-redacted, and it can quote your inputs — whatever `detail` delivered, until it expires (AMICUS_JOB_TTL, default 24h; an expired record is removed on a later job call, not by a daemon), the per-workspace cap evicts it once returned, or amicus_job_consume_result removes it. Deadline: AMICUS_JOB_MAX_SECONDS (default 1800s).",
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,
