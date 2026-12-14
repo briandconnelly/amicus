@@ -157,13 +157,20 @@ class ExtraArgs:
     def valid(self) -> bool:
         return self.error is None
 
-    def owns_config_key(self, key: str) -> bool:
+    def owns_config_key(self, key: str, *, ancestors: bool = False) -> bool:
+        """True when `key` is an operator `-c` key or a descendant of one.
+
+        With `ancestors`, also when `key` is a dot-boundary ancestor of one: under
+        `--strict-config` codex names only the first unknown segment of a dotted override
+        key, so `-c a.b.c=1` can be reported as `a` or `a.b` (#722)."""
         if not (self.configured and self.valid):
             return False
         target = _normalize_config_key(key)
         for own in self.config_keys:
             own_n = _normalize_config_key(own)
             if target == own_n or target.startswith(own_n + "."):
+                return True
+            if ancestors and own_n.startswith(target + "."):
                 return True
         return False
 

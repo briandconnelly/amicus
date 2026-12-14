@@ -333,13 +333,23 @@ def _user_config_rejected(detail: str, alternative: str | None = None) -> Classi
     )
 
 
+def _covers_plugin_owned_key(key: str) -> bool:
+    # Case-sensitive, as codex's own key matching is: an operator's `MODEL_REASONING_EFFORT.x`
+    # is not amicus's lowercase pin.
+    return any(
+        owned == key or owned.startswith(key + ".") for owned in contract.PLUGIN_OWNED_CONFIG_KEYS
+    )
+
+
 def _strict_config_failure(
     rejection: contract.StrictConfigRejection, extra: ExtraArgs
 ) -> ClassifiedFailure:
     if rejection.origin == "override":
-        if rejection.key in contract.PLUGIN_OWNED_CONFIG_KEYS:
+        # A reported key that is, or is an ancestor of, a key amicus pins blames amicus first:
+        # codex names only the first unknown segment of a dotted key (#722).
+        if _covers_plugin_owned_key(rejection.key):
             return _contract_changed()
-        if extra.owns_config_key(rejection.key):
+        if extra.owns_config_key(rejection.key, ancestors=True):
             return _extra_args_rejected([rejection.key])
         return _contract_changed()
     if extra.owns_profile_file(rejection.source_path):

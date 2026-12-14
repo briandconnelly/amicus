@@ -30,8 +30,12 @@ but not the spending pin probes; 0.177.4 the same zero-spend checks against 0.17
 override form of the strict-config grammar reworded and the pins-and-disables probe stopping at
 a local `Not logged in` refusal instead of the 401, the served catalog, upstream's
 SandboxWorkspaceWrite struct and the requirements-probe surface, and the model-facing tool
-catalog of every model in KNOWN_MODEL_SLUGS with both controls passing on both binaries, the
-goals control reading 0.177.4's `goals.`-namespaced goal tools; not the spending pin probes).
+catalog of every model then in KNOWN_MODEL_SLUGS with both controls passing on both binaries, the
+goals control reading 0.177.4's `goals.`-namespaced goal tools; not the spending pin probes;
+and, for gpt-6.3-astra, served to 0.177.4 alone and so captured separately, the model-facing
+tool catalog against 0.174.0 with the sleep_tool control passing on both binaries and the goals
+control unobserved on both, since that code_mode_only model offers the goal tools only nested
+in `exec`, so that capture is not validated).
 
 Every assumption amicus makes about the `codex` CLI — subcommands, flags, sandbox values,
 config keys it pins, the event/result extraction surface, and the stderr phrasings that
@@ -446,15 +450,16 @@ MODEL_SLUG_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
 # and 0.167.0 were both served it again on 2026-11-08, 0.167.0 and 0.169.0 on 2026-11-14, and
 # 0.169.0 and 0.171.0 on 2026-11-21. On 2026-11-25 0.169.0, 0.171.0 and 0.172.0 were all served
 # gpt-6.2-sol and gpt-6.2-astra first, then gpt-6.1-terra, gpt-reserve and gpt-6.1-sol ahead of
-# gpt-6-astra, so the 6.2 models are a server-side addition; the tuple follows that order. On
+# gpt-6-astra, so the 6.2 models are a server-side addition. On
 # 2026-12-06 0.172.0 and 0.174.0 were served the same catalog. On 2026-12-13 0.174.0 and
 # 0.177.4 were both served gpt-reserve ahead of gpt-6.1-terra, and 0.177.4 alone was served
-# gpt-6.3-astra first, so it is gated on the client version; the tuple is not yet updated.
+# gpt-6.3-astra first, so it is gated on the client version; the tuple follows 0.177.4's order.
 KNOWN_MODEL_SLUGS: tuple[str, ...] = (
+    "gpt-6.3-astra",
     "gpt-6.2-sol",
     "gpt-6.2-astra",
-    "gpt-6.1-terra",
     "gpt-reserve",
+    "gpt-6.1-terra",
     "gpt-6.1-sol",
     "gpt-6-astra",
     "gpt-6-sol",

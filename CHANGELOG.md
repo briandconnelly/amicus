@@ -28,6 +28,10 @@ per-change, as its own lead says.
   `-c` as `extra_args_rejected` rather than as a generic `nonzero_exit`. 0.175 and 0.176 were
   never checked and stay outside the supported set.
 
+- codex's bundled fallback model list, used when no served catalog can be read, gains
+  `gpt-6.3-astra` first and moves `gpt-reserve` ahead of `gpt-6.1-terra`, the order codex-cli
+  0.177.4 was served on 2026-12-13 (#723). The live served catalog is still preferred when present.
+
 - **Breaking:** `meta.usage` gains `cost_source` and, on pi, the agent loop's shape (#710).
   A pi run whose provider reports no cost now carries pi's own per-call price in `cost_usd`,
   marked `cost_source: "estimate"`, where it used to be `null`; claude's `total_cost_usd`, which
@@ -49,6 +53,11 @@ per-change, as its own lead says.
   `meta.backend_details.budget_basis`.
 
 ### Fixed
+
+- An operator's bad dotted `-c` key in `AMICUS_CODEX_EXTRA_ARGS`, which codex's strict-config
+  rejection names only up to its first unknown segment, now fails as `extra_args_rejected`
+  rather than as `cli_contract_changed`, on both rejection wordings (#722). A reported key that
+  is, or contains, a key amicus pins still fails as `cli_contract_changed`.
 
 - pi's spend cap now stops a run as unverifiable after a completed compaction that reports no
   usage, rather than continuing on an incomplete total (#716).
