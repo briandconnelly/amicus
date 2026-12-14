@@ -1,15 +1,15 @@
 {
-  "fingerprint": "amicus/0.1/schema-95",
+  "fingerprint": "amicus/0.1/schema-96",
   "manifest_hash": {
-    "all": "20b605495a1f4aed3ea9e4bc7ad04718b5bce367ada6d649edff5c32153097f5",
-    "claude": "cdf51086ac4df7a90518c080cd6aeec3b4a15a96e7a7cc58b6d7cdea9723c34d",
-    "codex": "99be20c753542dcbb986d2caa9be9edde1859407ac8fbb67a81c511f256a00c4",
-    "codex-pi": "5de90d00fcdb0979269ce87a299b1ee51feee2e50b183378e2467d9424fef4f8"
+    "all": "2fc037d0b008157372939cb9f6c03dc7aab779d484a42d61209f729508b659fb",
+    "claude": "8316e7cc7aa50dca7cf593bf2ac3416b1243bc7822c961ebaecea73acf0c1e2c",
+    "codex": "23dddd41664bef50ee18fc80bc55598cac9fa29f9f60455d6fcd37c1e00f7b71",
+    "codex-pi": "2c24f0bb5096cfc057d5a0c2ebf5d58ae158d89221b48275b2f419df3cd90bbe"
   },
   "surface_digest": {
-    "all": "424b255918c3902e99d3b8c8e64511e441bc748d5621a7c487517fee275151db",
-    "claude": "424b255918c3902e99d3b8c8e64511e441bc748d5621a7c487517fee275151db",
-    "codex": "b3b6a333fb42cd3adb886b0a754982678a66c5340c8811c955666574f005d823",
-    "codex-pi": "424b255918c3902e99d3b8c8e64511e441bc748d5621a7c487517fee275151db"
+    "all": "ad35c8525b92f02afc96a75a0665d7625e0baa27019817235b136628877b509b",
+    "claude": "ad35c8525b92f02afc96a75a0665d7625e0baa27019817235b136628877b509b",
+    "codex": "6d40df7d81deee5ad8db2512c74db03e3483a09e8bdadfa22af69f746f925ced",
+    "codex-pi": "ad35c8525b92f02afc96a75a0665d7625e0baa27019817235b136628877b509b"
   }
 }
