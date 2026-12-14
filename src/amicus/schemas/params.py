@@ -42,6 +42,9 @@ PARAM_MATRIX: dict[str, frozenset[str]] = {
     "evidence": frozenset({"adversarial_review"}),
     "task": frozenset({"delegate"}),
     "question": frozenset({"consult"}),
+    # Consult only (#711, ADR 0057): a review already gathers its files as a diff, and a
+    # delegate works in a worktree that holds them.
+    "context_paths": frozenset({"consult"}),
 }
 REQUIRED_BY_VERB: dict[str, frozenset[str]] = {
     "consult": frozenset({"backend", "question"}),
@@ -95,6 +98,8 @@ CONTROL_CHAR_FREE_PATTERN = r"^[^\x00-\x1F\x7F-\x9F]*$"
 REASONING_EFFORT_MAX_LENGTH = 128
 MAX_INSTRUCTIONS_APPEND_BYTES = 4096
 FOCUS_MAX_LENGTH = 500
+MAX_CONTEXT_PATHS = 64
+CONTEXT_PATH_MAX_LENGTH = 512
 
 
 def reasoning_effort_shape_error(value: str) -> str | None:
@@ -226,6 +231,39 @@ PARAMETER_CONTRACTS: dict[str, ParamContract] = {
             "before any spend."
         ),
     ),
+    "context_paths": ParamContract(
+        name="context_paths",
+        summary=(
+            "Tracked files amicus packs into the prompt, secret-redacted, so the backend need "
+            f"not read them itself: 1-{MAX_CONTEXT_PATHS} repo-relative paths, directories or "
+            f"globs. Egress and bounds: {PARAMS_RESOURCE_URI}."
+        ),
+        full=(
+            "Each entry is a git pathspec relative to the repository's top level, even when "
+            "workspace_root is a subdirectory: a file, a directory (every tracked file under "
+            "it) or a glob such as src/*.py, in which * also crosses /. Absolute paths, .. "
+            "segments, backslashes, a leading - and git pathspec magic (a leading :) are "
+            "refused as invalid_paths, and so is an entry that matches no tracked file, so a "
+            "typo cannot silently narrow what the model is shown. Only files in git's index "
+            "are packed, with their working-tree content, uncommitted edits included; an "
+            "untracked file is never packed, ignored or not, and a tracked file deleted from "
+            "the working tree is absent. A symlink is packed as its target path, never the "
+            "file behind it, and a binary file as a notice without its bytes. The files are "
+            "rendered as git new-file patches and pass the same best-effort secret redaction "
+            "as a review's diff: a file whose path looks secret-bearing is withheld whole and "
+            "secret-looking values are masked, both named in meta.redacted_paths; "
+            "meta.context_summary counts the files matched and their lines, a withheld file's "
+            "included. That redaction is "
+            "defense in depth, not a guarantee, and what it leaves is sent to the backend's "
+            "provider. The packed files have their own AMICUS_MAX_INPUT_BYTES budget, "
+            "separate from the caller-text sum, and a pack over it is refused as "
+            "input_too_large before any spend, never cut: amicus_consult_dry_run reports "
+            "the size first. On an _async call or a keyed sync call the files are read when "
+            "the job starts, so these refusals arrive through the job's result. Packing does "
+            "not narrow what the backend can read: one with file tools can still read other "
+            "files. The workspace must be a git repository (not_a_git_repo otherwise)."
+        ),
+    ),
     "instructions_append": ParamContract(
         name="instructions_append",
         summary=(
@@ -302,8 +340,7 @@ PARAMETER_CONTRACTS: dict[str, ParamContract] = {
             "unpriced model and an aborted run), so a run past a call with neither a provider "
             "figure nor a positive price still stops as unverifiable, even below the cap. An "
             "estimate can be stale or wrong, so it is a weaker cap. Unset keys "
-            "take the backend's defaults; amicus_review_changes_dry_run echoes review_changes "
-            "values."
+            "take the backend's defaults; each dry run echoes its verb's values."
         ),
     ),
     "timeout_seconds": ParamContract(
@@ -473,6 +510,14 @@ WorkspaceRootParam = Annotated[
 ]
 ExtraContextParam = Annotated[
     str | None, Field(description=PARAMETER_CONTRACTS["extra_context"].summary)
+]
+ContextPathsParam = Annotated[
+    list[Annotated[str, Field(min_length=1, max_length=CONTEXT_PATH_MAX_LENGTH)]] | None,
+    Field(
+        description=PARAMETER_CONTRACTS["context_paths"].summary,
+        min_length=1,
+        max_length=MAX_CONTEXT_PATHS,
+    ),
 ]
 InstructionsAppendParam = Annotated[
     str | None, Field(description=PARAMETER_CONTRACTS["instructions_append"].summary)

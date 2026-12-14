@@ -25,6 +25,7 @@ ACTIVE_TOOLS: tuple[str, ...] = (
 # its lifecycle marker (`_meta.DEPRECATED_TOOLS`), not a group of its own (#98). Nothing is
 # deprecated since #204; tests/test_dry_run.py holds the placement for the next one.
 FREE_TOOLS: tuple[str, ...] = (
+    "amicus_consult_dry_run",
     "amicus_review_changes_dry_run",
     "amicus_delegate_dry_run",
     "amicus_backends",

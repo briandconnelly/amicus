@@ -1373,6 +1373,12 @@ class DiffRedactor:
         # bleeds across files) and on any non-scan line (hunk/metadata boundaries end
         # a block — a real key body is contiguous within one hunk).
         self._in_key_block = False
+        # Whether the current file's first `@@` hunk header has been seen. `+++` and `---`
+        # are patch metadata only ahead of it; after it, a line that starts with either is
+        # file content that itself begins `++` or `--` (`++count;`, a `-- ` SQL comment),
+        # and skipping it would send a secret on that line unmasked. Reset by every
+        # `diff --git` header. A stream with no `@@` at all is read as it always was.
+        self._in_hunk = False
         # A staged-but-not-yet-applied disclosure event from the most recent `feed()`
         # call: ("withhold", path, 0) or ("mask", path, count) — `count` is unused
         # (0) for a withhold, kept only so the tuple shape is uniform (simpler typing
@@ -1392,6 +1398,7 @@ class DiffRedactor:
             self._current_path = _diff_path_from_header(line)
             self._source_file = _is_source_path(self._current_path)
             self._in_key_block = False  # never let a key block bleed across files
+            self._in_hunk = False
             self._skipping = bool(
                 SECRET_PATH_RE.search(spec) or SECRET_PATH_RE.search(self._current_path)
             )
@@ -1415,7 +1422,11 @@ class DiffRedactor:
                 return [line, "[redacted: secret-looking file not sent]"]
         if self._skipping:
             return []
-        body_line = line.startswith(("+", "-", " ")) and not line.startswith(("+++", "---"))
+        if line.startswith("@@"):
+            self._in_hunk = True
+        body_line = line.startswith(("+", "-", " ")) and (
+            self._in_hunk or not line.startswith(("+++", "---"))
+        )
         scan_line = body_line or line.startswith("Authorization:")
         if scan_line:
             # A labelled match may be exempted as a code reference only on a diff BODY

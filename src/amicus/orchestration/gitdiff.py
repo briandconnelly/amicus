@@ -9,6 +9,7 @@ from __future__ import annotations
 import contextlib
 import hashlib
 import io
+import math
 import os
 import re
 import signal
@@ -40,7 +41,38 @@ _WINDOWS_DRIVE_RE = re.compile(r"^[A-Za-z]:")
 #   core.fsmonitor=false -- never execute a repo-configured fsmonitor program. Index-refreshing
 #                           commands (diff, ls-files --others) otherwise spawn it in-process,
 #                           outside the agent sandbox (mirrors worktree.py's hardening).
-_GIT_HARDENING_FLAGS = ["-c", "core.quotepath=true", "-c", "core.fsmonitor=false"]
+#   color.ui / color.diff=false -- a repository whose config says `always` colors a diff even
+#                           into a pipe, and an escape sequence ahead of `diff --git` or of a
+#                           line's `+` hides both from the redactor: the file is neither
+#                           withheld nor masked.
+#   diff.submodule=short -- a gitlink is its one `Subproject commit` line. `log` and `diff`
+#                           would expand it into another repository's history or files,
+#                           rendered by a child git these flags do not reach.
+#   diff.noprefix / mnemonicPrefix / srcPrefix / dstPrefix -- pinned to git's `a/` and `b/`.
+#                           The redactor reads a file's path out of its `diff --git` header;
+#                           a configured prefix such as `foo` turns `id_rsa` into
+#                           `fooid_rsa`, which is not withheld, and any other one is
+#                           reported as part of the path.
+_GIT_HARDENING_FLAGS = [
+    "-c",
+    "core.quotepath=true",
+    "-c",
+    "core.fsmonitor=false",
+    "-c",
+    "color.ui=false",
+    "-c",
+    "color.diff=false",
+    "-c",
+    "diff.submodule=short",
+    "-c",
+    "diff.noprefix=false",
+    "-c",
+    "diff.mnemonicPrefix=false",
+    "-c",
+    "diff.srcPrefix=a/",
+    "-c",
+    "diff.dstPrefix=b/",
+]
 
 # The accepted `untracked` policies (kept in sync with schemas.Untracked at the API
 # boundary). _core validates its own inputs so a raw worker spec or future direct caller
@@ -159,6 +191,9 @@ def normalize_paths(paths: list[str] | None) -> list[str] | None:
     for path in paths:
         if path == "":
             raise InvalidPathsError("paths entries must not be empty")
+        if "\0" in path:
+            # No file name holds one, and argv cannot carry one: git would never be reached.
+            raise InvalidPathsError("path must not contain a NUL character")
         if path.startswith("-"):
             raise InvalidPathsError(f"path must not start with '-': {path!r}")
         if path.startswith(":"):
@@ -1175,6 +1210,108 @@ def _worktree_state_token(
         sep="\0",
         consume=_fold,
         excludes=excludes,
+    )
+
+
+def _index_tags(records: Iterator[str]) -> tuple[int, int]:
+    """Read ``git ls-files -v -z``: how many index entries it listed, and how many of them
+    git will not read from the working tree. Each record is a tag, a space and a path. A
+    lowercase tag is an assume-unchanged entry and ``S`` a skip-worktree one (a sparse
+    checkout's excluded file); for both, a diff serves the indexed blob, not the file."""
+    matched = cached = 0
+    for record in records:
+        if not record.strip("\0"):
+            continue
+        matched += 1
+        tag = record[:1]
+        cached += tag == "S" or tag.islower()
+    return matched, cached
+
+
+def gather_tree(cwd: str, paths: list[str] | None, *, timeout: int, max_bytes: int) -> DiffResult:
+    """Pack the working-tree content of the TRACKED files ``paths`` name, as git new-file
+    patches, for a consult's ``context_paths`` (#711, ADR 0057).
+
+    The patch is ``git diff <empty tree> -- <paths>``: every index entry the pathspecs match,
+    compared against nothing, so each file arrives whole with its working-tree bytes. Git
+    renders it, so the redactor, the byte accounting, the symlink rule (a link is its target
+    text, never the file behind it) and the binary rule (a notice, no bytes) are the ones a
+    review diff already has, and a file line that looks like a ``diff --git`` header cannot
+    be read as one: every content line arrives behind a ``+``.
+
+    Untracked files are never packed, ignored or not, and a tracked file deleted from the
+    working tree is absent. ``paths`` are pathspecs relative to the work tree's top level, as
+    a review's are (#684). Every entry must match at least one tracked file: a typo that
+    silently narrowed the pack would leave the model answering about less than was asked.
+
+    An entry that matches a skip-worktree or assume-unchanged file is refused too: git would
+    serve the indexed blob for it, not the file. A submodule is its one ``Subproject commit``
+    line, and color is off, both forced by ``_GIT_HARDENING_FLAGS`` whatever the repository
+    configures.
+
+    Nothing is cut here. ``truncated`` reports that the redacted pack passed ``max_bytes``,
+    ``diff_bytes`` is its whole size, and the caller refuses the run rather than send a
+    prefix. No snapshot is taken: files that change while git reads them are read as they
+    are at that moment."""
+    norm_paths = normalize_paths(paths)
+    if not norm_paths:
+        raise InvalidPathsError("context_paths must name at least one path")
+    if _git(cwd, ["rev-parse", "--is-inside-work-tree"], timeout).strip() != "true":
+        raise NotAGitRepoError("context_paths needs a working tree, and this repository has none")
+    cwd = _review_root(cwd, timeout)
+    # One listing per entry, so the refusal can name the entry that matched nothing. They
+    # share one deadline: up to MAX_CONTEXT_PATHS listings must not each get the whole timeout.
+    deadline = time.monotonic() + timeout
+    unmatched: list[str] = []
+    cached: list[str] = []
+    for path in norm_paths:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise RuntimeError(f"git ls-files timed out after {timeout}s")
+        matched, from_index = _run_git_lines(
+            ["ls-files", "-v", "-z", "--", path],
+            cwd=cwd,
+            env=_base_git_env(),
+            timeout=max(1, math.ceil(remaining)),
+            sep="\0",
+            consume=_index_tags,
+        )
+        if not matched:
+            unmatched.append(path)
+        elif from_index:
+            cached.append(path)
+    if unmatched:
+        named = ", ".join(repr(path) for path in unmatched)
+        raise InvalidPathsError(f"context_paths entries match no tracked file: {named}")
+    if cached:
+        # Refused, not packed: the pack is described as working-tree content, and for these
+        # git would send what the index holds, which may be absent from disk or long stale.
+        named = ", ".join(repr(path) for path in cached)
+        raise InvalidPathsError(
+            "context_paths entries match files git does not read from the working tree "
+            f"(skip-worktree or assume-unchanged): {named}"
+        )
+    diff_args = [
+        "diff",
+        "--no-ext-diff",
+        "--no-textconv",
+        "--end-of-options",
+        _empty_tree(cwd, timeout),
+        "--",
+        *norm_paths,
+    ]
+    summary = _summary(cwd, diff_args, timeout)
+    acc = _BoundedDiffAccumulator(max_bytes)
+    _stream_redacted_diff(cwd, diff_args, timeout, acc)
+    return DiffResult(
+        text=acc.text(),
+        summary=summary,
+        truncated=acc.truncated,
+        redacted_paths=acc.redacted_paths,
+        withheld_paths=acc.withheld_paths,
+        masked_paths=acc.masked_paths,
+        inline_masks=acc.inline_masks,
+        diff_bytes=acc.diff_bytes,
     )
 
 

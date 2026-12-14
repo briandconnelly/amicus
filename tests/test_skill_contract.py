@@ -1029,8 +1029,10 @@ def test_the_workspace_rule_is_checkable_and_claims_no_read_boundary():
 # are regrowth guards, not targets: raise one only with a reason recorded beside it.
 # #525: raised from 18_500 for the harness-plus-provider/id rule.
 # #455: raised from 18_800 for the unnamed-route rule, whose order lives in the reference.
+# #711: the plain-consult ceiling raised from 48_000 for `context_paths`, one paragraph in
+# active-workflows.md, which every paid call reads; the body stays inside its own ceiling.
 _BODY_CEILING = 19_100
-_PLAIN_CONSULT_CEILING = 48_000
+_PLAIN_CONSULT_CEILING = 48_800
 
 
 def test_the_skill_body_and_a_plain_consults_reads_stay_within_their_ceilings():
