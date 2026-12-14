@@ -79,7 +79,7 @@ async def test_a_boundary_failure_on_a_job_tool_names_that_tool(app, tmp_path):
         err = await _call(
             c,
             "amicus_job_status",
-            {"job_id": "a" * 32, "workspace_root": str(tmp_path), "wait_seconds": 99},
+            {"job_id": "a" * 32, "workspace_root": str(tmp_path), "wait_seconds": 999},
         )
         cursor = await _call(
             c, "amicus_job_list", {"workspace_root": str(tmp_path), "cursor": "not-a-cursor"}

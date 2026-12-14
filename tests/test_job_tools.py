@@ -22,6 +22,7 @@ from amicus.jobs import store as job_store_mod
 from amicus.jobs.store import DiscardOutcome, JobStore, ResultUnreadable
 from amicus.registry import BackendRegistry
 from amicus.schemas.fingerprint import RESULT_FORMAT
+from amicus.schemas.params import MAX_STATUS_WAIT_SECONDS
 
 # Linux's MAX_ARG_STRLEN: one argv element or environment string longer than this fails
 # the spawn with E2BIG there, while macOS limits only the total, so a test can pass on one
@@ -988,6 +989,60 @@ async def test_status_wait_ends_at_wait_seconds_while_running(app, tmp_path, mon
     assert 0.9 <= waited < 5, "a running job holds the call for wait_seconds, then returns"
 
 
+@pytest.mark.parametrize("tool", ["amicus_job_result", "amicus_job_consume_result"])
+async def test_a_result_read_waits_for_the_job_then_delivers(app, tmp_path, monkeypatch, tool):
+    """#724: one call waits for the job and fetches it."""
+    monkeypatch.setenv("FAKE_CODEX_SLEEP", "1")
+    ws = {"workspace_root": str(tmp_path)}
+    async with Client(app) as c:
+        job_id = await _start(c, tmp_path)
+        began = time.monotonic()
+        body = (
+            await c.call_tool(tool, {"job_id": job_id, "wait_seconds": 20, **ws})
+        ).structured_content
+        waited = time.monotonic() - began
+    assert body["ok"] is True and body["tool"] == "amicus_consult"
+    assert waited < 15, "the wait ends when the job does"
+
+
+@pytest.mark.parametrize("tool", ["amicus_job_result", "amicus_job_export_diff"])
+async def test_a_result_read_wait_that_runs_out_is_job_running(app, tmp_path, monkeypatch, tool):
+    monkeypatch.setenv("FAKE_CODEX_SLEEP", "10")
+    ws = {"workspace_root": str(tmp_path)}
+    args: dict = {"path": str(tmp_path / "out.patch")} if tool == "amicus_job_export_diff" else {}
+    async with Client(app) as c:
+        job_id = await _start(c, tmp_path)
+        began = time.monotonic()
+        res = await c.call_tool(
+            tool, {"job_id": job_id, "wait_seconds": 1, **ws, **args}, raise_on_error=False
+        )
+        waited = time.monotonic() - began
+        await c.call_tool("amicus_job_cancel", {"job_id": job_id, **ws})
+    assert res.structured_content["error"]["code"] == "job_running"
+    assert 0.9 <= waited < 5
+    assert not (tmp_path / "out.patch").exists()
+
+
+async def test_a_status_wait_reports_progress(app, tmp_path, monkeypatch):
+    """#724: a long hold sends progress, so a host that resets its timeout on it survives."""
+    monkeypatch.setenv("FAKE_CODEX_SLEEP", "10")
+    ws = {"workspace_root": str(tmp_path)}
+    seen: list[tuple[float, float | None]] = []
+
+    async def on_progress(progress, total, message):
+        seen.append((progress, total))
+
+    async with Client(app) as c:
+        job_id = await _start(c, tmp_path)
+        await c.call_tool(
+            "amicus_job_status",
+            {"job_id": job_id, "wait_seconds": 3, **ws},
+            progress_handler=on_progress,
+        )
+        await c.call_tool("amicus_job_cancel", {"job_id": job_id, **ws})
+    assert seen and all(total == 3.0 and 0 < done <= 3.0 for done, total in seen)
+
+
 async def test_status_wait_does_not_hold_a_missing_job(app, tmp_path):
     began = time.monotonic()
     async with Client(app) as c:
@@ -1021,7 +1076,7 @@ async def test_status_wait_does_not_hold_a_foreign_running_record(
     assert waited < 3, "a record amicus does not own is reported at once, never waited on"
 
 
-@pytest.mark.parametrize("wait", [-1, 51])
+@pytest.mark.parametrize("wait", [-1, MAX_STATUS_WAIT_SECONDS + 1])
 async def test_status_wait_out_of_range_is_invalid(app, tmp_path, wait):
     async with Client(app) as c:
         res = await c.call_tool(
@@ -1236,7 +1291,7 @@ async def test_each_job_tool_failure_is_on_that_tools_published_row(
         seen = []
         status = await c.call_tool(
             "amicus_job_status",
-            {"job_id": "a" * 32, "wait_seconds": 99, **ws},
+            {"job_id": "a" * 32, "wait_seconds": 999, **ws},
             raise_on_error=False,
         )
         seen.append(("amicus_job_status", status.structured_content["error"]["code"]))
@@ -1352,7 +1407,7 @@ async def test_error_backend_null_and_the_details_projection_stay(app, tmp_path)
     async with Client(app) as c:
         res = await c.call_tool(
             "amicus_job_status",
-            {"job_id": "a" * 32, "workspace_root": str(tmp_path), "wait_seconds": 99},
+            {"job_id": "a" * 32, "workspace_root": str(tmp_path), "wait_seconds": 999},
             raise_on_error=False,
         )
     err = res.structured_content["error"]

@@ -101,9 +101,15 @@ which case you are in.
 5. Branch on the *fetched envelope's* own `ok`. A `done` job can hold a stored error
    (`result_ok: false`) — see [reading results](reading-results.md).
 
-To wait without spending turns on it, pass `wait_seconds` (up to 50 s) to `amicus_job_status`.
+To wait without spending turns on it, pass `wait_seconds` (up to 600 s) to `amicus_job_status`.
+Up to 50 s is safe on any host; pass more only when you know your host's tool-call timeout
+allows it. amicus sends progress notifications while it waits, which keeps the call alive on
+hosts that reset their timeout on progress.
 The call holds while the job is `running` and returns as soon as it is terminal, or when the wait
 runs out with the job still running.
+`amicus_job_result`, `amicus_job_consume_result` and `amicus_job_export_diff` take the same
+`wait_seconds`, so one call can wait for a job and then fetch or export it; if the wait runs out
+first they return `job_running`, which then means only that the job is still going.
 A call with a positive `wait_seconds` is itself the wait, so call again at once if it returns
 `running`; with `wait_seconds` 0 or omitted, honor `poll_after_ms` as before.
 If your client's MCP request timeout is shorter than the wait, that one status call fails at the
