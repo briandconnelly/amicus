@@ -139,7 +139,8 @@ def _task_map_unreadable(meta: Any, arguments: dict[str, Any], errno: int | None
         repair_arguments=arguments,
         repair_alternative=(
             "Retry amicus_job_list with these arguments after retry_after_ms; it is free. "
-            "Omit task_id to list this workspace's jobs without reading the index."
+            "Omitting task_id lists this workspace's jobs even when the index cannot be "
+            "read, without their task_id annotations."
         ),
     )
 

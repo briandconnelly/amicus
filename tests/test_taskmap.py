@@ -63,7 +63,13 @@ def test_a_failed_replace_leaves_the_damaged_map_in_place(tmp_path, monkeypatch)
     monkeypatch.setattr(Path, "replace", _fail)
     with pytest.raises(OSError, match="No space"):
         TaskJobMap(path).record("t", "j")
+    with pytest.raises(OSError, match="No space"):
+        TaskJobMap(path).record("t", "j")
     assert path.read_bytes() == b"{not json"
+    assert [b.read_bytes() for b in tmp_path.glob("tasks.json.corrupt-*")] == [b"{not json"]
+    monkeypatch.undo()
+    TaskJobMap(path).record("t", "j")
+    assert TaskJobMap(path).entries() == {"t": "j"}
     assert [b.read_bytes() for b in tmp_path.glob("tasks.json.corrupt-*")] == [b"{not json"]
 
 

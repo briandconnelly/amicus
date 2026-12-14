@@ -28,7 +28,7 @@ this package) but the SDK's own store API requires a ``cwd`` for every existence
 there is no coupling that is both correct and decoupled from the persisted shape. So this
 prunes by a bounded, oldest-first eviction instead: entries are written in insertion order
 (the JSON object key order, no longer alphabetically sorted) and, once a new task_id would
-push the map past MAX_ENTRIES, the oldest insertions are dropped first. Re-recording a
+push the map past MAX_ENTRIES, the oldest first insertions are dropped first. Re-recording a
 task_id already present updates its job without refreshing its position.
 
 The bound counts distinct task_ids recorded, not jobs in flight (#680). Every tasked call
@@ -141,7 +141,13 @@ class TaskJobMap:
 
     def _preserve_damaged(self) -> Path:
         """Hard-link the damaged map to a new unique name beside it, never overwriting one
-        and never removing the live path, so a failed replace still leaves it in place."""
+        and never removing the live path, so a failed replace still leaves it in place. A
+        copy already linked to the same file is reused, so repeated failed records do not
+        pile up links to one inode."""
+        for existing in self._path.parent.glob(f"{self._path.name}.corrupt-*"):
+            with contextlib.suppress(OSError):
+                if existing.samefile(self._path):
+                    return existing
         while True:
             backup = self._path.with_name(f"{self._path.name}.corrupt-{time.time_ns()}")
             try:
