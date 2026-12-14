@@ -621,6 +621,7 @@ async def test_job_list_filters_are_advertised():
         "job_id",
         "workspace_root",
         "detail",
+        "wait_seconds",
     }
     assert set(by_name["amicus_job_cancel"].input_schema["properties"]) == {
         "job_id",

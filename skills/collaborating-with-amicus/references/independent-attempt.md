@@ -48,7 +48,8 @@ Synthesis itself is governed by [reading results](reading-results.md) → Rules.
    design or answer, `amicus_delegate_async` for an implementation. The start is the paid call;
    do not poll for the result yet.
 4. Produce and finalize your own attempt in full, before any call that can return the backend's.
-5. Only then poll and fetch, per [sync vs async](sync-vs-async.md).
+5. Only then wait for and fetch the result, per [sync vs async](sync-vs-async.md): poll, or
+   pass the fetch or export a positive `wait_seconds`.
 6. Run the contact check from the rules above before comparing. It is the one free check for
    contact after the fact.
 7. Compare assumptions, evidence, trade-offs, and failure modes. Verify the load-bearing

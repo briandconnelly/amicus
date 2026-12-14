@@ -57,7 +57,8 @@ DESCRIPTION_PARTS: dict[str, dict[str, str]] = {
     "amicus_consult_async": {
         "what": (
             "Async twin of amicus_consult: returns a job handle immediately; poll "
-            "amicus_job_status while status is running, then read amicus_job_result."
+            "amicus_job_status while status is running, then read amicus_job_result, or give "
+            "amicus_job_result a wait_seconds to wait and read in one call."
         ),
         "egress": _EGRESS,
         "spend": "Starting a job commits to spend.",

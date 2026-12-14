@@ -69,7 +69,8 @@ DESCRIPTION_PARTS: dict[str, dict[str, str]] = {
     "amicus_review_changes_async": {
         "what": (
             "Async twin of amicus_review_changes: returns a job handle; poll "
-            "amicus_job_status while status is running, then read amicus_job_result."
+            "amicus_job_status while status is running, then read amicus_job_result, or give "
+            "amicus_job_result a wait_seconds to wait and read in one call."
         ),
         "egress": "Same egress.",
         "spend": "Starting a job commits to spend.",
@@ -98,7 +99,8 @@ DESCRIPTION_PARTS: dict[str, dict[str, str]] = {
     "amicus_adversarial_review_async": {
         "what": (
             "Async twin of amicus_adversarial_review: returns a job handle; poll "
-            "amicus_job_status while status is running, then read amicus_job_result."
+            "amicus_job_status while status is running, then read amicus_job_result, or give "
+            "amicus_job_result a wait_seconds to wait and read in one call."
         ),
         "egress": "Same egress and feature gate.",
         "empty_scope": _ADV_EMPTY_SCOPE,

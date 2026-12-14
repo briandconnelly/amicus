@@ -15,7 +15,10 @@ These are this file's own:
   terminal error instead of polling again.
 - **While `status == "running"`, wait at least the returned `poll_after_ms` before the next
   poll, or pass `amicus_job_status` a positive `wait_seconds`, which is itself the wait: when
-  that call returns `running`, call again at once.**
+  that call returns `running`, call again at once.** `amicus_job_result` and
+  `amicus_job_export_diff` take the same `wait_seconds`; a `job_running` from one of them after
+  a positive wait is the same signal, so repeat that call at once, ignoring its
+  `retry_after_ms`.
 - **Fetch a job's result in the same turn `amicus_job_status` reports it terminal**, rather
   than leaving it to expire or to fill the per-workspace cap.
 - **Take a delegate job's result with `amicus_job_export_diff` before any
@@ -38,6 +41,11 @@ The default leaves a review little margin. A review of a few hundred lines at me
 been reported to take two to four minutes on `codex` ([#84](https://github.com/briandconnelly/amicus/issues/84)): inside the 300s default,
 but close enough that a slower draw is lost with it. For an unkeyed sync review of more than a
 small diff, raise `timeout_seconds` toward its ceiling, or use a form that keeps the result.
+Your host's own tool-call limit bounds a sync call too, and it counts the whole call, not only
+the deadline: on Codex 0.177.4, which cancels a tool call at 300 s
+(docs/HOST-TOOL-TIMEOUTS.md in the amicus repository), even the default deadline can outlast the
+host, and a cancelled unkeyed call loses its work. On Codex, prefer `_async` or an
+`idempotency_key` for anything that may run past about four and a half minutes.
 
 Prefer `_async`, or a sync call with an `idempotency_key`, for:
 
@@ -86,10 +94,14 @@ which case you are in.
    with the same `job_id` and absolute `workspace_root`, which returns the stored result for
    `done` and the terminal error for any other status, then go to step 5. A handle carries no
    `result_available`, so step 4's branches are for `amicus_job_status` responses only. Otherwise
-   wait at least the returned `poll_after_ms`, then call `amicus_job_status` with the same
-   `job_id` and the same absolute `workspace_root`.
-3. **While `status` is `running`**, honor each new `poll_after_ms` and poll again, or poll with
-   a positive `wait_seconds` and call again at once.
+   the job is running: go to step 3, which offers either a status poll or a waiting fetch,
+   always with the same `job_id` and the same absolute `workspace_root`.
+3. **While `status` is `running`** (from the handle or a poll), honor each new `poll_after_ms`
+   and poll again, or poll with a positive `wait_seconds` and call again at once. Instead of
+   polling, including straight from a running handle, you may call the step-4
+   fetch (`amicus_job_result`, or `amicus_job_export_diff` for a delegate) with a positive
+   `wait_seconds`: it waits, then delivers. If it returns `job_running`, the wait ran out and the
+   job is still going; repeat the same call at once.
 4. **Once `status` is terminal** — `done`, `failed`, `cancelled`, or `timeout` — stop polling and
    branch:
    - `done` with `result_available: true` → fetch it. For a delegate, fetch it by exporting its
@@ -101,13 +113,30 @@ which case you are in.
 5. Branch on the *fetched envelope's* own `ok`. A `done` job can hold a stored error
    (`result_ok: false`) — see [reading results](reading-results.md).
 
-To wait without spending turns on it, pass `wait_seconds` (up to 50 s) to `amicus_job_status`.
+To wait without spending turns on it, pass `wait_seconds` (up to 600 s) to `amicus_job_status`.
+Up to 50 s fits a host on the common 60 s request timeout; pass more only when you know your
+host's tool-call timeout allows it, and less on a host with a shorter one. The host's limit
+covers the whole call, including the lookup before the wait and the fetch or export after it,
+so leave a margin. Measured defaults (docs/HOST-TOOL-TIMEOUTS.md in the amicus repository):
+Claude Code 2.1.346 held a 610 s call, so a 600 s wait fit it there; Codex 0.177.4 cancels a
+tool call at 300 s, so on Codex pass at most about 280 s unless amicus's `tool_timeout_sec` in
+its Codex config is raised. amicus sends progress notifications while it waits; they may help a
+client that resets its timer on them, but Claude Code needed none through 610 s, and Codex's
+limit held even when they arrived.
 The call holds while the job is `running` and returns as soon as it is terminal, or when the wait
 runs out with the job still running.
+`amicus_job_result` and `amicus_job_export_diff` take the same `wait_seconds`, so one call can
+wait for a job and then fetch or export it; if the wait runs out first they return
+`job_running`, which then means only that the job is still going: repeat the same call at once,
+ignoring that envelope's `retry_after_ms`. `amicus_job_consume_result` takes no wait, because a
+consume still holding when its client gave up would delete a result nobody received.
 A call with a positive `wait_seconds` is itself the wait, so call again at once if it returns
 `running`; with `wait_seconds` 0 or omitted, honor `poll_after_ms` as before.
-If your client's MCP request timeout is shorter than the wait, that one status call fails at the
-client and the job is unaffected; pass a smaller `wait_seconds`.
+If your client's MCP request timeout is shorter than the wait, that one call fails at the client
+and the job keeps running; pass a smaller `wait_seconds`. For a status call nothing else changes.
+A fetch or export that finishes after its client gave up still counts as delivered, so the
+result becomes evictable by the per-workspace cap (re-read it promptly with `amicus_job_result`)
+and an export's file is still written.
 Never wait by reading or watching amicus's job store from a shell: its files skip the delivery
 checks `amicus_job_result` applies, and their layout is not a contract.
 

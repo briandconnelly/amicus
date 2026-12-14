@@ -22,6 +22,15 @@ per-change, as its own lead says.
 
 ### Added
 
+- **Surface:** a job wait can now hold one call until a long job finishes (#724).
+  `wait_seconds` accepts up to 600 s, the sync tools' ceiling, instead of 50 s; 50 s stays the
+  value that fits the common 60 s request timeout, and a larger one is for hosts whose tool-call
+  timeout allows it. amicus sends progress notifications while it waits, to a client that asked
+  for them. `amicus_job_result` and
+  `amicus_job_export_diff` take the same `wait_seconds`, so a finished job is waited for and
+  fetched or exported in one call; a wait that runs out returns `job_running` as before, and the
+  caller repeats the call at once. `amicus_job_consume_result` takes no wait, so a consume is never held long enough to
+  outlive a client's timeout and delete a result it did not receive. The default stays 0 everywhere.
 - **Surface:** `amicus_consult` and `amicus_consult_async` take `context_paths`, and a new free
   tool, `amicus_consult_dry_run`, previews a consult (#711, ADR 0057). `context_paths` names
   tracked files (1 to 64 repo-relative paths, directories or globs) that amicus packs into the
@@ -71,6 +80,21 @@ per-change, as its own lead says.
   `meta.backend_details.budget_basis`.
 
 ### Changed
+
+- **Surface:** the four `_async` tool descriptions now name the one-call path: give
+  `amicus_job_result` (or, for a delegate, `amicus_job_export_diff`) a `wait_seconds` to wait and
+  read in one call, rather than only polling `amicus_job_status` first (#724 follow-up).
+
+- A stalled progress notification no longer delays noticing that a job finished. Job waits and
+  the sync tools used to block their poll loop for up to 5 s per report; reports now go out one
+  at a time in the background, and an in-flight report is cancelled when the wait ends
+  (#724 follow-up).
+
+- `docs/HOST-TOOL-TIMEOUTS.md` records measured tool-call limits: Claude Code 2.1.346 held a 610 s
+  call, and Codex 0.177.4 cancels at 300 s whether or not progress arrives; its per-server
+  `tool_timeout_sec` sets that limit (a 20 s override was measured). The skill's polling
+  reference now gives those values in place of an unmeasured caveat, and warns that on Codex
+  even a sync call at its default deadline can outlast the host (#724 follow-up).
 
 - `docs/claude-help/2.1.346/` records the `--help` of Claude Code 2.1.346, which every 2.x
   release already satisfied: it differs from the 2.1.337 capture only in a new

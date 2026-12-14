@@ -557,7 +557,26 @@ an agent reading only the schema sees that `estimate` trades away part of the ca
 rather than reading it as a free upgrade. Measured on the wire. MEASURED and BUDGET both move
 up by the 410 bytes, so the budget keeps no headroom.
 
-The schema-94 raise (+7793 bytes on every profile: all 125408 -> 133201) is #711, a consult's
+The schema-94 raise (+757 bytes on every profile: all 125408 -> 126165) is #724, which lets a
+job read wait up to 600 s and fetch in the same call. Most of it, about 580 bytes, is the
+`wait_seconds` property newly carried by amicus_job_result and amicus_job_export_diff, roughly
+290 bytes each; amicus_job_consume_result deliberately takes none, since a consume outliving its
+client would delete a result nobody received. The rest is that property's description naming
+the 50 s value that fits a 60 s timeout and a clause on the status, result and export
+descriptions. A first draft, which explained the progress keepalive in every copy of the
+property and put the wait on consume too, cost about 1600 bytes; the keepalive is now stated
+once, in the polling reference. Measured on the wire. MEASURED and BUDGET both move up by the
+757 bytes, so the budget keeps no headroom.
+
+The schema-95 raise (+271 bytes on every profile: all 126165 -> 126436) is the #724 follow-up:
+the four `_async` tool descriptions now name the one-call path #724 added, rather than only
+poll-then-fetch. The consult, review and adversarial-review twins each gain ", or give
+amicus_job_result a wait_seconds to wait and read in one call" (71 bytes each), and the delegate
+twin gains "; either takes a wait_seconds to wait and read in one call" (58 bytes) after naming
+both of its read tools. Measured on the wire. MEASURED and BUDGET both move up by the 271 bytes,
+so the budget keeps no headroom.
+
+The schema-96 raise (+7793 bytes on every profile: all 126436 -> 134229) is #711, a consult's
 `context_paths` and its preview (ADR 0057). 6955 of it is one new tool, amicus_consult_dry_run,
 and the comma that joins it: an input schema that repeats a consult's own parameters, the
 closed `backend_options` object included, as every tool's does; an outputSchema of fourteen
@@ -583,10 +602,10 @@ from tests.conftest import spawned_server_env
 from amicus import manifest
 
 MEASURED: dict[str, int] = {
-    "all": 133201,
-    "codex": 133209,
-    "codex-pi": 133201,
-    "claude": 133201,
+    "all": 134229,
+    "codex": 134237,
+    "codex-pi": 134229,
+    "claude": 134229,
 }
 # The budget is a literal, not MEASURED rounded up to the next kilobyte as it was until
 # 2026-09-14. The rounding left up to 1 KB of growth per bucket that no PR had to own, and
@@ -596,10 +615,10 @@ MEASURED: dict[str, int] = {
 # Any growth now fails until a PR raises BUDGET and says why; a shrink passes and shows as
 # drift against MEASURED. Raising one means re-measuring and moving both.
 BUDGET: dict[str, int] = {
-    "all": 133201,
-    "codex": 133209,
-    "codex-pi": 133201,
-    "claude": 133201,
+    "all": 134229,
+    "codex": 134237,
+    "codex-pi": 134229,
+    "claude": 134229,
 }
 
 

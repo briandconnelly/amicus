@@ -44,6 +44,7 @@ everyone working in the repository.
 | How a release is cut | [`docs/RELEASING.md`](docs/RELEASING.md) |
 | How a new codex minor becomes supported | [`docs/UPGRADING-CODEX.md`](docs/UPGRADING-CODEX.md) |
 | How new pi, claude, fastmcp and mcp releases become issues | [`docs/WATCHING.md`](docs/WATCHING.md) |
+| How long Claude Code and Codex let one tool call run, and how to re-measure it | [`docs/HOST-TOOL-TIMEOUTS.md`](docs/HOST-TOOL-TIMEOUTS.md) |
 | How a `FINGERPRINT` bump regenerates its test pins | [`scripts/regenerate_fingerprint_pins.py`](scripts/regenerate_fingerprint_pins.py) (its docstring) |
 | Every environment variable, its meaning and default | [`docs/CONFIGURATION.md`](docs/CONFIGURATION.md) |
 | The router skill an agent loads to call amicus | [`skills/collaborating-with-amicus/`](skills/collaborating-with-amicus/) |
