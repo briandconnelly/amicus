@@ -67,9 +67,10 @@ def deadline_advisory(
         return None
     return (
         f"This previewed call's prompt size or reasoning effort may exceed the "
-        f"{timeout_seconds}s synchronous deadline; narrow the input, raise "
-        f"timeout_seconds, or call {async_tool}: a background job is polled instead of "
-        "terminated and runs to its own deadline (AMICUS_JOB_MAX_SECONDS)."
+        f"{timeout_seconds}s synchronous deadline; narrow the input or call {async_tool}: "
+        "a background job is polled instead of terminated and runs to its own deadline "
+        "(AMICUS_JOB_MAX_SECONDS). Raising timeout_seconds helps only within the host's own "
+        "tool-call limit (Codex: 300 s by default), which can cut a sync call off first."
     )
 
 

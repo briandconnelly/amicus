@@ -92,6 +92,9 @@ per-change, as its own lead says.
   a host's own tool-call limit also bounds a sync call (Codex cancels at 300 s by default) and
   that an unkeyed call cut off that way loses its work; the parameter contract adds that, per
   the code, the host's cancellation returns no amicus envelope (part of #733). Behaviour is unchanged.
+- **Surface:** the dry-run deadline advisory and the `timeout` repair text no longer offer raising
+  `timeout_seconds` as an unqualified fix: they now say it helps only within the host's own
+  tool-call limit (Codex: 300 s by default) and lead with the `_async` twin (part of #733).
 - **Surface:** the four `_async` tool descriptions now name the one-call path: give
   `amicus_job_result` (or, for a delegate, `amicus_job_export_diff`) a `wait_seconds` to wait and
   read in one call, rather than only polling `amicus_job_status` first (#724 follow-up).

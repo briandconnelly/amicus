@@ -323,6 +323,11 @@ def test_clamp_and_deadline_advisory():
     text = _prepare.deadline_advisory(True, 10, "high", 300, "amicus_review_changes_async")
     assert text and "amicus_review_changes_async" in text and "300s" in text
     assert "narrow the input" in text and "AMICUS_JOB_MAX_SECONDS" in text and "M2" not in text
+    # #733: on a host whose tool-call limit is under the deadline, raising timeout_seconds
+    # cannot help, so the advisory never offers it unqualified.
+    assert "raise timeout_seconds" not in text
+    assert "Raising timeout_seconds helps only within the host's own tool-call limit" in text
+    assert "Codex: 300 s" in text
     assert _prepare.deadline_advisory(True, 200_000, None, 300, "amicus_delegate_async")
 
 
