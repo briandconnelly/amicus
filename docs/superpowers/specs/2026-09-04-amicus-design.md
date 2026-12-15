@@ -124,7 +124,7 @@ Codex `transfer` deferred.
 |---|---|---|---|---|
 | `backend` (required enum), `workspace_root`, `model`, `reasoning_effort`, `timeout_seconds`, `detail`, `idempotency_key` (async only until ADR 0020) | ✓ | ✓ | ✓ | ✓ |
 | `extra_context` | ✓ | ✓ | ✓ | – |
-| `context_paths` | ✓ | – | – | – |
+| `context_paths` | ✓ | – | ✓ (ADR 0058) | – |
 | `instructions_append` (codex `developer_instructions`, claude `system_prompt_append`) | ✓ | ✓ | **–** (fixed critic stance is the product) | **–** (edits files) |
 | `scope`, `base`, `commit`, `paths`, `untracked` | – | ✓ | ✓ (optional attached diff, as today) | – |
 | `focus` | – | ✓ (as today) | ✓ | – |
