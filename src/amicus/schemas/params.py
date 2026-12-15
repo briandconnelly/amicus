@@ -418,7 +418,8 @@ PARAMETER_CONTRACTS: dict[str, ParamContract] = {
             "The shape is the same either way. detail selects what the call delivers, not "
             "what is kept: the job record keeps the whole answer whichever you ask for, until "
             "it expires, the per-workspace cap evicts it once returned, or "
-            "amicus_job_consume_result removes it."
+            "amicus_job_consume_result removes it. An expired record is removed on a later "
+            "job call, not by a daemon, so it can stay on disk past AMICUS_JOB_TTL."
         ),
     ),
     "query": ParamContract(

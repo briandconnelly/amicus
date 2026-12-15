@@ -609,6 +609,24 @@ description, the `instructions` output property and its description, which is ke
 says when the field is present, and one clause of the tool description. The text itself is
 not in tools/list. Measured on the wire. MEASURED and BUDGET both move up by the 525 bytes, so
 the budget keeps no headroom.
+
+The schema-102 raise (+935 bytes on every profile: all 135532 -> 136467) makes each paid
+tool's disclosures stand on its own description, which is what a host shows at an approval
+prompt. It is 1559 bytes of additions less 624 saved. The additions: the three `_async` twins
+that said "Same egress." or "Same egress and feature gate." now state both in full, as their
+sync tools do; the review, adversarial and delegate descriptions say that a backend with read
+access reads files itself, outside what amicus gathered and redacted, which only the consult
+said; both review egress lists name `focus`, which was sent and unlisted; the three sync
+tools that did not name their twin for a long call now do; the adversarial twin gains the job
+deadline and the commits-to-spend sentence the other three twins carry; and both
+amicus_review_changes tools carry pi's `.pi/commands/` rename, which pi's contract says a
+review causes. The saving is `tools/_resolve.RECORD_RETENTION`, 335 bytes down to 257 on each
+of the eight paid tools: it keeps every term ADR 0035 names (the whole answer whatever
+`detail` delivered, best-effort redaction, that it can quote inputs, and the three ways a
+record goes) and moves the lazy-expiry note to the `detail` contract at amicus://params, which
+is not in tools/list. The adversarial feature gate also loses "in v1" and "listed in every
+profile". Measured on the wire. MEASURED and BUDGET both move up by the 935 bytes, so the
+budget keeps no headroom.
 """
 
 from __future__ import annotations
@@ -619,10 +637,10 @@ from tests.conftest import spawned_server_env
 from amicus import manifest
 
 MEASURED: dict[str, int] = {
-    "all": 135532,
-    "codex": 135540,
-    "codex-pi": 135532,
-    "claude": 135532,
+    "all": 136467,
+    "codex": 136475,
+    "codex-pi": 136467,
+    "claude": 136467,
 }
 # The budget is a literal, not MEASURED rounded up to the next kilobyte as it was until
 # 2026-09-14. The rounding left up to 1 KB of growth per bucket that no PR had to own, and
@@ -632,10 +650,10 @@ MEASURED: dict[str, int] = {
 # Any growth now fails until a PR raises BUDGET and says why; a shrink passes and shows as
 # drift against MEASURED. Raising one means re-measuring and moving both.
 BUDGET: dict[str, int] = {
-    "all": 135532,
-    "codex": 135540,
-    "codex-pi": 135532,
-    "claude": 135532,
+    "all": 136467,
+    "codex": 136475,
+    "codex-pi": 136467,
+    "claude": 136467,
 }
 
 

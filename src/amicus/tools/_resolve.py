@@ -22,10 +22,17 @@ FREE_MARKER = "Free — no model call."
 # where the spend is: the record keeps the answer whatever `detail` delivered it, and an
 # answer can quote the caller's inputs (ADR 0035).
 RECORD_RETENTION = (
-    "The job record keeps the whole answer — best-effort secret-redacted, and it can quote "
-    "your inputs — whatever `detail` delivered, until it expires (AMICUS_JOB_TTL, default "
-    "24h; an expired record is removed on a later job call, not by a daemon), "
-    "the per-workspace cap evicts it once returned, or amicus_job_consume_result removes it."
+    "The job record keeps the whole answer (best-effort secret-redacted; it can quote your "
+    "inputs) whatever `detail` delivered, until AMICUS_JOB_TTL (default 24h) expires it, the "
+    "per-workspace cap evicts it once returned, or amicus_job_consume_result removes it."
+)
+# What a tool's egress list cannot enumerate: a backend that has a read tool reads files on
+# its own, and what it reads is not what amicus gathered, so amicus's redaction never saw
+# it. On every paid tool whose backend can have read access, from this one constant, so the
+# list of what amicus sends cannot read as the whole of what leaves the machine.
+BACKEND_READS = (
+    "A backend with read access can also read files itself, unredacted, in and beyond the "
+    "workspace."
 )
 # pi's startup side effect on the workspace it runs in. One constant, so a tool that runs
 # pi there cannot disclose it on one twin and not the other (#697).

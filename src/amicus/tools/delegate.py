@@ -30,6 +30,15 @@ if TYPE_CHECKING:  # pragma: no cover
     from amicus.config import Settings
     from amicus.registry import BackendRegistry
 
+# One egress statement and one feature gate for the pair: a host may show the twin's
+# description alone, so "Same egress and feature gate." disclosed nothing there. A delegate
+# backend always reads: the worktree is what it works on.
+_FEATURE_GATE = "codex, pi (feature delegate); pi has no OS sandbox or network block."
+_EGRESS = (
+    "Egress: sends task raw to the backend's provider, and the backend reads the worktree "
+    "and can read files beyond it, unredacted; a backend sandbox may also write the OS temp "
+    "roots, which are neither in the diff nor cleaned up."
+)
 # Each description as named parts (see `_resolve.describe`), so the twins can be compared.
 DESCRIPTION_PARTS: dict[str, dict[str, str]] = {
     "amicus_delegate": {
@@ -37,13 +46,14 @@ DESCRIPTION_PARTS: dict[str, dict[str, str]] = {
             "`backend` implements `task` in a throwaway git worktree seeded from tracked "
             "state and returns the diff, which amicus does not apply."
         ),
-        "feature_gate": ("codex, pi (feature delegate); pi has no OS sandbox or network block."),
-        "egress": (
-            "Egress: sends task raw to the backend's provider; a backend sandbox may also "
-            "write the OS temp roots, which are neither in the diff nor cleaned up."
-        ),
+        "feature_gate": _FEATURE_GATE,
+        "egress": _EGRESS,
         "job": "Recorded as a job (meta.job_id).",
         "retention": _resolve.RECORD_RETENTION,
+        "prefer_async": (
+            "Prefer amicus_delegate_async for all but a small task: implementation work can "
+            "exceed the deadline."
+        ),
     },
     "amicus_delegate_async": {
         "what": (
@@ -52,7 +62,8 @@ DESCRIPTION_PARTS: dict[str, dict[str, str]] = {
             "a new file) or amicus_job_result; either takes a wait_seconds to wait and read in "
             "one call."
         ),
-        "egress": "Same egress and feature gate.",
+        "feature_gate": _FEATURE_GATE,
+        "egress": _EGRESS,
         "spend": "Starting a job commits to spend.",
         "retention": _resolve.RECORD_RETENTION,
         "deadline": (
