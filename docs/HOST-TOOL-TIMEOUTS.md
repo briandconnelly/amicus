@@ -21,15 +21,32 @@ tool_timeout_sec = 660
 ```
 
 If the config already has an `[mcp_servers.amicus]` table, add the key to it.
-Only the 20 s override was measured; that 660 s is honored is inferred from it, not observed.
+The probes measured 20 s and 5 s overrides.
+The example's 660 s setting is inferred from those measurements.
 The same limit bounds amicus's sync tools on Codex, whose default 300 s deadline plus its 30 s grace window can outlast the host (#733).
-When the host cancels an unkeyed sync call, amicus treats that as the caller stopping and cancels the job, so its work is lost; a keyed call's job keeps running and stays recoverable (ADR 0020).
-That outcome is read from `await_job_result` in `src/amicus/jobs/lifecycle.py` and its unit test; a real amicus call cut off by Codex has not been observed.
-amicus cannot see a host's `tool_timeout_sec`, so it neither clamps nor warns: the `timeout_seconds` parameter description and the server instructions carry the advice instead.
-Both hosts sent a progress token with every call.
+Both hosts sent a progress token with every call to the standalone sleep probe listed below.
 Neither environment set `MCP_TOOL_TIMEOUT`, and neither config set a tool timeout, so these are the defaults.
 
 The runs were, per host: Claude Code 70 s and 130 s without progress, 130 s with progress, and 610 s without progress, all completed; Codex 70 s with and without progress and 130 s with progress, completed, then 610 s without progress and 330 s with progress, both cancelled at 300 s, and 30 s under a 20 s `tool_timeout_sec`, cancelled at 20 s.
+
+## What happens to an amicus job
+
+For #733, Codex CLI 0.177.4's app-server called amicus over stdio at merge commit `9c61542f`, with a deliberately slow fake backend.
+At the default 300 s limit, Codex returned `timed out awaiting tools/call after 300s` for both an unkeyed and a keyed `amicus_consult` call.
+The caller received a host error in place of the amicus envelope and its repair instructions.
+The unkeyed job became `cancelled`, and `amicus_job_result` returned `job_cancelled`.
+The keyed job was still running after the cutoff and later returned a successful result through `amicus_job_result`.
+
+With `tool_timeout_sec=5`, both `amicus_delegate` workers edited their worktrees before Codex timed out.
+Exporting the unkeyed job's diff returned `job_cancelled`, while the keyed job completed and its result included the diff.
+Under the same limit, `amicus_consult_async` returned a job handle promptly and its result was fetched after about 18 s.
+
+For work that may outlast the host limit, start with the matching `_async` tool or supply an `idempotency_key` to the sync call.
+After a keyed sync call is cut off, use `amicus_job_list` to find the job and `amicus_job_result` to fetch its result (ADR 0020).
+Repeating the exact keyed sync call also reattaches without starting a new run while the key and job are retained, though the new wait can hit the same host limit.
+Codex controls `tool_timeout_sec`.
+amicus uses its own deadline and documents the host limit in its tool help, since it cannot read the host's configured value.
+Raising `timeout_seconds` helps only within that host limit.
 
 ## What was not measured
 

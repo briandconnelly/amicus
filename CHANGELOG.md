@@ -89,9 +89,9 @@ per-change, as its own lead says.
 ### Changed
 
 - **Surface:** the `timeout_seconds` parameter contract and the server instructions now say that
-  a host's own tool-call limit also bounds a sync call (Codex cancels at 300 s by default) and
-  that an unkeyed call cut off that way loses its work; the parameter contract adds that, per
-  the code, the host's cancellation returns no amicus envelope (part of #733). Behaviour is unchanged.
+  a host's own tool-call limit also bounds a sync call. A probe with Codex CLI 0.177.4 and a
+  slow fake backend confirmed the default 300 s cutoff. The host returned its own timeout error,
+  the unkeyed job was cancelled, and the keyed job kept running and was recoverable (#733).
 - **Surface:** the dry-run deadline advisory and the `timeout` repair text no longer offer raising
   `timeout_seconds` as an unqualified fix: they now say it helps only within the host's own
   tool-call limit (Codex: 300 s by default) and lead with the `_async` twin (part of #733).
