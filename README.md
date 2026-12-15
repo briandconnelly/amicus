@@ -51,7 +51,7 @@ Point your client at the same command the plugins use, pinned to a published rel
   "mcpServers": {
     "amicus": {
       "command": "uvx",
-      "args": ["--from", "git+https://github.com/briandconnelly/amicus.git@v0.20.0", "amicus-mcp"],
+      "args": ["--from", "git+https://github.com/briandconnelly/amicus.git@v0.21.0", "amicus-mcp"],
       "env": { "AMICUS_BACKENDS": "codex,claude" }
     }
   }
@@ -177,9 +177,9 @@ settings onto the new ones.
 
 ## Status and known limits
 
-amicus 0.20.0 pins codex's `approval_policy` to `never` on every model-bearing run, now that codex 0.174 honors
-a configured policy, and lowers the claude backend's default reasoning effort to `medium`. See
-[`docs/MIGRATION.md`](docs/MIGRATION.md#upgrading-from-0190) for upgrade notes and
+amicus 0.21.0 lets a consult or adversarial review pack named tracked files into the prompt
+(`context_paths`), lets a job wait hold one call for up to 600 s, and supports codex 0.177 and
+pi 1.10. See [`docs/MIGRATION.md`](docs/MIGRATION.md#upgrading-from-0200) for upgrade notes and
 [`CHANGELOG.md`](CHANGELOG.md) for every user-visible change.
 
 Known limits:
