@@ -42,6 +42,10 @@ The pack is always current working-tree content, even beside a branch or commit 
 `meta.redacted_paths` lists the diff's redactions then the pack's, each path once, so it can name pack paths that `coverage.redaction` does not.
 Without a diff, `meta.context_summary` counts the pack, as a consult's does.
 
+**What the implementation's review changed.**
+Codex's review of the implementation confirmed that a record without a pack keeps its hash and that a consult frames byte for byte as before, and raised five smaller points, all taken.
+The parameter contract said `meta.context_summary` counts the pack without saying "when no diff is attached"; the not-run and selector repairs told a caller to drop `scope` "to critique the target alone", which is no longer what dropping it does when files are packed; the capabilities row did not mention packed evidence; the skill did not say that `coverage` never accounts for the pack; and the test of `meta.redacted_paths` order could not fail on a reversed order, which a deliberate reversal then confirmed it now does.
+
 ## Consequences
 
 The adversarial tools' descriptions and Claude's egress and carrier text now name packed files.
