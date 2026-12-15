@@ -8,7 +8,7 @@ actually see the evidence the task needs**.
 
 ## Rules
 
-SKILL.md → Binding rules → Required reading sends you here before a paid call routed to `pi`, before choosing among several routes, and before a call that needs the backend to read
+SKILL.md → Binding rules → Required reading sends you here before proposing or making a paid call routed to `pi`, before choosing among several routes, and before a call that needs the backend to read
 files or sets `backend_options`. Eligibility, the routing procedure and model-diversity claims
 are governed by SKILL.md → Binding rules → Discovery, Routing and Composed workflows, the
 `access` and `config_mode` decision by Scope and inputs, and data exposure by Data
@@ -286,7 +286,7 @@ reads the workspace's `CLAUDE.md` and `.claude/settings*.json`, hooks included �
 outside the tool allowlist. What the backend receives is therefore your prompt *plus* whatever
 that mode loads, which `implicit_context` states per backend.
 
-Read-only bounds *modification*, never *reach*, on any of the four. Codex's sandbox bounds
+Read-only bounds *modification*, never *reach*, on any of the three. Codex's sandbox bounds
 writes, not reads; pi can read files outside the workspace; Claude's `readonly` accepts absolute
 paths too and, having read a file itself, bypasses the diff redaction entirely. The workspace
 selects where a backend works, not what it can read — `readonly_honesty` on `amicus_backends(detail="full")` is
@@ -294,7 +294,7 @@ each backend's own statement of that limit.
 
 ## How your text reaches each backend
 
-Amicus's own transport is the same for all four: free-text fields never touch its logs, and for
+Amicus's own transport is the same for all three: free-text fields never touch its logs, and for
 an async job they reach the worker over stdin. How a field reaches the *backend CLI* is the
 backend's own choice, and `carriers` on `amicus_backends(detail="full")` is authoritative. Today:
 

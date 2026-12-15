@@ -58,14 +58,17 @@ a rule here does.
 
 ### Discovery
 
-- **Call `amicus_backends(detail="full")` before the first paid call of a session.** Its
-  per-backend report, with the disclosures the default `summary` omits, makes the remaining
-  discovery rules checkable.
-- **Pass only a backend reported `enabled: true` and `status.installed: true` that is ready for
-  the model the call will run: `status.authenticated: true`, or, for `pi`, an exact `model` the
-  same call passes that `amicus_models(backend="pi")` lists, or, past a `truncated` listing's
-  cut, that you know exactly, or, for `claude`, a `config_mode` the user chose under the next
-  rule.** pi checks such a model pre-spend and refuses one it cannot resolve. `enabled` alone is
+- **Call `amicus_backends(detail="full")` before the first paid call of every session, never
+  reusing an earlier session's report of what is ready.** Its disclosures, which the default
+  `summary` omits, make the remaining discovery rules checkable.
+- **Pass only a backend reported `enabled: true` and `status.installed: true` that is also
+  ready for the model the call will run, by one of:**
+  - `status.authenticated: true`;
+  - for `pi`, an exact `model` the same call passes that `amicus_models(backend="pi")` lists
+    or, past a `truncated` listing's cut, that you know exactly;
+  - for `claude`, a `config_mode` the user chose under the next rule.
+
+  pi checks such a model pre-spend and refuses one it cannot resolve. `enabled` alone is
   not eligibility. pi's `status.authenticated` speaks only for `AMICUS_PI_MODEL` and is `null`
   while that is unset, so it neither admits nor excludes a per-call `model`.
 - **Read `claude`'s `status.authenticated` as speaking for the deployment's default
@@ -78,8 +81,6 @@ a rule here does.
   backend and never appear in `features`, whose other members are capabilities, not verbs.
 - **Treat the running deployment's `amicus_backends` report as authoritative** wherever it
   disagrees with this skill or any reference in it.
-- **Re-read `amicus_backends` rather than reusing an earlier session's assumption** about what is
-  ready.
 
 ### Routing
 
@@ -115,8 +116,9 @@ This is the one statement of the routing procedure;
   step chose it.** Consent and the ask-once rule still apply.
 - **Learn what `pi` can reach from `amicus_models(backend="pi")`, never from provider
   configuration.** A missing or truncated listing does not prove a model unreachable: say you
-  cannot vouch for it, not that it is unavailable. Provider configuration does not
-  establish which model a harness runs either; never inspect a user's to find out.
+  cannot vouch for it, not that it is unavailable.
+- **Never inspect a user's provider configuration to learn which model a harness runs.** It
+  does not establish that either.
 - **Take `reasoning_effort` from the row's `advertised_reasoning_efforts` (`[]`: pass none),
   or, if `null`, from `supported_reasoning_efforts`.**
 - **Ask the user once, before spending, only when the routes that still match after free
@@ -133,7 +135,8 @@ This is the one statement of the routing procedure;
   what it would be sent. It is not consent to spend quota or to send workspace content. A
   standing instruction from the user or the project to consult without asking is that consent.
 - **State the paid-call cap for the decision before the first paid call, then stay within it.**
-  Count paid calls across the whole decision, not per backend or per workflow step.
+  Count paid calls across the whole decision, not per backend or per workflow step. One call
+  the user asked for has a cap of one, which need not be stated.
 - **Use the matching `_async` tool, or the sync tool with an `idempotency_key`, when you are
   unsure the work will finish inside the sync deadline.** A terminated unkeyed sync call returns
   nothing; a keyed one leaves the run going and can be repeated to reattach to it.
@@ -158,8 +161,9 @@ This is the one statement of the routing procedure;
 - **Decide `access` and `config_mode` before the call, from the evidence the task needs, and
   state that need.** Raising either in response to a result that came back short of evidence is
   the case this forbids; choosing `readonly` up front because the backend must read a named file
-  is not. When a result does come back short of evidence, say so, then either resend with the
-  evidence inline under the declared cap or put the wider setting to the user, who decides.
+  is not.
+- **When a result comes back short of evidence, say so, then either resend with the evidence
+  inline under the declared cap or put the wider setting to the user, who decides.**
 
 ### Required reading
 
@@ -181,8 +185,8 @@ read in this session need not be read again.
   A denial is not an amicus response, so no result sends you there.
 - **Read [sync vs async](references/sync-vs-async.md) → Rules before the first `_async` call,
   keyed sync call or job-lifecycle call.**
-- **Read [choosing a backend](references/choosing-a-backend.md) → Rules before a paid call
-  whose route is `pi`, before choosing among routes when more than one is left, and
+- **Read [choosing a backend](references/choosing-a-backend.md) → Rules before proposing
+  or making a paid call whose route is `pi`, before choosing among routes when more than one is left, and
   before a call that needs the backend to read files itself or that sets `backend_options`.**
 - **Read [reviewing a returned diff](references/reviewing-a-returned-diff.md) → Rules before
   fetching, acting on or reporting a delegate's result.**
@@ -242,9 +246,8 @@ omitted `model` uses `AMICUS_PI_MODEL`, and a call with neither is refused pre-s
 this deployment enables, not which to prefer. `AMICUS_DENY_MODELS` lets the operator deny
 models per backend; where a backend's `model_policy.state` is `active`, a call must name an
 allowed model, and a refusal is `model_denied` (see
-[choosing a backend](references/choosing-a-backend.md)). An unkeyed sync call past `timeout_seconds` is
-terminated and its work is lost; a keyed sync call or an `_async` call keeps the result. Every
-paid call is a job (`meta.job_id`).
+[choosing a backend](references/choosing-a-backend.md)). Every paid call is a job
+(`meta.job_id`).
 
 ### Data exposure
 
