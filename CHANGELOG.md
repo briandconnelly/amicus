@@ -20,6 +20,19 @@ per-change, as its own lead says.
 
 ## [Unreleased]
 
+## [0.21.0] - 2026-12-15
+
+This release lets a consult and an adversarial review pack named tracked files into the prompt
+through `context_paths`, with a free `amicus_consult_dry_run` to preview a consult; lets a job
+wait hold one call for up to 600 s and fetch or export the result in the same call; supports
+codex 0.177 and pi 1.10; reports where a usage cost came from; and stops a repository's git
+color or prefix config from sending a review's added lines unmasked. It breaks: a pi run whose
+provider reports no cost now carries pi's own price in `cost_usd`, marked
+`cost_source: "estimate"`; codex 0.170 and later is refused before spending when managed
+requirements disallow the `approval_policy` pin; `RESULT_FORMAT` moves to 14, so fetch any
+result a 0.20.0 server stored before upgrading; and the fingerprint moves to
+`amicus/0.1/schema-103`.
+
 ### Added
 
 - **Surface:** a job wait can now hold one call until a long job finishes (#724).
@@ -2802,7 +2815,8 @@ per-change rather than net, so they also name intermediate states that no releas
 - The tagged publish path to pypi.org has never run. Only the TestPyPI dispatch path has been exercised.
 - Eval scenario S6 in `skills/collaborating-with-amicus/tests/scenarios.md` passed on one run (status: `pass`, validated by that run alone); an M7 follow-up run against the current skill text did not isolate the still-open F3 finding, so F3 remains open. S7 (real-host approval friction) has failed both of its recorded runs (status: `fail`); an M7 zero-spend recheck reached neither a pass nor a fail and is recorded as inconclusive, so it does not move S7's status. See their `status` fields and ADR 0012.
 
-[Unreleased]: https://github.com/briandconnelly/amicus/compare/v0.20.0...HEAD
+[Unreleased]: https://github.com/briandconnelly/amicus/compare/v0.21.0...HEAD
+[0.21.0]: https://github.com/briandconnelly/amicus/compare/v0.20.0...v0.21.0
 [0.20.0]: https://github.com/briandconnelly/amicus/compare/v0.19.0...v0.20.0
 [0.19.0]: https://github.com/briandconnelly/amicus/compare/v0.18.0...v0.19.0
 [0.18.0]: https://github.com/briandconnelly/amicus/compare/v0.17.0...v0.18.0
