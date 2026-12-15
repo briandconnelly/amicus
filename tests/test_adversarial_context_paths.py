@@ -150,19 +150,17 @@ async def test_a_redacted_pack_beside_a_clean_diff_leaves_coverage_complete(app,
 
 
 async def test_redacted_paths_list_the_diff_first_then_the_pack_each_once(app, repo, tmp_path):
+    # conf.ini is redacted in both the diff and the pack; aa.env, committed and
+    # unchanged, only in the pack. The exact list catches a reversed order and a duplicate.
+    (repo / "aa.env").write_text("A=1\n")
+    _git(repo, "add", "aa.env")
+    _git(repo, "commit", "-qm", "env")
     (repo / "conf.ini").write_text(f"api_token={FAKE_TOKEN}\nmore = 1\n")
-    (repo / "secrets.env").write_text("A=1\n")
-    _git(repo, "add", "secrets.env")
-    body = await _call(
-        app, repo, scope="working_tree", context_paths=["src/a.py", "secrets.env", "conf.ini"]
-    )
+    body = await _call(app, repo, scope="working_tree", context_paths=["aa.env", "conf.ini"])
     assert body["ok"] is True
-    redacted = body["meta"]["redacted_paths"]
-    assert len(redacted) == len(set(redacted))
-    diff_paths = body["coverage"]["redaction"]
-    diff_named = set(diff_paths["withheld_paths"]) | set(diff_paths["masked_paths"])
-    assert set(redacted[: len(diff_named)]) == diff_named
-    assert set(redacted) == {"conf.ini", "secrets.env"}
+    redaction = body["coverage"]["redaction"]
+    assert redaction["withheld_paths"] + redaction["masked_paths"] == ["conf.ini"]
+    assert body["meta"]["redacted_paths"] == ["conf.ini", "aa.env"]
 
 
 async def test_a_truncated_diff_beside_a_fitting_pack_keeps_the_diffs_truncation(

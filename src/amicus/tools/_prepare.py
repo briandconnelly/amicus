@@ -299,7 +299,7 @@ async def prepare_run(
         if offending is not None:
             reason = (
                 f"{offending} requires scope on {tool_name}: attach a diff with scope, or drop "
-                f"{offending} to critique the target alone."
+                f"{offending} to critique without an attached diff."
             )
             return error_envelope(
                 "invalid_arguments",

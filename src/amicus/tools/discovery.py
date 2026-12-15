@@ -268,7 +268,10 @@ TOOL_DETAILS: dict[str, dict[str, Any]] = {
     "amicus_adversarial_review": {
         "cost": "active",
         "backends": list(VERB_BACKENDS["adversarial_review"]),
-        "use_when": "A fixed critic attacking a plan, claim or decision before you commit to it.",
+        "use_when": (
+            "A fixed critic attacking a plan, claim or decision before you commit to it, with "
+            "evidence pasted or on tracked files named in context_paths."
+        ),
         "returns": (
             "verdict, confidence, findings, review_status, coverage, raw_response (detail=full, "
             "or at either detail the whole answer when review_status is unstructured) and meta."

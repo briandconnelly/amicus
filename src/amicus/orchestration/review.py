@@ -229,12 +229,12 @@ def _not_run(spec: RunSpec, meta: Meta, diff: DiffResult) -> dict[str, Any]:
         critique_summary = (
             f"No reviewable changes were gathered for scope={spec.scope}, but {omitted} "
             "untracked file(s) were detected and omitted, so the critique did not run "
-            f"(zero spend). {remedy} Or drop scope to critique the target alone."
+            f"(zero spend). {remedy} Or drop scope to critique without an attached diff."
             if omitted > 0
             else (
                 f"No changes were gathered for scope={spec.scope}, so the critique did not run "
-                "(zero spend). Drop scope to critique the target alone, or attach a scope that "
-                "has changes."
+                "(zero spend). Drop scope to critique without an attached diff, or attach a "
+                "scope that has changes."
             )
         )
         return dump_success(
