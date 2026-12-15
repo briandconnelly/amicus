@@ -23,8 +23,9 @@ FREE_MARKER = "Free — no model call."
 # answer can quote the caller's inputs (ADR 0035).
 RECORD_RETENTION = (
     "The job record keeps the whole answer (best-effort secret-redacted; it can quote your "
-    "inputs) whatever `detail` delivered, until AMICUS_JOB_TTL (default 24h) expires it, the "
-    "per-workspace cap evicts it once returned, or amicus_job_consume_result removes it."
+    "inputs) whatever `detail` delivered, until it expires (AMICUS_JOB_TTL, default 24h; "
+    "removed on a later job call, not by a daemon), the per-workspace cap evicts it once "
+    "returned, or amicus_job_consume_result removes it."
 )
 # What a tool's egress list cannot enumerate: a backend that has a read tool reads files on
 # its own, and what it reads is not what amicus gathered, so amicus's redaction never saw

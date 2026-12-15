@@ -474,6 +474,10 @@ def test_every_paid_tool_discloses_record_retention(wire):
     paid = {t["name"]: t["description"] for t in wire["tools"] if PAID_MARKER in t["description"]}
     assert set(paid) == _PAID_TOOLS
     assert RECORD_RETENTION.startswith("The job record keeps the whole answer")
+    # ADR 0035: there is no daemon, so "until it expires" alone would read as gone at the
+    # TTL. A host can show this description alone, so the caveat cannot live only at
+    # amicus://params.
+    assert "removed on a later job call, not by a daemon" in RECORD_RETENTION
     for name, description in paid.items():
         assert RECORD_RETENTION in description, name
 
