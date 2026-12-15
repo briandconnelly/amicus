@@ -2596,7 +2596,7 @@
             "summary": "Per-call reasoning effort, an open per-model string (commonly minimal|low|medium|high|xhigh; amicus_models lists per-model sets); omit for the backend default. Bounds: amicus://params."
           },
           "timeout_seconds": {
-            "full": "Omitted, the server default AMICUS_TIMEOUT_SECONDS applies. An unkeyed sync call past its deadline is terminated and its partial work lost; prefer the _async twin for work that can exceed it. The host's own tool-call limit also bounds a sync call, including the 30 s grace after the deadline. Codex cancels at 300 s by default (tool_timeout_sec) and returns its own error. A host cutoff cancels an unkeyed job. A keyed job (idempotency_key) keeps running up to AMICUS_JOB_MAX_SECONDS. After a host cutoff, find it with amicus_job_list and fetch it with amicus_job_result.",
+            "full": "Omitted, the server default AMICUS_TIMEOUT_SECONDS applies. An unkeyed sync call past its deadline is terminated and its partial work lost; prefer the _async twin for work that can exceed it. For a keyed sync call (idempotency_key), the caller waits up to timeout_seconds plus a 30 s grace period. The job continues up to AMICUS_JOB_MAX_SECONDS, and amicus's own timeout envelope says how to fetch it. The host's tool-call limit covers the whole call, including grace. Codex 0.177.4 was observed cutting calls off at its default 300 s (tool_timeout_sec) and returning its own error. The unkeyed job was cancelled and the keyed job kept running. After a host cutoff, find the keyed job with amicus_job_list and fetch it with amicus_job_result, or repeat the exact keyed sync call while the key and job are retained.",
             "summary": "Deadline in seconds, clamped to 10-600; omit for the server default. Keyed calls: amicus://params."
           },
           "workspace_root": {
@@ -4444,7 +4444,7 @@
       "description": "Full semantics for parameters whose inline description is a compressed summary.",
       "mimeType": "application/json",
       "name": "amicus-params",
-      "size": 15095,
+      "size": 15338,
       "title": "amicus parameter contracts",
       "uri": "amicus://params"
     },
