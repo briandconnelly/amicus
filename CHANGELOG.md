@@ -96,8 +96,8 @@ per-change, as its own lead says.
   Both `amicus_review_changes` tools carry pi's `.pi/commands/` rename, each sync tool names
   its `_async` twin for work that can exceed the deadline, and
   `amicus_adversarial_review_async` states the job deadline and that starting a job commits
-  to spend. The retention sentence is shorter and says the same; its note that an expired
-  record is removed on a later job call is now in the `detail` contract at `amicus://params`.
+  to spend. The retention sentence is shorter and says the same; the `detail` contract at
+  `amicus://params` repeats that an expired record is removed on a later job call.
   No behavior changes.
 - **Surface:** an agent whose host cut the server instructions can now recover them. The
   instructions told it to call `amicus_capabilities`, whose payload did not carry the text.
