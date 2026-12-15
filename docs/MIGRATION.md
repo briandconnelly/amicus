@@ -200,10 +200,11 @@ The `amicus://backends/{backend}` resource is always the full entry.
 
 ## Upgrading from 0.20.0
 
-The fingerprint moves to `amicus/0.1/schema-102`, so a fingerprint-aware client re-reads the catalog.
+The fingerprint moves to `amicus/0.1/schema-103`, so a fingerprint-aware client re-reads the catalog.
 `amicus_capabilities` takes a new optional `include_instructions`, which adds the server instructions text as `instructions`, and there is a new resource, `amicus://instructions`, with the same text; an agent whose host showed a cut copy of the instructions reads the rest from either, and nothing changes for a caller that omits the flag.
 The instructions and `amicus_capabilities.prerequisites` now say to pass an absolute `workspace_root` on every call that declares the parameter, whichever protocol era the client speaks; resolution is unchanged, so a handshake-era client that relied on its file roots still can.
 The paid tools' descriptions changed and their behavior did not: each `_async` twin states its egress in full, the review, adversarial and delegate descriptions say a backend with read access reads files itself, and each sync tool names its `_async` twin, so a client that cached a description re-reads it.
+The `workspace_root` description says to pass it on every call, and the `timeout_seconds` description states the built-in 300 s default; `meta.timeout_seconds` on a dry run reports the deadline in effect, as it already did.
 `wait_seconds` now accepts up to 600 s and is also taken by `amicus_job_result` and `amicus_job_export_diff` (#724), and job waits send progress notifications to a client that passes a progress token; nothing changes for a caller that omits it, and 50 s remains the value that fits the common 60 s request timeout.
 Codex 0.177.4 cancels a tool call at 300 s by default, so a Codex host should pass at most about 280 s or raise amicus's `tool_timeout_sec` in its Codex config (`docs/HOST-TOOL-TIMEOUTS.md`).
 The same limit bounds a sync paid call, so on Codex prefer the `_async` twin or an `idempotency_key` for work that may run past about four minutes (#733).

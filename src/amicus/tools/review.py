@@ -9,6 +9,7 @@ from fastmcp import Context
 from amicus.jobs import lifecycle, lookup
 from amicus.schemas.params import (
     AdversarialBackendParam,
+    AdversarialModelParam,
     BackendOptionsParam,
     BackendParam,
     BaseParam,
@@ -293,7 +294,7 @@ def register_adversarial(
         focus: FocusParam = None,
         workspace_root: WorkspaceRootParam = None,
         extra_context: ExtraContextParam = None,
-        model: ModelParam = None,
+        model: AdversarialModelParam = None,
         reasoning_effort: ReasoningEffortParam = None,
         timeout_seconds: TimeoutSecondsParam = None,
         detail: DetailParam = "summary",
@@ -366,7 +367,7 @@ def register_adversarial(
         focus: FocusParam = None,
         workspace_root: WorkspaceRootParam = None,
         extra_context: ExtraContextParam = None,
-        model: ModelParam = None,
+        model: AdversarialModelParam = None,
         reasoning_effort: ReasoningEffortParam = None,
         idempotency_key: IdempotencyKeyParam = None,
         backend_options: BackendOptionsParam = None,

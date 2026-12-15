@@ -1905,7 +1905,7 @@
                 "type": "integer"
               },
               "fingerprint": {
-                "default": "amicus/0.1/schema-102",
+                "default": "amicus/0.1/schema-103",
                 "title": "Fingerprint",
                 "type": "string"
               },
@@ -2614,12 +2614,12 @@
             "summary": "Per-call reasoning effort, an open per-model string (commonly minimal|low|medium|high|xhigh; amicus_models lists per-model sets); omit for the backend default. Bounds: amicus://params."
           },
           "timeout_seconds": {
-            "full": "Omitted, the server default AMICUS_TIMEOUT_SECONDS applies. An unkeyed sync call past its deadline is terminated and its partial work lost; prefer the _async twin for work that can exceed it. For a keyed sync call (idempotency_key), the caller waits up to timeout_seconds plus a 30 s grace period. The job continues up to AMICUS_JOB_MAX_SECONDS, and amicus's own timeout envelope says how to fetch it. The host's tool-call limit covers the whole call, including grace. Codex 0.177.4 was observed cutting calls off at its default 300 s (tool_timeout_sec) and returning its own error. The unkeyed job was cancelled and the keyed job kept running. After a host cutoff, find the keyed job with amicus_job_list and fetch it with amicus_job_result, or repeat the exact keyed sync call while the key and job are retained.",
-            "summary": "Deadline in seconds, clamped to 10-600; omit for the server default. Keyed calls: amicus://params."
+            "full": "Omitted, the server default AMICUS_TIMEOUT_SECONDS applies: 300 s unless the operator set it. meta.timeout_seconds on a dry run, and on the paid call's own result, reports the deadline in effect, so a dry run shows it before any spend. An unkeyed sync call past its deadline is terminated and its partial work lost; prefer the _async twin for work that can exceed it. For a keyed sync call (idempotency_key), the caller waits up to timeout_seconds plus a 30 s grace period. The job continues up to AMICUS_JOB_MAX_SECONDS, and amicus's own timeout envelope says how to fetch it. The host's tool-call limit covers the whole call, including grace. Codex 0.177.4 was observed cutting calls off at its default 300 s (tool_timeout_sec) and returning its own error. The unkeyed job was cancelled and the keyed job kept running. After a host cutoff, find the keyed job with amicus_job_list and fetch it with amicus_job_result, or repeat the exact keyed sync call while the key and job are retained.",
+            "summary": "Deadline in seconds, clamped to 10-600; omit for the server default (300 unless the operator changed it). Keyed calls: amicus://params."
           },
           "workspace_root": {
             "full": "Resolution precedence: explicit workspace_root → the client's handshake-era file roots (first root; an explicit value must lie inside one of them or the call fails as workspace_outside_roots) → invalid_workspace_root. A sessionless client has no roots, so it must pass workspace_root; a handshake-era client may rely on its advertised roots. The server never falls back to its own cwd unless the operator opts in: it is used only when AMICUS_ALLOW_CWD_WORKSPACE=1, and then meta.workspace_warning discloses the resolved path. On an active call the workspace selects where the backend works, not what it can read: every backend CLI can read files outside it, up to everything the OS user can read. A refusal names its cause in error.details.reason, a fixed token: no_workspace (no workspace_root, no client file roots, and no cwd opt-in); not_absolute (workspace_root is not an absolute path); not_a_directory (workspace_root does not resolve to an existing directory); root_not_a_directory (the client's first file root does not resolve to an existing directory; fix the advertised root or pass workspace_root); cwd_gone (the cwd opt-in was needed and the server's working directory no longer exists); outside_roots (workspace_root lies outside the client's file roots); outside_roots comes with workspace_outside_roots, every other with invalid_workspace_root.",
-            "summary": "Absolute path of the repository the call targets; a sessionless (2026-07-28) client must pass it. Resolution rules: amicus://params."
+            "summary": "Absolute path of the repository the call targets; pass it on every call. Resolution rules: amicus://params."
           }
         }
       },
@@ -4475,7 +4475,7 @@
       "description": "Full semantics for parameters whose inline description is a compressed summary.",
       "mimeType": "application/json",
       "name": "amicus-params",
-      "size": 15449,
+      "size": 15637,
       "title": "amicus parameter contracts",
       "uri": "amicus://params"
     },
@@ -4987,7 +4987,7 @@
             "type": "integer"
           },
           "fingerprint": {
-            "default": "amicus/0.1/schema-102",
+            "default": "amicus/0.1/schema-103",
             "title": "Fingerprint",
             "type": "string"
           },
@@ -5461,7 +5461,7 @@
                 "type": "null"
               }
             ],
-            "description": "Model slug (amicus_models); omit for the harness default. pi: exact provider/id, required unless AMICUS_PI_MODEL is set. Control characters rejected."
+            "description": "Model slug (amicus_models); omit for claude's default. Control characters rejected."
           },
           "paths": {
             "anyOf": [
@@ -5519,7 +5519,7 @@
                 "type": "null"
               }
             ],
-            "description": "Deadline in seconds, clamped to 10-600; omit for the server default. Keyed calls: amicus://params."
+            "description": "Deadline in seconds, clamped to 10-600; omit for the server default (300 unless the operator changed it). Keyed calls: amicus://params."
           },
           "untracked": {
             "default": "explicit_only",
@@ -5540,7 +5540,7 @@
                 "type": "null"
               }
             ],
-            "description": "Absolute path of the repository the call targets; a sessionless (2026-07-28) client must pass it. Resolution rules: amicus://params."
+            "description": "Absolute path of the repository the call targets; pass it on every call. Resolution rules: amicus://params."
           }
         },
         "required": [
@@ -6280,7 +6280,7 @@
                 "type": "null"
               }
             ],
-            "description": "Model slug (amicus_models); omit for the harness default. pi: exact provider/id, required unless AMICUS_PI_MODEL is set. Control characters rejected."
+            "description": "Model slug (amicus_models); omit for claude's default. Control characters rejected."
           },
           "paths": {
             "anyOf": [
@@ -6348,7 +6348,7 @@
                 "type": "null"
               }
             ],
-            "description": "Absolute path of the repository the call targets; a sessionless (2026-07-28) client must pass it. Resolution rules: amicus://params."
+            "description": "Absolute path of the repository the call targets; pass it on every call. Resolution rules: amicus://params."
           }
         },
         "required": [
@@ -7506,7 +7506,7 @@
                 "type": "null"
               }
             ],
-            "description": "Deadline in seconds, clamped to 10-600; omit for the server default. Keyed calls: amicus://params."
+            "description": "Deadline in seconds, clamped to 10-600; omit for the server default (300 unless the operator changed it). Keyed calls: amicus://params."
           },
           "workspace_root": {
             "anyOf": [
@@ -7517,7 +7517,7 @@
                 "type": "null"
               }
             ],
-            "description": "Absolute path of the repository the call targets; a sessionless (2026-07-28) client must pass it. Resolution rules: amicus://params."
+            "description": "Absolute path of the repository the call targets; pass it on every call. Resolution rules: amicus://params."
           }
         },
         "required": [
@@ -8099,7 +8099,7 @@
                 "type": "null"
               }
             ],
-            "description": "Absolute path of the repository the call targets; a sessionless (2026-07-28) client must pass it. Resolution rules: amicus://params."
+            "description": "Absolute path of the repository the call targets; pass it on every call. Resolution rules: amicus://params."
           }
         },
         "required": [
@@ -8493,7 +8493,7 @@
                 "type": "null"
               }
             ],
-            "description": "Absolute path of the repository the call targets; a sessionless (2026-07-28) client must pass it. Resolution rules: amicus://params."
+            "description": "Absolute path of the repository the call targets; pass it on every call. Resolution rules: amicus://params."
           }
         },
         "required": [
@@ -8845,7 +8845,7 @@
           },
           "detail": {
             "default": "summary",
-            "description": "summary (default) omits raw_response.text, except on an unstructured review, where that text is the whole answer; full includes it. Delivery only: amicus://params.",
+            "description": "summary (default) omits raw_response.text; full includes it. Delivery only: amicus://params.",
             "enum": [
               "full",
               "summary"
@@ -8904,7 +8904,7 @@
                 "type": "null"
               }
             ],
-            "description": "Deadline in seconds, clamped to 10-600; omit for the server default. Keyed calls: amicus://params."
+            "description": "Deadline in seconds, clamped to 10-600; omit for the server default (300 unless the operator changed it). Keyed calls: amicus://params."
           },
           "workspace_root": {
             "anyOf": [
@@ -8915,7 +8915,7 @@
                 "type": "null"
               }
             ],
-            "description": "Absolute path of the repository the call targets; a sessionless (2026-07-28) client must pass it. Resolution rules: amicus://params."
+            "description": "Absolute path of the repository the call targets; pass it on every call. Resolution rules: amicus://params."
           }
         },
         "required": [
@@ -9371,7 +9371,7 @@
                 "type": "null"
               }
             ],
-            "description": "Absolute path of the repository the call targets; a sessionless (2026-07-28) client must pass it. Resolution rules: amicus://params."
+            "description": "Absolute path of the repository the call targets; pass it on every call. Resolution rules: amicus://params."
           }
         },
         "required": [
@@ -9724,7 +9724,7 @@
                 "type": "null"
               }
             ],
-            "description": "Absolute path of the repository the call targets; a sessionless (2026-07-28) client must pass it. Resolution rules: amicus://params."
+            "description": "Absolute path of the repository the call targets; pass it on every call. Resolution rules: amicus://params."
           }
         },
         "required": [
@@ -9919,7 +9919,7 @@
                 "type": "null"
               }
             ],
-            "description": "Absolute path of the repository the call targets; a sessionless (2026-07-28) client must pass it. Resolution rules: amicus://params."
+            "description": "Absolute path of the repository the call targets; pass it on every call. Resolution rules: amicus://params."
           }
         },
         "required": [
@@ -10114,7 +10114,7 @@
         "openWorldHint": false,
         "readOnlyHint": false
       },
-      "description": "Free — no model call. Like amicus_job_result, then delete the record; meta.consume.discard_outcome says what happened. After removed or missing a repeat call returns job_not_found (not idempotent); otherwise the record may remain, so see meta.consume.follow_up. A failed, cancelled or timed-out job returns its terminal error, and meta.consume reports its discard too. A corrupt or incompatible record is kept.",
+      "description": "Free — no model call. Like amicus_job_result, then delete the record; meta.consume.discard_outcome says what happened. After an outcome of `removed` or `missing`, a repeat call returns job_not_found (not idempotent); otherwise the record may remain, so see meta.consume.follow_up. A failed, cancelled or timed-out job returns its terminal error, and meta.consume reports its discard too. A corrupt or incompatible record is kept.",
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,
@@ -10143,7 +10143,7 @@
                 "type": "null"
               }
             ],
-            "description": "Absolute path of the repository the call targets; a sessionless (2026-07-28) client must pass it. Resolution rules: amicus://params."
+            "description": "Absolute path of the repository the call targets; pass it on every call. Resolution rules: amicus://params."
           }
         },
         "required": [
@@ -10255,7 +10255,7 @@
                 "type": "null"
               }
             ],
-            "description": "Absolute path of the repository the call targets; a sessionless (2026-07-28) client must pass it. Resolution rules: amicus://params."
+            "description": "Absolute path of the repository the call targets; pass it on every call. Resolution rules: amicus://params."
           }
         },
         "required": [
@@ -10420,7 +10420,7 @@
                 "type": "null"
               }
             ],
-            "description": "Absolute path of the repository the call targets; a sessionless (2026-07-28) client must pass it. Resolution rules: amicus://params."
+            "description": "Absolute path of the repository the call targets; pass it on every call. Resolution rules: amicus://params."
           }
         },
         "type": "object"
@@ -10674,7 +10674,7 @@
                 "type": "null"
               }
             ],
-            "description": "Absolute path of the repository the call targets; a sessionless (2026-07-28) client must pass it. Resolution rules: amicus://params."
+            "description": "Absolute path of the repository the call targets; pass it on every call. Resolution rules: amicus://params."
           }
         },
         "required": [
@@ -10778,7 +10778,7 @@
                 "type": "null"
               }
             ],
-            "description": "Absolute path of the repository the call targets; a sessionless (2026-07-28) client must pass it. Resolution rules: amicus://params."
+            "description": "Absolute path of the repository the call targets; pass it on every call. Resolution rules: amicus://params."
           }
         },
         "required": [
@@ -10971,7 +10971,7 @@
         "openWorldHint": false,
         "readOnlyHint": true
       },
-      "description": "Free — no model call. Advisory model slugs for `backend` (pass as `model`) with each model's accepted reasoning efforts and, for pi, the levels its catalog advertises; the backend validates the real values. pi lists exact provider/id rows of providers it holds credentials for. `query` filters, sorts and limits; unknown never passes a bound and `selection` counts exclusions; `truncated` is the scan's, omitted_by_limit the limit's; a short result is no evidence a model is unavailable. Not fingerprint-stable; without `query`, the payload of amicus://models/{backend}.",
+      "description": "Free — no model call. Advisory model slugs for `backend` (pass as `model`) with each model's accepted reasoning efforts and, for pi, the levels its catalog advertises; the backend validates the real values. pi lists exact provider/id rows of providers it holds credentials for. `query` filters, sorts and limits: a row whose price or context is unknown never passes a bound on it, `selection` counts what was excluded, `truncated` says the scan was cut short and `omitted_by_limit` that `limit` was. A short result is no evidence a model is unavailable. The listing can change without the fingerprint moving; without `query`, it is the payload of amicus://models/{backend}.",
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,
@@ -11653,7 +11653,7 @@
                 "type": "null"
               }
             ],
-            "description": "Deadline in seconds, clamped to 10-600; omit for the server default. Keyed calls: amicus://params."
+            "description": "Deadline in seconds, clamped to 10-600; omit for the server default (300 unless the operator changed it). Keyed calls: amicus://params."
           },
           "untracked": {
             "default": "explicit_only",
@@ -11674,7 +11674,7 @@
                 "type": "null"
               }
             ],
-            "description": "Absolute path of the repository the call targets; a sessionless (2026-07-28) client must pass it. Resolution rules: amicus://params."
+            "description": "Absolute path of the repository the call targets; pass it on every call. Resolution rules: amicus://params."
           }
         },
         "required": [
@@ -12455,7 +12455,7 @@
                 "type": "null"
               }
             ],
-            "description": "Absolute path of the repository the call targets; a sessionless (2026-07-28) client must pass it. Resolution rules: amicus://params."
+            "description": "Absolute path of the repository the call targets; pass it on every call. Resolution rules: amicus://params."
           }
         },
         "required": [
@@ -12898,7 +12898,7 @@
                 "type": "null"
               }
             ],
-            "description": "Absolute path of the repository the call targets; a sessionless (2026-07-28) client must pass it. Resolution rules: amicus://params."
+            "description": "Absolute path of the repository the call targets; pass it on every call. Resolution rules: amicus://params."
           }
         },
         "required": [

@@ -88,6 +88,14 @@ per-change, as its own lead says.
 
 ### Changed
 
+- **Surface:** parameter and description wording an agent can act on. `workspace_root` says
+  to pass it on every call, without a protocol-era condition the agent cannot observe.
+  `timeout_seconds` states the built-in 300 s default, and its contract at `amicus://params`
+  says `meta.timeout_seconds` on a dry run reports the deadline in effect. The delegate tools'
+  `detail` no longer describes an unstructured review, nor the adversarial tools' `model` pi's
+  rule. The `amicus_models` and `amicus_job_consume_result` descriptions spell out what
+  `truncated`, `omitted_by_limit` and the `removed` and `missing` outcomes mean. No behavior
+  changes.
 - **Surface:** every paid tool's description now states its own egress. The three `_async`
   twins that said "Same egress." say it in full, so a host showing one tool at an approval
   prompt shows what it sends. The review, adversarial and delegate descriptions say that a
