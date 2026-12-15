@@ -24,7 +24,7 @@ def test_matrix_matches_the_spec_table():
     assert p.PARAM_MATRIX["evidence"] == {"adversarial_review"}
     assert p.PARAM_MATRIX["task"] == {"delegate"}
     assert p.PARAM_MATRIX["question"] == {"consult"}
-    assert p.PARAM_MATRIX["context_paths"] == {"consult"}
+    assert p.PARAM_MATRIX["context_paths"] == {"consult", "adversarial_review"}
     assert set(p.PARAM_MATRIX) == {
         "backend",
         "workspace_root",

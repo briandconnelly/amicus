@@ -592,6 +592,14 @@ and the egress sentence naming the packed files (83). A sentence on amicus_consu
 explained when to pack was dropped, 172 bytes, as the property summary already says it.
 Measured on the wire. MEASURED and BUDGET both move up by the 7793 bytes, so the budget keeps
 no headroom.
+
+The schema-99 raise (+778 bytes on every profile: all 134229 -> 135007) is #735, `context_paths`
+on both adversarial tools (ADR 0058). 672 of it is the same bounded property a consult twin
+carries, 336 on each; the other 106 is the sync tool's description, which now names the packed
+files among what it attacks with and splits its egress sentence into raw caller text and the
+redacted diff and files. The async twin keeps "Same egress and feature gate." and adds nothing,
+and there is no adversarial preview tool. Measured on the wire. MEASURED and BUDGET both move up
+by the 778 bytes, so the budget keeps no headroom.
 """
 
 from __future__ import annotations
@@ -602,10 +610,10 @@ from tests.conftest import spawned_server_env
 from amicus import manifest
 
 MEASURED: dict[str, int] = {
-    "all": 134229,
-    "codex": 134237,
-    "codex-pi": 134229,
-    "claude": 134229,
+    "all": 135007,
+    "codex": 135015,
+    "codex-pi": 135007,
+    "claude": 135007,
 }
 # The budget is a literal, not MEASURED rounded up to the next kilobyte as it was until
 # 2026-09-14. The rounding left up to 1 KB of growth per bucket that no PR had to own, and
@@ -615,10 +623,10 @@ MEASURED: dict[str, int] = {
 # Any growth now fails until a PR raises BUDGET and says why; a shrink passes and shows as
 # drift against MEASURED. Raising one means re-measuring and moving both.
 BUDGET: dict[str, int] = {
-    "all": 134229,
-    "codex": 134237,
-    "codex-pi": 134229,
-    "claude": 134229,
+    "all": 135007,
+    "codex": 135015,
+    "codex-pi": 135007,
+    "claude": 135007,
 }
 
 

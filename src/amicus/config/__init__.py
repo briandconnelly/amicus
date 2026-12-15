@@ -60,8 +60,8 @@ GLOBAL_ENV = EnvNamespace(
         EnvVar(
             "AMICUS_MAX_INPUT_BYTES",
             "Byte budget applied independently to the caller-input sum, to the gathered "
-            "diff (truncated on excess, not rejected) and to the files a consult's "
-            "context_paths pack (rejected on excess).",
+            "diff (truncated on excess, not rejected) and to the files a consult's or "
+            "adversarial review's context_paths pack (rejected on excess).",
             str(DEFAULT_MAX_INPUT_BYTES),
             removed=_retired("MAX_INPUT_BYTES"),
         ),

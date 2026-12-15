@@ -13,6 +13,7 @@ from amicus.schemas.params import (
     BackendParam,
     BaseParam,
     CommitParam,
+    ContextPathsParam,
     DetailParam,
     EvidenceParam,
     ExtraContextParam,
@@ -81,7 +82,8 @@ DESCRIPTION_PARTS: dict[str, dict[str, str]] = {
     "amicus_adversarial_review": {
         "what": (
             "A fixed adversarial critic on `backend` attacks `target` (a plan, claim or "
-            "decision) using `evidence` and an optionally attached git diff; the critic "
+            "decision) using `evidence`, an optionally attached git diff and the tracked "
+            "files `context_paths` names; the critic "
             "stance is the product, so there is no instructions_append."
         ),
         "feature_gate": (
@@ -89,8 +91,8 @@ DESCRIPTION_PARTS: dict[str, dict[str, str]] = {
             "backend_unavailable unless claude is enabled."
         ),
         "egress": (
-            "Egress: sends target, evidence, extra_context and the redacted diff raw to the "
-            "backend's provider."
+            "Egress: sends target, evidence and extra_context raw, and the diff and packed "
+            "files secret-redacted (best effort), to the backend's provider."
         ),
         "empty_scope": _ADV_EMPTY_SCOPE,
         "job": "Recorded as a job (meta.job_id).",
@@ -270,6 +272,7 @@ def register_adversarial(
         commit: CommitParam = None,
         paths: PathsParam = None,
         untracked: UntrackedParam = "explicit_only",
+        context_paths: ContextPathsParam = None,
         focus: FocusParam = None,
         workspace_root: WorkspaceRootParam = None,
         extra_context: ExtraContextParam = None,
@@ -307,6 +310,7 @@ def register_adversarial(
             untracked=untracked,
             target=target,
             evidence=evidence,
+            context_paths=context_paths,
         )
         if isinstance(prep, dict):
             return prep
@@ -341,6 +345,7 @@ def register_adversarial(
         commit: CommitParam = None,
         paths: PathsParam = None,
         untracked: UntrackedParam = "explicit_only",
+        context_paths: ContextPathsParam = None,
         focus: FocusParam = None,
         workspace_root: WorkspaceRootParam = None,
         extra_context: ExtraContextParam = None,
@@ -378,6 +383,7 @@ def register_adversarial(
             untracked=untracked,
             target=target,
             evidence=evidence,
+            context_paths=context_paths,
         )
         if isinstance(prep, dict):
             return prep
