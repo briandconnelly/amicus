@@ -115,7 +115,9 @@ are claims; the coverage rules in [reading results](reading-results.md) govern w
 `amicus_adversarial_review` (claude only) puts a fixed adversarial critic against a plan,
 claim, or decision. `target` and `evidence` are its **primary carriers** — the critique is only as
 good as what they contain — and both are free-text fields under the secret rule. `scope` is
-optional here: attach a git diff to ground the critique, or omit it to critique the target alone.
+optional here: attach a git diff to ground the critique, or omit it to critique without one.
+Name evidence files in `context_paths`, packed as under Consult; `verdict="pass"` and
+`coverage.status="complete"` ignore the pack, so read `meta.redacted_paths` for it.
 
 ## Delegate
 

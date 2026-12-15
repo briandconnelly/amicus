@@ -42,9 +42,9 @@ PARAM_MATRIX: dict[str, frozenset[str]] = {
     "evidence": frozenset({"adversarial_review"}),
     "task": frozenset({"delegate"}),
     "question": frozenset({"consult"}),
-    # Consult only (#711, ADR 0057): a review already gathers its files as a diff, and a
-    # delegate works in a worktree that holds them.
-    "context_paths": frozenset({"consult"}),
+    # A consult (#711, ADR 0057) and an adversarial review (#735, ADR 0058): a change review
+    # already gathers its files as a diff, and a delegate works in a worktree that holds them.
+    "context_paths": frozenset({"consult", "adversarial_review"}),
 }
 REQUIRED_BY_VERB: dict[str, frozenset[str]] = {
     "consult": frozenset({"backend", "question"}),
@@ -252,16 +252,23 @@ PARAMETER_CONTRACTS: dict[str, ParamContract] = {
             "rendered as git new-file patches and pass the same best-effort secret redaction "
             "as a review's diff: a file whose path looks secret-bearing is withheld whole and "
             "secret-looking values are masked, both named in meta.redacted_paths; "
-            "meta.context_summary counts the files matched and their lines, a withheld file's "
-            "included. That redaction is "
+            "without an attached diff, meta.context_summary counts the files matched and their "
+            "lines, a withheld file's included. That redaction is "
             "defense in depth, not a guarantee, and what it leaves is sent to the backend's "
             "provider. The packed files have their own AMICUS_MAX_INPUT_BYTES budget, "
-            "separate from the caller-text sum, and a pack over it is refused as "
-            "input_too_large before any spend, never cut: amicus_consult_dry_run reports "
-            "the size first. On an _async call or a keyed sync call the files are read when "
-            "the job starts, so these refusals arrive through the job's result. Packing does "
-            "not narrow what the backend can read: one with file tools can still read other "
-            "files. The workspace must be a git repository (not_a_git_repo otherwise)."
+            "separate from the caller-text sum and from an attached diff's, and a pack over "
+            "it is refused as input_too_large before any spend, never cut; for a consult, "
+            "amicus_consult_dry_run reports the size first. On an _async call or a keyed sync "
+            "call the files are read when the job starts, so these refusals arrive through "
+            "the job's result. On amicus_adversarial_review, context_paths is independent of "
+            "scope and paths, which select the attached diff: the pack is always current "
+            "working-tree content, even beside a branch or commit diff, and is read after the "
+            "diff, so a diff error or an empty scope is reported first. With a diff attached, "
+            "meta.context_summary, meta.truncated and coverage describe the diff alone, and "
+            "meta.redacted_paths names the diff's redactions then the pack's, so it can name "
+            "pack paths that coverage.redaction does not. Packing does not narrow what the "
+            "backend can read: one with file tools can still read other files. The workspace "
+            "must be a git repository (not_a_git_repo otherwise)."
         ),
     ),
     "instructions_append": ParamContract(

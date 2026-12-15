@@ -1032,7 +1032,8 @@ def test_the_workspace_rule_is_checkable_and_claims_no_read_boundary():
 # #711: the plain-consult ceiling raised from 48_000 for `context_paths`, one paragraph in
 # active-workflows.md, which every paid call reads; the body stays inside its own ceiling.
 _BODY_CEILING = 19_100
-_PLAIN_CONSULT_CEILING = 48_800
+# #735: raised from 48_800 by the two-line `context_paths` note under Adversarial review.
+_PLAIN_CONSULT_CEILING = 48_964
 
 
 def test_the_skill_body_and_a_plain_consults_reads_stay_within_their_ceilings():

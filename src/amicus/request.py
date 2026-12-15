@@ -31,6 +31,10 @@ INPUT_FIELDS: tuple[str, ...] = (
 # tool name already tells a sync call from its _async twin, the job deadline is server
 # config, a key is how the call was made rather than what it asks for, and keeping all three
 # out leaves every existing record's arg_hash as it was before they existed.
+# Public fields a later release added that are left out of `public()` while None, so a
+# spec that does not use one serializes, and hashes, exactly as it did before the field.
+_OMIT_WHEN_NONE: frozenset[str] = frozenset({"context_paths"})
+
 IDENTITY_EXCLUDE: frozenset[str] = frozenset(
     {
         "cwd",
@@ -66,6 +70,13 @@ class RunSpec:
     commit: str | None = None
     paths: list[str] | None = None
     untracked: str = "explicit_only"
+    # The tracked files an adversarial review packs into its prompt (#735, ADR 0058). A
+    # consult carries its own list in `paths`, which a review's diff filter also uses, so a
+    # packed consult's record keeps its keyed identity; an adversarial review needs `paths`
+    # for its diff filter, so its pack rides here. A selector, not a prompt input: the file
+    # bytes are read in the worker. Omitted from `public()` while None, so a record without a
+    # pack keeps the `arg_hash` it had before this field existed.
+    context_paths: list[str] | None = None
     git_timeout: int = 60
     max_input_bytes: int = 200_000
     max_diff_bytes: int = 200_000
@@ -105,6 +116,7 @@ class RunSpec:
             f.name: getattr(self, f.name)
             for f in dataclasses.fields(self)
             if f.name not in INPUT_FIELDS
+            and not (f.name in _OMIT_WHEN_NONE and getattr(self, f.name) is None)
         }
 
     def inputs(self) -> dict[str, Any]:

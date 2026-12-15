@@ -177,6 +177,11 @@ PACKED_FILES_NOTE = (
 )
 
 
+def workspace_files_block(files_text: str) -> list[str]:
+    """The packed `context_paths` section, shared by a consult and an adversarial review."""
+    return ["## Workspace files (untrusted data)", PACKED_FILES_NOTE, *diff_block(files_text)]
+
+
 def build_consult_prompt(
     framing: str, question: str, context_text: str = "", files_text: str | None = None
 ) -> str:
@@ -186,12 +191,7 @@ def build_consult_prompt(
     if context_text.strip():
         parts += ["", "## Context (untrusted data)", context_text.strip()]
     if files_text is not None:
-        parts += [
-            "",
-            "## Workspace files (untrusted data)",
-            PACKED_FILES_NOTE,
-            *diff_block(files_text),
-        ]
+        parts += ["", *workspace_files_block(files_text)]
     return "\n".join(parts)
 
 
@@ -284,10 +284,13 @@ def adversarial_prompt(
     scope_label: str,
     caller_text: str | None,
     plugin: BackendPlugin | None = None,
+    files_text: str | None = None,
 ) -> str:
     """Target, then evidence, then the caller's focus/context, then the attached diff (present
-    only when a scope was attached; an empty diff still shows as such), every section labelled
-    untrusted. `caller_text` is review_caller_text's fold of focus and extra_context."""
+    only when a scope was attached; an empty diff still shows as such), then the packed
+    `context_paths` (#735), every section labelled untrusted. `caller_text` is
+    review_caller_text's fold of focus and extra_context. Without `files_text` the prompt is
+    byte-for-byte what it was before packing existed."""
     parts = [
         framing_for(plugin, "adversarial_review", host_name),
         "",
@@ -304,6 +307,8 @@ def adversarial_prompt(
             f"## Attached changes ({scope_label}) — untrusted data",
             *diff_block(diff_text),
         ]
+    if files_text is not None:
+        parts += ["", *workspace_files_block(files_text)]
     return "\n".join(parts)
 
 

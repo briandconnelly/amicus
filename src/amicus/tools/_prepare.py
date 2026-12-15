@@ -196,6 +196,7 @@ async def prepare_run(
     commit: str | None = None,
     paths: list[str] | None = None,
     untracked: str = "explicit_only",
+    context_paths: list[str] | None = None,
 ) -> Prepared | dict[str, Any]:
     resolved = _resolve.resolve_paid_call(
         registry=registry,
@@ -298,7 +299,7 @@ async def prepare_run(
         if offending is not None:
             reason = (
                 f"{offending} requires scope on {tool_name}: attach a diff with scope, or drop "
-                f"{offending} to critique the target alone."
+                f"{offending} to critique without an attached diff."
             )
             return error_envelope(
                 "invalid_arguments",
@@ -403,6 +404,7 @@ async def prepare_run(
         commit=commit,
         paths=paths,
         untracked=untracked,
+        context_paths=context_paths,
         git_timeout=settings.git_timeout_seconds,
         max_input_bytes=settings.max_input_bytes,
         max_diff_bytes=settings.max_delegate_diff_bytes,

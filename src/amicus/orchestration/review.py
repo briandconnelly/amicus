@@ -229,12 +229,12 @@ def _not_run(spec: RunSpec, meta: Meta, diff: DiffResult) -> dict[str, Any]:
         critique_summary = (
             f"No reviewable changes were gathered for scope={spec.scope}, but {omitted} "
             "untracked file(s) were detected and omitted, so the critique did not run "
-            f"(zero spend). {remedy} Or drop scope to critique the target alone."
+            f"(zero spend). {remedy} Or drop scope to critique without an attached diff."
             if omitted > 0
             else (
                 f"No changes were gathered for scope={spec.scope}, so the critique did not run "
-                "(zero spend). Drop scope to critique the target alone, or attach a scope that "
-                "has changes."
+                "(zero spend). Drop scope to critique without an attached diff, or attach a "
+                "scope that has changes."
             )
         )
         return dump_success(
@@ -324,26 +324,47 @@ def gather(spec: RunSpec, meta: Meta, plugin: BackendPlugin) -> DiffResult | dic
 CONTEXT_PATHS_FIELD = "context_paths"
 
 
-def gather_context(spec: RunSpec, meta: Meta, plugin: BackendPlugin) -> DiffResult | dict[str, Any]:
-    """Pack a consult's `context_paths` BEFORE any model call (#711, ADR 0057). Returns the
-    pack, or a ready zero-spend error envelope.
+def pack_paths(spec: RunSpec) -> list[str] | None:
+    """The `context_paths` a run packs, or None. A consult carries them in `paths` (#711); an
+    adversarial review, whose `paths` filters its diff, in `context_paths` (#735, ADR 0058)."""
+    if spec.kind == "consult":
+        return spec.paths or None
+    if spec.kind == "adversarial_review":
+        return spec.context_paths or None
+    return None
+
+
+def gather_context(
+    spec: RunSpec, meta: Meta, plugin: BackendPlugin, *, diff: DiffResult | None = None
+) -> DiffResult | dict[str, Any]:
+    """Pack a run's `context_paths` BEFORE any model call (#711, ADR 0057; #735, ADR 0058).
+    Returns the pack, or a ready zero-spend error envelope.
 
     The pack has its own max_input_bytes budget, as a review's diff does, and differs from
     it in one way: a pack over the budget is refused (`input_too_large`), never cut. A
-    review of a truncated diff says so in its `coverage`; a consult has none, and a model
-    asked about a tree would answer from an arbitrary prefix of it."""
+    review of a truncated diff says so in its `coverage`, but that coverage is the diff's; a
+    model asked about a tree would answer from an arbitrary prefix of it.
+
+    `diff` is the diff already gathered for an adversarial review with a `scope`. It owns
+    `context_summary`, `truncated` and `truncation_hint`, which the pack then leaves alone;
+    `redacted_paths` becomes the diff's followed by the pack's, each path once."""
+    paths = pack_paths(spec) or []
     try:
         pack = gitdiff.gather_tree(
-            spec.cwd, spec.paths, timeout=spec.git_timeout, max_bytes=spec.max_input_bytes
+            spec.cwd, paths, timeout=spec.git_timeout, max_bytes=spec.max_input_bytes
         )
     except GITDIFF_EXCEPTIONS as exc:  # ty: ignore[invalid-exception-caught]
         return gitdiff_error(exc, meta, plugin, tool=spec.tool, paths_field=CONTEXT_PATHS_FIELD)
-    meta.context_summary = ContextSummary(
-        files_changed=pack.summary.files_changed,
-        lines_added=pack.summary.lines_added,
-        lines_removed=0,
-    )
+    if diff is None:
+        meta.context_summary = ContextSummary(
+            files_changed=pack.summary.files_changed,
+            lines_added=pack.summary.lines_added,
+            lines_removed=0,
+        )
     if pack.truncated:
+        repair = "Name fewer or narrower context_paths, or raise AMICUS_MAX_INPUT_BYTES."
+        if spec.kind == "consult":
+            repair += " amicus_consult_dry_run reports the packed size without spending."
         return error_envelope(
             "input_too_large",
             f"the files context_paths names exceed {spec.max_input_bytes} bytes once packed.",
@@ -353,14 +374,11 @@ def gather_context(spec: RunSpec, meta: Meta, plugin: BackendPlugin) -> DiffResu
             details=ErrorDetail(field=CONTEXT_PATHS_FIELD),
             limit_bytes=spec.max_input_bytes,
             actual_bytes=pack.diff_bytes,
-            repair_alternative=(
-                "Name fewer or narrower context_paths, or raise AMICUS_MAX_INPUT_BYTES. "
-                "amicus_consult_dry_run reports the packed size without spending."
-            ),
+            repair_alternative=repair,
         )
     if not pack.text.strip():
         # Every entry matched the index, and git still rendered nothing: the files are gone
-        # from the working tree. Refused rather than sent as a consult about no files.
+        # from the working tree. Refused rather than sent as a run about no files.
         return gitdiff_error(
             gitdiff.InvalidPathsError(
                 "context_paths match tracked files, but none is present in the working tree"
@@ -370,5 +388,6 @@ def gather_context(spec: RunSpec, meta: Meta, plugin: BackendPlugin) -> DiffResu
             tool=spec.tool,
             paths_field=CONTEXT_PATHS_FIELD,
         )
-    meta.redacted_paths = list(pack.redacted_paths)
+    earlier = list(diff.redacted_paths) if diff is not None else []
+    meta.redacted_paths = list(dict.fromkeys([*earlier, *pack.redacted_paths]))
     return pack

@@ -31,6 +31,13 @@ per-change, as its own lead says.
   fetched or exported in one call; a wait that runs out returns `job_running` as before, and the
   caller repeats the call at once. `amicus_job_consume_result` takes no wait, so a consume is never held long enough to
   outlive a client's timeout and delete a result it did not receive. The default stays 0 everywhere.
+- **Surface:** `amicus_adversarial_review` and `amicus_adversarial_review_async` take
+  `context_paths` too (#735, ADR 0058), packing the named tracked files into the critique with
+  a consult's redaction and its own `AMICUS_MAX_INPUT_BYTES` budget, refused before any spend
+  when over it. It is independent of `scope` and `paths`: the pack is current working-tree
+  content in a section after any attached diff, and with a diff attached `coverage` and
+  `meta.context_summary` stay the diff's while `meta.redacted_paths` names both. There is no
+  adversarial preview.
 - **Surface:** `amicus_consult` and `amicus_consult_async` take `context_paths`, and a new free
   tool, `amicus_consult_dry_run`, previews a consult (#711, ADR 0057). `context_paths` names
   tracked files (1 to 64 repo-relative paths, directories or globs) that amicus packs into the

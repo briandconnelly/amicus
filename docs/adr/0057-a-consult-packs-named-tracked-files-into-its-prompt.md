@@ -1,6 +1,6 @@
 # ADR 0057: a consult packs named tracked files into its prompt
 
-**Status:** Accepted (2026-12-13)
+**Status:** Accepted (2026-12-13); extended to adversarial review by [ADR 0058](0058-an-adversarial-review-packs-named-tracked-files.md)
 
 Adds one optional parameter, `context_paths`, to `amicus_consult` and `amicus_consult_async`, and one free tool, `amicus_consult_dry_run` (issue #711).
 

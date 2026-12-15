@@ -200,11 +200,12 @@ The `amicus://backends/{backend}` resource is always the full entry.
 
 ## Upgrading from 0.20.0
 
-The fingerprint moves to `amicus/0.1/schema-98`, so a fingerprint-aware client re-reads the catalog.
+The fingerprint moves to `amicus/0.1/schema-99`, so a fingerprint-aware client re-reads the catalog.
 `wait_seconds` now accepts up to 600 s and is also taken by `amicus_job_result` and `amicus_job_export_diff` (#724), and job waits send progress notifications to a client that passes a progress token; nothing changes for a caller that omits it, and 50 s remains the value that fits the common 60 s request timeout.
 Codex 0.177.4 cancels a tool call at 300 s by default, so a Codex host should pass at most about 280 s or raise amicus's `tool_timeout_sec` in its Codex config (`docs/HOST-TOOL-TIMEOUTS.md`).
 The same limit bounds a sync paid call, and a host cancellation cancels an unkeyed call's job; on Codex prefer the `_async` twin or an `idempotency_key` for work that may run past about four minutes (#733).
 `amicus_consult` and `amicus_consult_async` gain an optional `context_paths`, and there is a new free tool, `amicus_consult_dry_run` (#711, ADR 0057): a call that names no `context_paths` behaves as before, and one that does sends the tracked files it names, best-effort secret-redacted, to the backend's provider inside the prompt.
+`amicus_adversarial_review` and `amicus_adversarial_review_async` take the same `context_paths` (#735, ADR 0058), independent of `scope` and `paths`; a critique that names none behaves and hashes as before, and one beside an attached diff reports the diff's `context_summary` and coverage.
 Git output that amicus gathers is now read with color forced off and submodules as one line, and a file line that begins `++` or `--` is scanned for secrets like any other (#711): under a repository's `color.diff=always`, a review's added lines had been sent unmasked.
 pi gains `backend_options.budget_basis` (#716): omitted, it is `provider` and the cap behaves as before; `estimate` lets `max_budget_usd` count pi's own price for a call whose provider reported no cost, a weaker cap because that price table can be wrong.
 A keyed pi call made on a 0.20.0 server and repeated with the same `idempotency_key` after the upgrade is refused as a conflict rather than replayed, because the resolved options it is matched on now include the basis; this server cannot read that job's stored result either, so fetch or consume it on 0.20.0 before upgrading.

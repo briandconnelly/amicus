@@ -173,7 +173,9 @@ def _register_consult_preview(
             packed = await asyncio.to_thread(review.gather_context, spec, meta, prep.plugin)
             if isinstance(packed, dict):
                 return packed
-        prompt, schema = run_mod.frame(spec, packed.text if packed else None, prep.plugin)
+        prompt, schema = run_mod.frame(
+            spec, None, prep.plugin, files_text=packed.text if packed else None
+        )
         refused = await _refusal(prep, prompt, schema)
         if refused is not None:
             return refused
