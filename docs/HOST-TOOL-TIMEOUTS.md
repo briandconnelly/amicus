@@ -24,7 +24,7 @@ If the config already has an `[mcp_servers.amicus]` table, add the key to it.
 The probes measured 20 s and 5 s overrides.
 The example's 660 s setting is inferred from those measurements.
 The same limit bounds amicus's sync tools on Codex, whose default 300 s deadline plus its 30 s grace window can outlast the host (#733).
-Both hosts sent a progress token with every sleep-tool call.
+Both hosts sent a progress token with every call to the standalone sleep probe listed below.
 Neither environment set `MCP_TOOL_TIMEOUT`, and neither config set a tool timeout, so these are the defaults.
 
 The runs were, per host: Claude Code 70 s and 130 s without progress, 130 s with progress, and 610 s without progress, all completed; Codex 70 s with and without progress and 130 s with progress, completed, then 610 s without progress and 330 s with progress, both cancelled at 300 s, and 30 s under a 20 s `tool_timeout_sec`, cancelled at 20 s.
@@ -43,7 +43,10 @@ Under the same limit, `amicus_consult_async` returned a job handle promptly and 
 
 For work that may outlast the host limit, start with the matching `_async` tool or supply an `idempotency_key` to the sync call.
 After a keyed sync call is cut off, use `amicus_job_list` to find the job and `amicus_job_result` to fetch its result (ADR 0020).
-Raising `timeout_seconds` only helps within the host's configured limit, which amicus cannot read.
+Repeating the exact keyed sync call also reattaches without starting a new run while the key and job are retained, though the new wait can hit the same host limit.
+Codex controls `tool_timeout_sec`.
+amicus uses its own deadline and documents the host limit in its tool help, since it cannot read the host's configured value.
+Raising `timeout_seconds` helps only within that host limit.
 
 ## What was not measured
 

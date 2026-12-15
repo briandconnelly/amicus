@@ -205,6 +205,7 @@ The fingerprint moves to `amicus/0.1/schema-100`, so a fingerprint-aware client 
 Codex 0.177.4 cancels a tool call at 300 s by default, so a Codex host should pass at most about 280 s or raise amicus's `tool_timeout_sec` in its Codex config (`docs/HOST-TOOL-TIMEOUTS.md`).
 The same limit bounds a sync paid call, so on Codex prefer the `_async` twin or an `idempotency_key` for work that may run past about four minutes (#733).
 In the amicus probe, the host cutoff cancelled the unkeyed job, while the keyed job stayed recoverable through `amicus_job_list` and `amicus_job_result`.
+You can also repeat the exact keyed sync call to reattach while the key and job are retained.
 `amicus_consult` and `amicus_consult_async` gain an optional `context_paths`, and there is a new free tool, `amicus_consult_dry_run` (#711, ADR 0057): a call that names no `context_paths` behaves as before, and one that does sends the tracked files it names, best-effort secret-redacted, to the backend's provider inside the prompt.
 `amicus_adversarial_review` and `amicus_adversarial_review_async` take the same `context_paths` (#735, ADR 0058), independent of `scope` and `paths`; a critique that names none behaves and hashes as before, and one beside an attached diff reports the diff's `context_summary` and coverage.
 Git output that amicus gathers is now read with color forced off and submodules as one line, and a file line that begins `++` or `--` is scanned for secrets like any other (#711): under a repository's `color.diff=always`, a review's added lines had been sent unmasked.
