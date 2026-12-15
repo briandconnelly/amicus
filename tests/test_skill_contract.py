@@ -591,6 +591,7 @@ def test_the_routing_rule_binds_before_the_verb_is_chosen():
         "**Route only to a harness that supports the verb.**",
         "never from provider configuration.** A missing or truncated listing does not prove a",
         "**Ask the user once, before spending, only when the routes that still match after free",
+        "**Never inspect a user's provider configuration to learn which model a harness runs.**",
     ):
         assert _flat(obligation) in routing, obligation
     workflow = _SKILL_MD.partition("\n## Shared workflow\n")[2].split("\n## ", 1)[0]
@@ -664,8 +665,12 @@ def test_pi_eligibility_is_model_aware():
     # #430: pi's status.authenticated is null while AMICUS_PI_MODEL is unset, yet a call
     # with a listed per-call model works; a flat `authenticated: true` rule excluded it.
     discovery = _flat(_rules_section("Discovery"))
-    assert "`status.authenticated: true`, or, for `pi`, an exact `model`" in discovery
+    assert "- `status.authenticated: true`; - for `pi`, an exact `model`" in discovery
     assert 'that `amicus_models(backend="pi")` lists' in discovery
+    # Each way to be ready is its own list item under one lead, so a reader cannot attach
+    # pi's exception to claude or miss that the three are alternatives.
+    assert "ready for the model the call will run, by one of:**" in discovery
+    assert "- for `claude`, a `config_mode` the user chose under the next rule." in discovery
 
 
 def _pi_model_section() -> str:
@@ -881,6 +886,9 @@ def test_a_short_result_has_a_next_step_that_is_not_raising_access():
     scope = _flat(_rules_section("Scope and inputs"))
     assert "resend with the evidence inline under the declared cap" in scope
     assert "put the wider setting to the user, who decides" in scope
+    # The next step is a rule of its own, with its own lead, not a sentence trailing the
+    # access rule where a reader of the leads would miss it.
+    assert "- **When a result comes back short of evidence, say so, then either resend" in scope
 
 
 def test_the_adversarial_config_mode_default_is_documented_as_safe():

@@ -119,6 +119,14 @@ per-change, as its own lead says.
   started; amicus resumes no session. A 2.1.346 entry makes `claude -p` with JSON output exit 1
   rather than 0 when a skill or custom command cannot build its prompt; amicus already reports
   any nonzero exit as a failure. No paid call was made.
+- The `collaborating-with-amicus` skill states several obligations where a reader of its rule
+  leads will find them. Backend eligibility is one lead with the ways to be ready listed under
+  it; the ban on inspecting a user's provider configuration and the next step after a result
+  that came back short of evidence are rules of their own; and the two Discovery rules about
+  reading `amicus_backends` each session are one. A single call the user asked for has a cap of
+  one that need not be stated or tallied. The backend-choice rules are now required reading
+  before a `pi` route is proposed, not only before it is called, because the proposal is what
+  they govern. The backend reference no longer counts four backends.
 
 ### Fixed
 
