@@ -271,8 +271,8 @@ def repair_rules(
             "retry_after_delay",
             None,
             True,
-            "The run exceeded its deadline; retry, raise timeout_seconds, or use the "
-            "async variant.",
+            "The run exceeded its deadline; use the async variant, or retry or raise "
+            "timeout_seconds, which helps only within the host's own tool-call limit.",
         ),
         "nonzero_exit": RepairRule(
             "inspect_and_retry",
