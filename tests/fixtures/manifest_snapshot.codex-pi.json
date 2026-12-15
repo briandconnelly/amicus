@@ -629,6 +629,7 @@
           "backend_options",
           "base",
           "commit",
+          "context_paths",
           "detail",
           "evidence",
           "extra_context",
@@ -700,6 +701,7 @@
           "backend_options",
           "base",
           "commit",
+          "context_paths",
           "evidence",
           "extra_context",
           "focus",
@@ -1903,7 +1905,7 @@
                 "type": "integer"
               },
               "fingerprint": {
-                "default": "amicus/0.1/schema-98",
+                "default": "amicus/0.1/schema-99",
                 "title": "Fingerprint",
                 "type": "string"
               },
@@ -2561,7 +2563,7 @@
             "summary": "One closed object of backend knobs: isolation (codex); config_mode, access (claude); max_budget_usd (claude, pi); budget_basis (pi). A rejected key or value fails pre-spend. Values: amicus://params."
           },
           "context_paths": {
-            "full": "Each entry is a git pathspec relative to the repository's top level, even when workspace_root is a subdirectory: a file, a directory (every tracked file under it) or a glob such as src/*.py, in which * also crosses /. Absolute paths, .. segments, backslashes, a leading - and git pathspec magic (a leading :) are refused as invalid_paths, and so is an entry that matches no tracked file, so a typo cannot silently narrow what the model is shown. Only files in git's index are packed, with their working-tree content, uncommitted edits included; an untracked file is never packed, ignored or not, and a tracked file deleted from the working tree is absent. A symlink is packed as its target path, never the file behind it, and a binary file as a notice without its bytes. The files are rendered as git new-file patches and pass the same best-effort secret redaction as a review's diff: a file whose path looks secret-bearing is withheld whole and secret-looking values are masked, both named in meta.redacted_paths; meta.context_summary counts the files matched and their lines, a withheld file's included. That redaction is defense in depth, not a guarantee, and what it leaves is sent to the backend's provider. The packed files have their own AMICUS_MAX_INPUT_BYTES budget, separate from the caller-text sum, and a pack over it is refused as input_too_large before any spend, never cut: amicus_consult_dry_run reports the size first. On an _async call or a keyed sync call the files are read when the job starts, so these refusals arrive through the job's result. Packing does not narrow what the backend can read: one with file tools can still read other files. The workspace must be a git repository (not_a_git_repo otherwise).",
+            "full": "Each entry is a git pathspec relative to the repository's top level, even when workspace_root is a subdirectory: a file, a directory (every tracked file under it) or a glob such as src/*.py, in which * also crosses /. Absolute paths, .. segments, backslashes, a leading - and git pathspec magic (a leading :) are refused as invalid_paths, and so is an entry that matches no tracked file, so a typo cannot silently narrow what the model is shown. Only files in git's index are packed, with their working-tree content, uncommitted edits included; an untracked file is never packed, ignored or not, and a tracked file deleted from the working tree is absent. A symlink is packed as its target path, never the file behind it, and a binary file as a notice without its bytes. The files are rendered as git new-file patches and pass the same best-effort secret redaction as a review's diff: a file whose path looks secret-bearing is withheld whole and secret-looking values are masked, both named in meta.redacted_paths; meta.context_summary counts the files matched and their lines, a withheld file's included. That redaction is defense in depth, not a guarantee, and what it leaves is sent to the backend's provider. The packed files have their own AMICUS_MAX_INPUT_BYTES budget, separate from the caller-text sum and from an attached diff's, and a pack over it is refused as input_too_large before any spend, never cut; for a consult, amicus_consult_dry_run reports the size first. On an _async call or a keyed sync call the files are read when the job starts, so these refusals arrive through the job's result. On amicus_adversarial_review, context_paths is independent of scope and paths, which select the attached diff: the pack is always current working-tree content, even beside a branch or commit diff, and is read after the diff, so a diff error or an empty scope is reported first. With a diff attached, meta.context_summary, meta.truncated and coverage describe the diff alone, and meta.redacted_paths names the diff's redactions then the pack's, so it can name pack paths that coverage.redaction does not. Packing does not narrow what the backend can read: one with file tools can still read other files. The workspace must be a git repository (not_a_git_repo otherwise).",
             "summary": "Tracked files amicus packs into the prompt, secret-redacted, so the backend need not read them itself: 1-64 repo-relative paths, directories or globs. Egress and bounds: amicus://params."
           },
           "detail": {
@@ -4441,7 +4443,7 @@
       "description": "Full semantics for parameters whose inline description is a compressed summary.",
       "mimeType": "application/json",
       "name": "amicus-params",
-      "size": 14596,
+      "size": 15143,
       "title": "amicus parameter contracts",
       "uri": "amicus://params"
     },
@@ -4953,7 +4955,7 @@
             "type": "integer"
           },
           "fingerprint": {
-            "default": "amicus/0.1/schema-98",
+            "default": "amicus/0.1/schema-99",
             "title": "Fingerprint",
             "type": "string"
           },
@@ -5213,7 +5215,7 @@
         "openWorldHint": true,
         "readOnlyHint": false
       },
-      "description": "PAID — spends the selected backend's quota on every new call. A fixed adversarial critic on `backend` attacks `target` (a plan, claim or decision) using `evidence` and an optionally attached git diff; the critic stance is the product, so there is no instructions_append. Claude only in v1 (feature adversarial_review); listed in every profile, backend_unavailable unless claude is enabled. Egress: sends target, evidence, extra_context and the redacted diff raw to the backend's provider. An attached scope that gathers nothing returns review_status=not_run with no spend. Recorded as a job (meta.job_id). The job record keeps the whole answer — best-effort secret-redacted, and it can quote your inputs — whatever `detail` delivered, until it expires (AMICUS_JOB_TTL, default 24h; an expired record is removed on a later job call, not by a daemon), the per-workspace cap evicts it once returned, or amicus_job_consume_result removes it.",
+      "description": "PAID — spends the selected backend's quota on every new call. A fixed adversarial critic on `backend` attacks `target` (a plan, claim or decision) using `evidence`, an optionally attached git diff and the tracked files `context_paths` names; the critic stance is the product, so there is no instructions_append. Claude only in v1 (feature adversarial_review); listed in every profile, backend_unavailable unless claude is enabled. Egress: sends target, evidence and extra_context raw, and the diff and packed files secret-redacted (best effort), to the backend's provider. An attached scope that gathers nothing returns review_status=not_run with no spend. Recorded as a job (meta.job_id). The job record keeps the whole answer — best-effort secret-redacted, and it can quote your inputs — whatever `detail` delivered, until it expires (AMICUS_JOB_TTL, default 24h; an expired record is removed on a later job call, not by a daemon), the per-workspace cap evicts it once returned, or amicus_job_consume_result removes it.",
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,
@@ -5341,6 +5343,24 @@
               }
             ],
             "description": "Commit ref, required for scope=commit. Control characters rejected."
+          },
+          "context_paths": {
+            "anyOf": [
+              {
+                "items": {
+                  "maxLength": 512,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "maxItems": 64,
+                "minItems": 1,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Tracked files amicus packs into the prompt, secret-redacted, so the backend need not read them itself: 1-64 repo-relative paths, directories or globs. Egress and bounds: amicus://params."
           },
           "detail": {
             "default": "summary",
@@ -6151,6 +6171,24 @@
               }
             ],
             "description": "Commit ref, required for scope=commit. Control characters rejected."
+          },
+          "context_paths": {
+            "anyOf": [
+              {
+                "items": {
+                  "maxLength": 512,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "maxItems": 64,
+                "minItems": 1,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Tracked files amicus packs into the prompt, secret-redacted, so the backend need not read them itself: 1-64 repo-relative paths, directories or globs. Egress and bounds: amicus://params."
           },
           "evidence": {
             "anyOf": [
