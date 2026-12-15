@@ -97,6 +97,8 @@ async def test_fingerprint_covers_accounts_for_every_section():
         "error_envelope": {"error_envelope_schema"},
         "result_meta": {"result_meta_schema"},
         "params": {"parameter_contracts"},
+        # The instructions text again, as the resource a cut-off client reads it from.
+        "instructions_resource": {"initialize_response"},
         "capabilities": {
             "capabilities_payload",
             "capability_guarantees",

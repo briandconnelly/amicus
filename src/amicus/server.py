@@ -73,7 +73,12 @@ CACHED_CATALOG_METHODS: tuple[str, ...] = (
 # live env report and surface_digest, so it stays at the SDK default.
 UNCACHED_CACHEABLE_METHODS: frozenset[str] = frozenset({"resources/read"})
 STATIC_READ_TTL_URIS: frozenset[str] = frozenset(
-    {"amicus://error-envelope", "amicus://result-meta", "amicus://params"}
+    {
+        "amicus://error-envelope",
+        "amicus://result-meta",
+        "amicus://params",
+        "amicus://instructions",
+    }
 )
 
 
@@ -95,7 +100,8 @@ def tasks_redelivery_seconds(settings: Settings) -> int:
 # findings-as-claims rule also rides the published `findings` description (#97).
 INSTRUCTIONS_HOST_CAP = 2048
 # The text's last line (#441). The head names it, so an agent can tell its copy was cut by
-# a prefix-cutting host and recover the rest from amicus_capabilities.
+# a prefix-cutting host and recover the rest: amicus_capabilities(include_instructions=true)
+# returns this text whole, and amicus://instructions serves it as a resource.
 INSTRUCTIONS_END_MARKER = "END OF AMICUS INSTRUCTIONS"
 CAPABILITY_SUMMARY = (
     "Call another model via a harness CLI for a read-only second opinion "
@@ -107,7 +113,7 @@ CAPABILITY_SUMMARY = (
     "any backend's sandbox or approvals; and every paid call sends your inputs to that "
     "backend's provider raw. Backend CLIs can read anything the OS user can, so no choice "
     f"of workspace is a read boundary. This text's last line is {INSTRUCTIONS_END_MARKER}; "
-    "if yours differs, call amicus_capabilities.\n"
+    "if yours differs, call amicus_capabilities(include_instructions=true).\n"
     "\n"
     "Rules:\n"
     "- Use amicus_backends (free) before the first paid call, and pass detail=full on that "
@@ -147,16 +153,16 @@ CAPABILITY_SUMMARY = (
     "job unless the call carried an idempotency_key; and amicus_capabilities.tasks.fallback "
     "states how long a task result and its job are retained and how to recover them. "
     "Transport: stdio. Target protocol: MCP 2026-07-28; 2025-11-25 clients are served "
-    "through the initialize handshake. Defects in amicus itself, not a backend's answer or a "
-    "backend CLI failure amicus reports correctly, go to "
+    "through the initialize handshake. A suspected security vulnerability in amicus goes "
+    "through private vulnerability reporting, as SECURITY.md in its repository describes, "
+    "never to the public tracker. Other defects in amicus itself, not a backend's answer "
+    "or a backend CLI failure amicus reports correctly, go to "
     f"{ISSUES_URL} (amicus_capabilities.issues_url): offer it to the user with the "
     "symbolic error code (error.code, or error.data.machine_code on a resource read), "
     "fingerprint, server_version and, when present, correlation id (meta.job_id, else "
     "error.request_id; error.data.request_id on a resource read) rather than filing "
     "unasked, and put no prompt input "
-    "or backend answer in a report, which is public. A suspected security vulnerability "
-    "goes not there but through private vulnerability reporting, as SECURITY.md in that "
-    "repository describes.\n"
+    "or backend answer in a report, which is public.\n"
     "\n"
     f"{INSTRUCTIONS_END_MARKER}"
 )

@@ -18,6 +18,7 @@ from amicus.schemas.params import (
     BackendParam,
     BackendsDetailParam,
     CapabilitiesDetailParam,
+    IncludeInstructionsParam,
     IncludeSchemasParam,
     IncludeToolDetailsParam,
     ModelQuery,
@@ -577,7 +578,10 @@ _JOB_PARAMS: dict[str, tuple[list[str], list[str]]] = {
     ),
     "amicus_backends": ([], ["backend", "detail"]),
     "amicus_models": (["backend"], ["query"]),
-    "amicus_capabilities": ([], ["detail", "include_schemas", "include_tool_details"]),
+    "amicus_capabilities": (
+        [],
+        ["detail", "include_instructions", "include_schemas", "include_tool_details"],
+    ),
     "amicus_job_status": (["job_id"], ["workspace_root", "wait_seconds"]),
     "amicus_job_result": (["job_id"], ["workspace_root", "detail", "wait_seconds"]),
     "amicus_job_consume_result": (["job_id"], ["workspace_root", "detail"]),
@@ -858,6 +862,7 @@ async def capabilities_payload(
     detail: str = "summary",
     include_schemas: Sequence[str] | None = None,
     include_tool_details: bool = True,
+    include_instructions: bool = False,
 ) -> dict[str, Any]:
     effects = effects_for(settings)
     details = [
@@ -980,6 +985,8 @@ async def capabilities_payload(
         ),
         meta_fields=list(Meta.model_fields),
         schemas=schemas,
+        # The text the app serves, not a second copy of it: the one a cut host showed part of.
+        instructions=app.instructions if include_instructions else None,
     ).model_dump(mode="json", exclude_none=True)
     for entry in caps["tool_details"]:
         # Re-stamped from the lifecycle source rather than left to the exclude_none dump,
@@ -1070,7 +1077,8 @@ def register(
             "meta's field list. detail sets how much each tool_details row carries (summary, "
             "the default, or full); include_tool_details=false drops the rows for a cheap "
             "digest re-check; include_schemas embeds error-envelope, result-meta, "
-            "capabilities-result and/or parameter-contracts for resource-blind clients."
+            "capabilities-result and/or parameter-contracts for resource-blind clients; "
+            "include_instructions=true adds the server instructions text in full."
         ),
     )
     @guard("amicus_capabilities")
@@ -1078,6 +1086,7 @@ def register(
         detail: CapabilitiesDetailParam = "summary",
         include_schemas: IncludeSchemasParam = None,
         include_tool_details: IncludeToolDetailsParam = True,
+        include_instructions: IncludeInstructionsParam = False,
     ) -> dict[str, Any]:
         """List capabilities. An unknown `include_schemas` name is rejected at the call
         boundary (ValidationEnvelopeMiddleware) since the parameter is a Literal list."""
@@ -1090,6 +1099,7 @@ def register(
             detail,
             include_schemas,
             include_tool_details,
+            include_instructions,
         )
 
     return ("amicus_backends", "amicus_models", "amicus_capabilities")

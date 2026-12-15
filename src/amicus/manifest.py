@@ -45,13 +45,19 @@ SELF_REFERENTIAL_EXCLUDE = frozenset({"fingerprint", "surface_digest"})
 _DISCOVER_SERVER_INFO_META = "io.modelcontextprotocol/serverInfo"
 _MODERN_ERA = "2026-07-28"
 RESULT_ENVELOPE_FIELDS = ("resultType", "ttlMs", "cacheScope")
-STATIC_RESOURCE_URIS = ("amicus://error-envelope", "amicus://result-meta", "amicus://params")
+STATIC_RESOURCE_URIS = (
+    "amicus://error-envelope",
+    "amicus://result-meta",
+    "amicus://params",
+    "amicus://instructions",
+)
 # Content never read: it embeds surface_digest (self-referential) and the live env report.
 DYNAMIC_RESOURCE_URIS = ("amicus://capabilities",)
 _SECTION_BY_STATIC_URI = {
     "amicus://error-envelope": "error_envelope",
     "amicus://result-meta": "result_meta",
     "amicus://params": "params",
+    "amicus://instructions": "instructions_resource",
 }
 _ENVELOPE_PROBE_TOOL = "amicus_capabilities"
 _ENVELOPE_PROBE_ARGS: dict[str, Any] = {"detail": "summary"}

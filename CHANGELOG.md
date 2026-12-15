@@ -88,6 +88,20 @@ per-change, as its own lead says.
 
 ### Changed
 
+- **Surface:** an agent whose host cut the server instructions can now recover them. The
+  instructions told it to call `amicus_capabilities`, whose payload did not carry the text.
+  `amicus_capabilities(include_instructions=true)` returns it whole as `instructions`, the
+  head names that call, and `amicus://instructions` serves the same text as a resource; the
+  default payload is unchanged.
+- **Surface:** the instructions name private vulnerability reporting before the public issue
+  tracker instead of after it, where a host that cuts the tail of the text dropped it. Claude
+  Code 2.1.347 was observed cutting at 4,096 characters, which would have left the public
+  tracker as the only route named.
+- **Surface:** the workspace rule in the instructions and in
+  `amicus_capabilities.prerequisites` now reads "Pass an absolute workspace_root on every call
+  that declares the parameter", without the "from a sessionless (2026-07-28) client"
+  condition, which an agent cannot observe. Resolution is unchanged.
+
 - **Surface:** the `timeout_seconds` parameter contract and the server instructions now say that
   a host's own tool-call limit also bounds a sync call. A probe with Codex CLI 0.177.4 and a
   slow fake backend confirmed the default 300 s cutoff. The host returned its own timeout error,

@@ -127,7 +127,7 @@ class ParamContract:
 
 
 # The tools that declare no workspace_root. Every inputSchema is additionalProperties:
-# false, so passing one to these fails as invalid_arguments — which is why the sessionless
+# false, so passing one to these fails as invalid_arguments — which is why the
 # prerequisite below names them instead of saying "every call" (issue #40). The manifest
 # test binds this tuple to the live schemas, so it cannot drift from them silently.
 WORKSPACELESS_TOOLS: tuple[str, ...] = (
@@ -142,10 +142,13 @@ _WORKSPACELESS_PROSE = ", ".join(WORKSPACELESS_TOOLS[:-1]) + f" and {WORKSPACELE
 WORKSPACE_SCOPE: str = "on every call that declares the parameter"
 
 # Stated once and rendered on every surface that states it: the server instructions
-# (initialize_response) and amicus_capabilities.prerequisites (capabilities_payload).
+# (initialize_response) and amicus_capabilities.prerequisites (capabilities_payload). It is
+# unconditional on purpose: an agent cannot observe which protocol era its client
+# negotiated, and an explicit path is right in both (the `workspace_root` contract keeps
+# the era-specific resolution rules).
 WORKSPACE_PREREQUISITE: str = (
-    f"Pass workspace_root from a sessionless (2026-07-28) client {WORKSPACE_SCOPE}, and on "
-    f"no other: {_WORKSPACELESS_PROSE} declare none and reject one."
+    f"Pass an absolute workspace_root {WORKSPACE_SCOPE}, and on no other: "
+    f"{_WORKSPACELESS_PROSE} declare none and reject one."
 )
 
 
@@ -570,6 +573,15 @@ IncludeToolDetailsParam = Annotated[
         description=(
             "false returns everything except tool_details (empty), for a fingerprint or "
             "surface_digest re-check; true (default) returns every tool's row at `detail`."
+        )
+    ),
+]
+IncludeInstructionsParam = Annotated[
+    bool,
+    Field(
+        description=(
+            "true adds `instructions`, the server instructions text in full, for a client "
+            "whose host showed it cut; false (default) omits it."
         )
     ),
 ]
