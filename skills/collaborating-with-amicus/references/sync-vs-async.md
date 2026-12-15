@@ -46,9 +46,9 @@ a host whose own limit allows it.
 Your host's own tool-call limit bounds a sync call too, and it counts the whole call: setup,
 `timeout_seconds`, and the 30 s grace amicus waits after it. Codex 0.177.4 cancels a tool call
 at 300 s by default (docs/HOST-TOOL-TIMEOUTS.md in the amicus repository), so even the default
-deadline can outlast it, and raising `timeout_seconds` there does not help. Read from the code,
-not yet observed live: a host cancellation returns no amicus envelope and no `error.repair`, and for an unkeyed call
-amicus treats it as the caller stopping: it cancels the job, so the work is lost. On Codex, use
+deadline can outlast it, and raising `timeout_seconds` there does not help. Codex returns its own
+timeout error when it cuts off a call. In the amicus probe, the unkeyed job was cancelled and its
+result was unavailable, while the keyed job completed and was recoverable. On Codex, use
 `_async` or an `idempotency_key` for anything that may run past about four minutes. If you do
 make an unkeyed sync call there, keep `timeout_seconds` under about 240, so amicus's own
 `timeout` envelope, with its repair and a delegate's `partial` diff, arrives before the host
