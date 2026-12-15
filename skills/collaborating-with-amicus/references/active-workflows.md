@@ -116,8 +116,8 @@ are claims; the coverage rules in [reading results](reading-results.md) govern w
 claim, or decision. `target` and `evidence` are its **primary carriers** — the critique is only as
 good as what they contain — and both are free-text fields under the secret rule. `scope` is
 optional here: attach a git diff to ground the critique, or omit it to critique without one.
-Name evidence files in `context_paths`, packed as under Consult; `coverage` and the verdict's
-`complete` never account for the pack, so read `meta.redacted_paths` for it.
+Name evidence files in `context_paths`, packed as under Consult; `verdict="pass"` and
+`coverage.status="complete"` ignore the pack, so read `meta.redacted_paths` for it.
 
 ## Delegate
 
