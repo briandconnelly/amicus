@@ -10,7 +10,7 @@ from amicus.jobs import lifecycle, lookup
 from amicus.schemas.params import (
     BackendOptionsParam,
     DelegateBackendParam,
-    DetailParam,
+    DelegateDetailParam,
     IdempotencyKeyParam,
     ModelParam,
     ReasoningEffortParam,
@@ -97,7 +97,7 @@ def register(app: FastMCP, settings: Settings, registry: BackendRegistry) -> tup
         model: ModelParam = None,
         reasoning_effort: ReasoningEffortParam = None,
         timeout_seconds: TimeoutSecondsParam = None,
-        detail: DetailParam = "summary",
+        detail: DelegateDetailParam = "summary",
         idempotency_key: IdempotencyKeyParam = None,
         backend_options: BackendOptionsParam = None,
     ) -> dict[str, Any]:

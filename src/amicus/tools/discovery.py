@@ -1040,10 +1040,12 @@ def register(
             "model's accepted reasoning efforts and, for pi, the levels its catalog "
             "advertises; the backend validates the real values. "
             "pi lists exact provider/id rows of providers it holds credentials for. "
-            "`query` filters, sorts and limits; unknown never passes a bound and `selection` "
-            "counts exclusions; `truncated` is the scan's, omitted_by_limit the limit's; "
-            "a short result is no evidence a model is unavailable. Not fingerprint-stable; "
-            "without `query`, the payload of amicus://models/{backend}."
+            "`query` filters, sorts and limits: a row whose price or context is unknown "
+            "never passes a bound on it, `selection` counts what was excluded, `truncated` "
+            "says the scan was cut short and `omitted_by_limit` that `limit` was. "
+            "A short result is no evidence a model is unavailable. The listing can change "
+            "without the fingerprint moving; without `query`, it is the payload of "
+            "amicus://models/{backend}."
         ),
     )
     @guard("amicus_models")

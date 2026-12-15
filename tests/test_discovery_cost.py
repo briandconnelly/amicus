@@ -627,6 +627,17 @@ record goes) and moves the lazy-expiry note to the `detail` contract at amicus:/
 is not in tools/list. The adversarial feature gate also loses "in v1" and "listed in every
 profile". Measured on the wire. MEASURED and BUDGET both move up by the 935 bytes, so the
 budget keeps no headroom.
+
+The schema-103 drop (-358 bytes on every profile: all 136467 -> 136109) is parameter wording.
+The `workspace_root` summary, carried by every tool that declares the parameter, says "pass
+it on every call" in place of "a sessionless (2026-07-28) client must pass it", a condition an
+agent cannot check; that is the saving. Against it: the `timeout_seconds` summary on the four
+sync tools states the built-in 300 s default, the amicus_models and amicus_job_consume_result
+descriptions spell out three fragments that needed the output schema to decode, and the
+delegate tools' `detail` and the adversarial tools' `model` have their own shorter text, which
+no longer describes an unstructured review or pi's model rule on tools that cannot reach
+either. Measured on the wire. MEASURED and BUDGET both move down by the 358 bytes, so the
+budget keeps no headroom.
 """
 
 from __future__ import annotations
@@ -637,10 +648,10 @@ from tests.conftest import spawned_server_env
 from amicus import manifest
 
 MEASURED: dict[str, int] = {
-    "all": 136467,
-    "codex": 136475,
-    "codex-pi": 136467,
-    "claude": 136467,
+    "all": 136109,
+    "codex": 136117,
+    "codex-pi": 136109,
+    "claude": 136109,
 }
 # The budget is a literal, not MEASURED rounded up to the next kilobyte as it was until
 # 2026-09-14. The rounding left up to 1 KB of growth per bucket that no PR had to own, and
@@ -650,10 +661,10 @@ MEASURED: dict[str, int] = {
 # Any growth now fails until a PR raises BUDGET and says why; a shrink passes and shows as
 # drift against MEASURED. Raising one means re-measuring and moving both.
 BUDGET: dict[str, int] = {
-    "all": 136467,
-    "codex": 136475,
-    "codex-pi": 136467,
-    "claude": 136467,
+    "all": 136109,
+    "codex": 136117,
+    "codex-pi": 136109,
+    "claude": 136109,
 }
 
 
