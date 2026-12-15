@@ -53,19 +53,34 @@ _REVIEW_EMPTY_SCOPE = "An empty scope returns review_status=not_run with no spen
 _ADV_EMPTY_SCOPE = (
     "An attached scope that gathers nothing returns review_status=not_run with no spend."
 )
+# One egress statement and one feature gate per pair: a host may show a twin's description
+# alone, at an approval prompt, so "Same egress." disclosed nothing there.
+_REVIEW_EGRESS = (
+    "Egress: sends the bounded, secret-redacted diff plus raw focus, extra_context and "
+    f"instructions_append to the backend's provider. {_resolve.BACKEND_READS}"
+)
+_ADV_EGRESS = (
+    "Egress: sends target, evidence, focus and extra_context raw, and the diff and packed "
+    f"files secret-redacted (best effort), to the backend's provider. {_resolve.BACKEND_READS}"
+)
+_ADV_FEATURE_GATE = (
+    "Claude only (feature adversarial_review): backend_unavailable unless claude is enabled."
+)
 DESCRIPTION_PARTS: dict[str, dict[str, str]] = {
     "amicus_review_changes": {
         "what": (
             "Structured review by `backend` of changes gathered from git — working_tree, "
             "branch, or commit — with verdict, confidence and findings."
         ),
-        "egress": (
-            "Egress: sends the bounded, secret-redacted diff plus raw extra_context and "
-            "instructions_append to the backend's provider."
-        ),
+        "egress": _REVIEW_EGRESS,
         "empty_scope": _REVIEW_EMPTY_SCOPE,
         "job": "Recorded as a job (meta.job_id).",
         "retention": _resolve.RECORD_RETENTION,
+        "prefer_async": (
+            "Prefer amicus_review_changes_async for a multi-file or whole-branch review that "
+            "can exceed the deadline."
+        ),
+        "pi_rename": _resolve.PI_COMMANDS_RENAME,
     },
     "amicus_review_changes_async": {
         "what": (
@@ -73,11 +88,12 @@ DESCRIPTION_PARTS: dict[str, dict[str, str]] = {
             "amicus_job_status while status is running, then read amicus_job_result, or give "
             "amicus_job_result a wait_seconds to wait and read in one call."
         ),
-        "egress": "Same egress.",
+        "egress": _REVIEW_EGRESS,
         "spend": "Starting a job commits to spend.",
         "empty_scope": _REVIEW_EMPTY_SCOPE,
         "retention": _resolve.RECORD_RETENTION,
         "deadline": "Deadline: AMICUS_JOB_MAX_SECONDS (default 1800s).",
+        "pi_rename": _resolve.PI_COMMANDS_RENAME,
     },
     "amicus_adversarial_review": {
         "what": (
@@ -86,17 +102,15 @@ DESCRIPTION_PARTS: dict[str, dict[str, str]] = {
             "files `context_paths` names; the critic "
             "stance is the product, so there is no instructions_append."
         ),
-        "feature_gate": (
-            "Claude only in v1 (feature adversarial_review); listed in every profile, "
-            "backend_unavailable unless claude is enabled."
-        ),
-        "egress": (
-            "Egress: sends target, evidence and extra_context raw, and the diff and packed "
-            "files secret-redacted (best effort), to the backend's provider."
-        ),
+        "feature_gate": _ADV_FEATURE_GATE,
+        "egress": _ADV_EGRESS,
         "empty_scope": _ADV_EMPTY_SCOPE,
         "job": "Recorded as a job (meta.job_id).",
         "retention": _resolve.RECORD_RETENTION,
+        "prefer_async": (
+            "Prefer amicus_adversarial_review_async for a high-effort critique that can "
+            "exceed the deadline."
+        ),
     },
     "amicus_adversarial_review_async": {
         "what": (
@@ -104,9 +118,12 @@ DESCRIPTION_PARTS: dict[str, dict[str, str]] = {
             "amicus_job_status while status is running, then read amicus_job_result, or give "
             "amicus_job_result a wait_seconds to wait and read in one call."
         ),
-        "egress": "Same egress and feature gate.",
+        "feature_gate": _ADV_FEATURE_GATE,
+        "egress": _ADV_EGRESS,
+        "spend": "Starting a job commits to spend.",
         "empty_scope": _ADV_EMPTY_SCOPE,
         "retention": _resolve.RECORD_RETENTION,
+        "deadline": "Deadline: AMICUS_JOB_MAX_SECONDS (default 1800s).",
     },
 }
 _REVIEW_DESC = _resolve.describe(DESCRIPTION_PARTS["amicus_review_changes"])

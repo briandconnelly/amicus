@@ -88,6 +88,17 @@ per-change, as its own lead says.
 
 ### Changed
 
+- **Surface:** every paid tool's description now states its own egress. The three `_async`
+  twins that said "Same egress." say it in full, so a host showing one tool at an approval
+  prompt shows what it sends. The review, adversarial and delegate descriptions say that a
+  backend with read access also reads files itself, unredacted and beyond the workspace,
+  which only the consult said; both review egress lists name `focus`, which was always sent.
+  Both `amicus_review_changes` tools carry pi's `.pi/commands/` rename, each sync tool names
+  its `_async` twin for work that can exceed the deadline, and
+  `amicus_adversarial_review_async` states the job deadline and that starting a job commits
+  to spend. The retention sentence is shorter and says the same; the `detail` contract at
+  `amicus://params` repeats that an expired record is removed on a later job call.
+  No behavior changes.
 - **Surface:** an agent whose host cut the server instructions can now recover them. The
   instructions told it to call `amicus_capabilities`, whose payload did not carry the text.
   `amicus_capabilities(include_instructions=true)` returns it whole as `instructions`, the
