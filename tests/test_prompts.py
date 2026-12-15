@@ -121,3 +121,22 @@ def test_a_diff_with_only_an_escaped_literal_mark_carries_the_note():
     assert len(block) == 2
     assert f"prefixed by {CR_MARK_ESCAPE}" in block[0]
     assert block[1] == diff.strip()
+
+
+def test_adversarial_prompt_without_files_is_unchanged_and_with_files_appends_them_last():
+    # #735: a critique without a pack frames exactly as before; with one, the pack follows
+    # the attached changes in its own section, never in the diff's slot.
+    bare = p.adversarial_prompt("host", "T", "E", "DIFF", "working tree", "C")
+    assert bare == p.adversarial_prompt(
+        "host", "T", "E", "DIFF", "working tree", "C", files_text=None
+    )
+    assert "Workspace files" not in bare
+    packed = p.adversarial_prompt(
+        "host", "T", "E", "DIFF", "working tree", "C", files_text="+FILES"
+    )
+    assert packed.startswith(bare + "\n")
+    tail = packed[len(bare) :]
+    assert tail == "\n\n" + "\n".join(p.workspace_files_block("+FILES"))
+    alone = p.adversarial_prompt("host", "T", None, None, "", None, files_text="+FILES")
+    assert "Attached changes" not in alone
+    assert alone.endswith("+FILES")

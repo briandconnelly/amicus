@@ -299,7 +299,7 @@ def _compose(
         diff = gathered
     packed: DiffResult | None = None
     if packs_files(spec):
-        gathered = review.gather_context(spec, meta, plugin)
+        gathered = review.gather_context(spec, meta, plugin, diff=diff)
         if isinstance(gathered, dict):
             return gathered
         packed = gathered
@@ -310,23 +310,34 @@ def _compose(
         diff,
         focused=spec.kind in ("review_changes", "adversarial_review") and review.is_focused(spec),
     )
-    attached = diff if diff is not None else packed
-    prompt, schema = frame(spec, attached.text if attached is not None else None, plugin)
+    prompt, schema = frame(
+        spec,
+        diff.text if diff is not None else None,
+        plugin,
+        files_text=packed.text if packed is not None else None,
+    )
     return prompt, schema, coverage
 
 
 def packs_files(spec: RunSpec) -> bool:
-    """Whether the run packs `context_paths` into its prompt (#711): a consult that named
-    some. The spec carries them in `paths`, the field a review's path filter already uses,
-    so a record written before packing existed keeps its keyed identity."""
-    return spec.kind == "consult" and bool(spec.paths)
+    """Whether the run packs `context_paths` into its prompt: a consult (#711) or an
+    adversarial review (#735) that named some. See `review.pack_paths` for where each kind's
+    spec carries them."""
+    return review.pack_paths(spec) is not None
 
 
 def frame(
-    spec: RunSpec, gathered_text: str | None, plugin: BackendPlugin
+    spec: RunSpec,
+    gathered_text: str | None,
+    plugin: BackendPlugin,
+    *,
+    files_text: str | None = None,
 ) -> tuple[str, dict[str, Any] | None]:
     """(prompt, output schema) for the kind, through the plugin's framing hook. The dry runs
-    frame through this too, so what they validate is what the paid call would send."""
+    frame through this too, so what they validate is what the paid call would send.
+
+    `gathered_text` is a review's diff, and `files_text` the packed `context_paths`; the two
+    are separate inputs because an adversarial review can carry both (#735)."""
     scope_label = prompts.review_label(spec.scope or "working_tree", spec.base, spec.commit)
     schema: dict[str, Any] | None
     if spec.kind == "review_changes":
@@ -347,6 +358,7 @@ def frame(
             scope_label if gathered_text is not None else "",
             prompts.review_caller_text(spec.focus, spec.extra_context, noun="critique"),
             plugin=plugin,
+            files_text=files_text,
         )
         schema = prompts.REVIEW_OUTPUT_SCHEMA
     elif spec.kind == "consult":
@@ -355,7 +367,7 @@ def frame(
             spec.question or "",
             spec.extra_context,
             plugin=plugin,
-            files_text=gathered_text,
+            files_text=files_text,
         )
         schema = prompts.CONSULT_OUTPUT_SCHEMA
     else:
