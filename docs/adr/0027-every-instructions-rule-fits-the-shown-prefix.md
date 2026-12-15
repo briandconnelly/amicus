@@ -74,3 +74,22 @@ It is 2,045 of 2,048.
 
 The test pins the marker as the last line, the check sentence inside the head, and that a copy cut at the cap does not end with the marker.
 This amendment makes no claim about which prefix any host delivers today: the 2,048 figure is the 2026-09-14 measurement above, and #441 records the current figure as unmeasured.
+
+## Amendment (2026-12-14): the check recovers the text, and the private route comes first
+
+The 2026-11-09 amendment told an agent whose copy ended otherwise to call `amicus_capabilities`, and that payload did not carry the instructions.
+The check could tell an agent its copy was cut and could not give it the rest.
+`amicus_capabilities` now takes `include_instructions`, which adds the text whole as `instructions`, and the head names that call; `amicus://instructions` serves the same text as a resource.
+The default payload stays without it, because the text is about 4 KB and most capability reads are digest re-checks.
+A test reads both carriers and compares them with the served string.
+
+The longer head sentence was paid for inside the rules block, as before.
+The workspace rule no longer says "from a sessionless (2026-07-28) client": an agent cannot observe which protocol era its client negotiated, and passing an absolute `workspace_root` on every call that declares the parameter is right in both.
+The era-specific resolution rules stay in the `workspace_root` contract at `amicus://params`.
+
+In a Claude Code 2.1.347 session on 2026-12-14, the instructions of amicus 0.20.0, which serves 4,104 characters, were shown cut at exactly 4,096 with the host's own truncation mark after them.
+That is one session on one host version, and `INSTRUCTIONS_HOST_CAP` stays 2,048: a longer prefix on one host is not a reason to let a rule sit later.
+It does bear on Reference, whose tail is what a cut removes first.
+The private route for a suspected vulnerability was the text's last sentence, after the public tracker's URL, so a copy cut near the end named the public tracker and nothing else.
+That sentence now comes before the tracker, and a test pins that it ends inside 4,096 characters.
+The text is still longer than 4,096, so a host cutting there still clips the end marker and sends the agent to the recovery call; shortening Reference to fit is left for a change that decides which reference facts to drop.

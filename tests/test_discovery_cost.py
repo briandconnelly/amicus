@@ -600,6 +600,15 @@ files among what it attacks with and splits its egress sentence into raw caller 
 redacted diff and files. The async twin keeps "Same egress and feature gate." and adds nothing,
 and there is no adversarial preview tool. Measured on the wire. MEASURED and BUDGET both move up
 by the 778 bytes, so the budget keeps no headroom.
+
+The schema-101 raise (+525 bytes on every profile: all 135007 -> 135532) is the recovery path
+for a cut copy of the server instructions (ADR 0027, 2026-12-14 amendment). The instructions
+told an agent whose copy was cut to call amicus_capabilities, whose payload did not carry the
+text. All 525 bytes are on that one tool: the `include_instructions` input property and its
+description, the `instructions` output property and its description, which is kept because it
+says when the field is present, and one clause of the tool description. The text itself is
+not in tools/list. Measured on the wire. MEASURED and BUDGET both move up by the 525 bytes, so
+the budget keeps no headroom.
 """
 
 from __future__ import annotations
@@ -610,10 +619,10 @@ from tests.conftest import spawned_server_env
 from amicus import manifest
 
 MEASURED: dict[str, int] = {
-    "all": 135007,
-    "codex": 135015,
-    "codex-pi": 135007,
-    "claude": 135007,
+    "all": 135532,
+    "codex": 135540,
+    "codex-pi": 135532,
+    "claude": 135532,
 }
 # The budget is a literal, not MEASURED rounded up to the next kilobyte as it was until
 # 2026-09-14. The rounding left up to 1 KB of growth per bucket that no PR had to own, and
@@ -623,10 +632,10 @@ MEASURED: dict[str, int] = {
 # Any growth now fails until a PR raises BUDGET and says why; a shrink passes and shows as
 # drift against MEASURED. Raising one means re-measuring and moving both.
 BUDGET: dict[str, int] = {
-    "all": 135007,
-    "codex": 135015,
-    "codex-pi": 135007,
-    "claude": 135007,
+    "all": 135532,
+    "codex": 135540,
+    "codex-pi": 135532,
+    "claude": 135532,
 }
 
 

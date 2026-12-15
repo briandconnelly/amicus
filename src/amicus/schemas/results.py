@@ -874,6 +874,13 @@ ISSUES_URL_DESC = (
 )
 
 
+INSTRUCTIONS_DESC = (
+    "The server instructions text in full, present only under include_instructions=true: "
+    "the recovery path for a client whose host showed a cut copy. Also at "
+    "amicus://instructions."
+)
+
+
 # #440: the catalog is wider than the union of the rows, and says why.
 _CATALOG_DESC = (
     "A code on no tool_details row is resource-only (resource_not_found) or reserved: no "
@@ -917,9 +924,11 @@ class CapabilitiesResult(BaseModel):
     result_meta_resource: str = "amicus://result-meta"
     params_resource: str = "amicus://params"
     schemas: dict[str, Any] | None = None
+    instructions: str | None = Field(default=None, description=INSTRUCTIONS_DESC)
 
 
 publish.KEPT_DESCRIPTIONS.add(FINGERPRINT_COVERS_DESC)
+publish.KEPT_DESCRIPTIONS.add(INSTRUCTIONS_DESC)
 publish.KEPT_DESCRIPTIONS.add(RESULT_FORMAT_DESC)
 publish.KEPT_DESCRIPTIONS.add(ISSUES_URL_DESC)
 

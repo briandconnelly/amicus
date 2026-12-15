@@ -1,4 +1,4 @@
-"""Six resources: four static bodies, two templates with completion."""
+"""Seven resources: five static bodies, two templates with completion."""
 
 from __future__ import annotations
 
@@ -31,6 +31,7 @@ async def test_static_resources_list_and_read_as_json_with_triage_and_lifecycle_
                 "amicus://error-envelope",
                 "amicus://result-meta",
                 "amicus://params",
+                "amicus://instructions",
             }
         )
         for uri, rec in listed.items():

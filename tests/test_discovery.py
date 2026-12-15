@@ -94,16 +94,16 @@ async def test_every_published_stability_tier_is_in_the_closed_set():
     """[9.stability-tiers] closes the set so an agent can filter on the tier directly;
     the server published `alpha`, outside it and outside its own literal, until #43."""
     tiers = await _lifecycle_stability_tiers(_app())
-    assert len(tiers) == 26, sorted(tiers)
+    assert len(tiers) == 27, sorted(tiers)
     async with Client(_app()) as c:
         caps = (await c.call_tool("amicus_capabilities", {"detail": "full"})).structured_content
     tiers["capabilities:stability"] = caps["stability"]
     for entry in caps["tool_details"]:
         if entry["stability"] is not None:
             tiers[f"capabilities:tool_details:{entry['name']}"] = entry["stability"]
-    # 47 = 26 lifecycle records + capabilities.stability + 20 tool_details rows: every row
+    # 48 = 27 lifecycle records + capabilities.stability + 20 tool_details rows: every row
     # now carries its effective tier rather than a null override (#250).
-    assert len(tiers) == 47, sorted(tiers)
+    assert len(tiers) == 48, sorted(tiers)
     assert {v for v in tiers.values() if v not in set(get_args(results.ToolStability))} == set()
 
 
@@ -119,7 +119,7 @@ async def test_an_illegal_server_tier_would_reach_every_lifecycle_record(monkeyp
     stay behind here."""
     monkeypatch.setattr(_meta, "SERVER_STABILITY", "alpha")
     tiers = await _lifecycle_stability_tiers(_app())
-    assert len(tiers) == 26 and set(tiers.values()) == {"alpha"}
+    assert len(tiers) == 27 and set(tiers.values()) == {"alpha"}
 
 
 async def test_capabilities_refuses_to_publish_a_tier_outside_the_closed_set(monkeypatch):

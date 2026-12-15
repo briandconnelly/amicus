@@ -1,4 +1,4 @@
-"""Four static resources, two templates with completion, one lifecycle _meta each."""
+"""Five static resources, two templates with completion, one lifecycle _meta each."""
 
 from __future__ import annotations
 
@@ -26,11 +26,13 @@ if TYPE_CHECKING:  # pragma: no cover
     from amicus.config import Settings
     from amicus.registry import BackendRegistry
 
+INSTRUCTIONS_RESOURCE_URI = "amicus://instructions"
 STATIC_RESOURCE_URIS: tuple[str, ...] = (
     "amicus://capabilities",
     "amicus://error-envelope",
     "amicus://result-meta",
     PARAMS_RESOURCE_URI,
+    INSTRUCTIONS_RESOURCE_URI,
 )
 TEMPLATE_URIS: tuple[str, ...] = ("amicus://backends/{backend}", "amicus://models/{backend}")
 # Written descriptions for the two templates (#250): a docstring reaches the wire with its
@@ -173,6 +175,24 @@ def register_resources(
         title="amicus parameter contracts",
         mime_type="application/json",
         body=params_resource_body(),
+    )
+
+    # The text a prefix-cutting host showed part of (#441), whole: the resource twin of
+    # amicus_capabilities(include_instructions=true). The app's own string, not a copy.
+    instructions_body = {"instructions": app.instructions or ""}
+
+    def instructions_resource() -> dict[str, Any]:
+        """The server instructions text in full, for a client whose host showed it cut."""
+        return instructions_body
+
+    _add_static(
+        app,
+        instructions_resource,
+        uri=INSTRUCTIONS_RESOURCE_URI,
+        name="amicus-instructions",
+        title="amicus server instructions",
+        mime_type="application/json",
+        body=instructions_body,
     )
 
     @app.resource(
