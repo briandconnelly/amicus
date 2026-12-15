@@ -200,7 +200,7 @@ The `amicus://backends/{backend}` resource is always the full entry.
 
 ## Upgrading from 0.20.0
 
-The fingerprint moves to `amicus/0.1/schema-102`, so a fingerprint-aware client re-reads the catalog.
+The fingerprint moves to `amicus/0.1/schema-103`, so a fingerprint-aware client re-reads the catalog.
 `amicus_capabilities` takes a new optional `include_instructions`, which adds the server instructions text as `instructions`, and there is a new resource, `amicus://instructions`, with the same text; an agent whose host showed a cut copy of the instructions reads the rest from either, and nothing changes for a caller that omits the flag.
 The instructions and `amicus_capabilities.prerequisites` now say to pass an absolute `workspace_root` on every call that declares the parameter, whichever protocol era the client speaks; resolution is unchanged, so a handshake-era client that relied on its file roots still can.
 The paid tools' descriptions changed and their behavior did not: each `_async` twin states its egress in full, the review, adversarial and delegate descriptions say a backend with read access reads files itself, and each sync tool names its `_async` twin, so a client that cached a description re-reads it.
