@@ -600,6 +600,45 @@ files among what it attacks with and splits its egress sentence into raw caller 
 redacted diff and files. The async twin keeps "Same egress and feature gate." and adds nothing,
 and there is no adversarial preview tool. Measured on the wire. MEASURED and BUDGET both move up
 by the 778 bytes, so the budget keeps no headroom.
+
+The schema-101 raise (+525 bytes on every profile: all 135007 -> 135532) is the recovery path
+for a cut copy of the server instructions (ADR 0027, 2026-12-14 amendment). The instructions
+told an agent whose copy was cut to call amicus_capabilities, whose payload did not carry the
+text. All 525 bytes are on that one tool: the `include_instructions` input property and its
+description, the `instructions` output property and its description, which is kept because it
+says when the field is present, and one clause of the tool description. The text itself is
+not in tools/list. Measured on the wire. MEASURED and BUDGET both move up by the 525 bytes, so
+the budget keeps no headroom.
+
+The schema-102 raise (+1311 bytes on every profile: all 135532 -> 136843) makes each paid
+tool's disclosures stand on its own description, which is what a host shows at an approval
+prompt. It is 1559 bytes of additions less 248 saved. The additions: the three `_async` twins
+that said "Same egress." or "Same egress and feature gate." now state both in full, as their
+sync tools do; the review, adversarial and delegate descriptions say that a backend with read
+access reads files itself, outside what amicus gathered and redacted, which only the consult
+said; both review egress lists name `focus`, which was sent and unlisted; the three sync
+tools that did not name their twin for a long call now do; the adversarial twin gains the job
+deadline and the commits-to-spend sentence the other three twins carry; and both
+amicus_review_changes tools carry pi's `.pi/commands/` rename, which pi's contract says a
+review causes. The saving is `tools/_resolve.RECORD_RETENTION`, 335 bytes down to 304 on each
+of the eight paid tools, by punctuation alone: it keeps every term ADR 0035 names (the whole
+answer whatever `detail` delivered, best-effort redaction, that it can quote inputs, the three
+ways a record goes, and that an expired record waits for a later job call because there is no
+daemon). A first cut dropped that last clause to save 47 bytes a tool, and review of the
+change put it back: without it the sentence reads as though the answer is gone at the TTL. The
+adversarial feature gate also loses "in v1" and "listed in every profile". Measured on the
+wire. MEASURED and BUDGET both move up by the 1311 bytes, so the budget keeps no headroom.
+
+The schema-103 drop (-358 bytes on every profile: all 136843 -> 136485) is parameter wording.
+The `workspace_root` summary, carried by every tool that declares the parameter, says "pass
+it on every call" in place of "a sessionless (2026-07-28) client must pass it", a condition an
+agent cannot check; that is the saving. Against it: the `timeout_seconds` summary on the four
+sync tools states the built-in 300 s default, the amicus_models and amicus_job_consume_result
+descriptions spell out three fragments that needed the output schema to decode, and the
+delegate tools' `detail` and the adversarial tools' `model` have their own shorter text, which
+no longer describes an unstructured review or pi's model rule on tools that cannot reach
+either. Measured on the wire. MEASURED and BUDGET both move down by the 358 bytes, so the
+budget keeps no headroom.
 """
 
 from __future__ import annotations
@@ -610,10 +649,10 @@ from tests.conftest import spawned_server_env
 from amicus import manifest
 
 MEASURED: dict[str, int] = {
-    "all": 135007,
-    "codex": 135015,
-    "codex-pi": 135007,
-    "claude": 135007,
+    "all": 136485,
+    "codex": 136493,
+    "codex-pi": 136485,
+    "claude": 136485,
 }
 # The budget is a literal, not MEASURED rounded up to the next kilobyte as it was until
 # 2026-09-14. The rounding left up to 1 KB of growth per bucket that no PR had to own, and
@@ -623,10 +662,10 @@ MEASURED: dict[str, int] = {
 # Any growth now fails until a PR raises BUDGET and says why; a shrink passes and shows as
 # drift against MEASURED. Raising one means re-measuring and moving both.
 BUDGET: dict[str, int] = {
-    "all": 135007,
-    "codex": 135015,
-    "codex-pi": 135007,
-    "claude": 135007,
+    "all": 136485,
+    "codex": 136493,
+    "codex-pi": 136485,
+    "claude": 136485,
 }
 
 

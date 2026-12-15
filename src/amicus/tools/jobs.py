@@ -395,9 +395,10 @@ def register(app: FastMCP, settings: Settings, registry: BackendRegistry) -> tup
         meta=lifecycle_meta("amicus_job_consume_result"),
         description=(
             f"{FREE_MARKER} Like amicus_job_result, then delete the record; "
-            "meta.consume.discard_outcome says what happened. After removed or missing a "
-            "repeat call returns job_not_found (not idempotent); otherwise the record may "
-            "remain, so see meta.consume.follow_up. A failed, cancelled or timed-out job "
+            "meta.consume.discard_outcome says what happened. After an outcome of `removed` "
+            "or `missing`, a repeat call returns job_not_found (not idempotent); "
+            "otherwise the record may remain, so see meta.consume.follow_up. "
+            "A failed, cancelled or timed-out job "
             "returns its terminal error, and meta.consume reports its discard too. "
             "A corrupt or incompatible record is kept."
         ),

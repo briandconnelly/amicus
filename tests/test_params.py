@@ -152,7 +152,9 @@ SUMMARY_CEILING_BYTES = 200
 # because dropping it from the summary drops it from the wire. Pinned as substrings so a
 # rewording that keeps the fact passes and one that loses it fails.
 SELECTION_TIME_FACTS: dict[str, tuple[str, ...]] = {
-    "workspace_root": ("sessionless", "must pass"),
+    # Unconditional: an agent cannot observe its client's protocol era, so "a sessionless
+    # client must pass it" named a condition it could not check.
+    "workspace_root": ("Absolute path", "pass it on every call"),
     "idempotency_key": ("reusing", "different arg"),
     "extra_context": ("UNTRUSTED", "secrets"),
     # What is sent and what is not: only tracked files, and redacted before they go (#711).
@@ -160,7 +162,8 @@ SELECTION_TIME_FACTS: dict[str, tuple[str, ...]] = {
     "instructions_append": ("UNTRUSTED", "grants no tools", "secrets", "4096"),
     "reasoning_effort": ("amicus_models",),
     "backend_options": ("key or value", "pre-spend"),
-    "timeout_seconds": ("10-600", "Keyed"),
+    # The number, not "the server default" alone: an agent cannot read the server's env.
+    "timeout_seconds": ("10-600", "Keyed", "300"),
     "detail": ("raw_response", "Delivery only"),
     "query": ("filter", "omit for the plain listing"),
     "path": ("Absolute", "NEW file", "never overwritten"),
@@ -267,3 +270,33 @@ def test_the_path_contract_says_how_to_read_a_partial_export():
     assert "says whether it created no file" in full
     assert "cancelled" in full and "export again to a new path" in full
     assert "too long" in full
+
+
+def test_the_stated_sync_default_is_the_one_the_server_uses():
+    """The `timeout_seconds` contract states the built-in default, which lives in config;
+    this layer does not import config, so the two are bound here. The full text also says
+    where the deadline in effect is reported, since an operator can change it."""
+    from amicus import config
+
+    assert p.BUILTIN_TIMEOUT_SECONDS == config.DEFAULT_TIMEOUT_SECONDS
+    contract = p.PARAMETER_CONTRACTS["timeout_seconds"]
+    assert f"({p.BUILTIN_TIMEOUT_SECONDS} unless the operator changed it)" in contract.summary
+    assert "meta.timeout_seconds on a dry run" in contract.full
+
+
+def test_a_tool_does_not_describe_a_case_it_cannot_reach():
+    """Shared parameter text described an unstructured review on the delegate tools and pi's
+    model rule on the claude-only adversarial tools."""
+    import asyncio
+
+    from amicus import manifest
+
+    wire = asyncio.run(manifest.build_manifest(manifest.app_for_profile("all")))
+    props = {t["name"]: t["inputSchema"]["properties"] for t in wire["tools"]}
+    detail = props["amicus_delegate"]["detail"]["description"]
+    assert "unstructured review" not in detail and "Delivery only" in detail
+    assert "unstructured review" in props["amicus_review_changes"]["detail"]["description"]
+    for tool in ("amicus_adversarial_review", "amicus_adversarial_review_async"):
+        model = props[tool]["model"]["description"]
+        assert "pi" not in model.split() and "provider/id" not in model, tool
+    assert "provider/id" in props["amicus_consult"]["model"]["description"]

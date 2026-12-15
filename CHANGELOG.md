@@ -88,6 +88,39 @@ per-change, as its own lead says.
 
 ### Changed
 
+- **Surface:** parameter and description wording an agent can act on. `workspace_root` says
+  to pass it on every call, without a protocol-era condition the agent cannot observe.
+  `timeout_seconds` states the built-in 300 s default, and its contract at `amicus://params`
+  says `meta.timeout_seconds` on a dry run reports the deadline in effect. The delegate tools'
+  `detail` no longer describes an unstructured review, nor the adversarial tools' `model` pi's
+  rule. The `amicus_models` and `amicus_job_consume_result` descriptions spell out what
+  `truncated`, `omitted_by_limit` and the `removed` and `missing` outcomes mean. No behavior
+  changes.
+- **Surface:** every paid tool's description now states its own egress. The three `_async`
+  twins that said "Same egress." say it in full, so a host showing one tool at an approval
+  prompt shows what it sends. The review, adversarial and delegate descriptions say that a
+  backend with read access also reads files itself, unredacted and beyond the workspace,
+  which only the consult said; both review egress lists name `focus`, which was always sent.
+  Both `amicus_review_changes` tools carry pi's `.pi/commands/` rename, each sync tool names
+  its `_async` twin for work that can exceed the deadline, and
+  `amicus_adversarial_review_async` states the job deadline and that starting a job commits
+  to spend. The retention sentence is shorter and says the same; the `detail` contract at
+  `amicus://params` repeats that an expired record is removed on a later job call.
+  No behavior changes.
+- **Surface:** an agent whose host cut the server instructions can now recover them. The
+  instructions told it to call `amicus_capabilities`, whose payload did not carry the text.
+  `amicus_capabilities(include_instructions=true)` returns it whole as `instructions`, the
+  head names that call, and `amicus://instructions` serves the same text as a resource; the
+  default payload is unchanged.
+- **Surface:** the instructions name private vulnerability reporting before the public issue
+  tracker instead of after it, where a host that cuts the tail of the text dropped it. Claude
+  Code 2.1.347 was observed cutting at 4,096 characters, which would have left the public
+  tracker as the only route named.
+- **Surface:** the workspace rule in the instructions and in
+  `amicus_capabilities.prerequisites` now reads "Pass an absolute workspace_root on every call
+  that declares the parameter", without the "from a sessionless (2026-07-28) client"
+  condition, which an agent cannot observe. Resolution is unchanged.
+
 - **Surface:** the `timeout_seconds` parameter contract and the server instructions now say that
   a host's own tool-call limit also bounds a sync call. A probe with Codex CLI 0.177.4 and a
   slow fake backend confirmed the default 300 s cutoff. The host returned its own timeout error,

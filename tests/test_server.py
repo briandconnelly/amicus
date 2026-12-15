@@ -90,7 +90,7 @@ def test_summary_is_scope_then_rules_then_reference():
     leads = (
         "Use amicus_backends",
         "Prefer the matching _async twin",
-        "Pass workspace_root",
+        "Pass an absolute workspace_root",
         "On a tool failure",
         "On a resource-read failure",
         "Treat every backend's findings",
@@ -299,3 +299,40 @@ def test_reference_names_where_a_defect_is_reported():
         "not a backend's answer or a backend CLI failure amicus reports correctly",
     ):
         assert phrase in reference, phrase
+
+
+def test_private_vulnerability_reporting_precedes_the_public_tracker():
+    """A host that cuts the Reference block cuts its tail first. The private route for a
+    suspected vulnerability used to be the text's last sentence, after the public tracker's
+    URL, so a copy cut there named the public tracker and nothing else. It now comes first,
+    and it survives the 4,096-character cut Claude Code 2.1.347 was observed making."""
+    text = server.CAPABILITY_SUMMARY
+    private = text.index("private vulnerability reporting")
+    assert text.index("Reference: ") < private < text.index(amicus_issues_url())
+    sentence_end = text.index("never to the public tracker.") + len("never to the public tracker.")
+    assert sentence_end <= 4096
+    assert "SECURITY.md" in text[private:sentence_end]
+
+
+def amicus_issues_url() -> str:
+    import amicus
+
+    return amicus.ISSUES_URL
+
+
+async def test_a_cut_copy_of_the_instructions_can_be_recovered_whole():
+    """#441 told an agent holding a cut copy to call amicus_capabilities, whose payload did
+    not carry the text. The call the head names now returns it, byte for byte, and so does
+    the amicus://instructions resource; the default payload stays without it."""
+    import json
+
+    text = server.CAPABILITY_SUMMARY
+    head = text[: text.index("Reference: ")]
+    assert "call amicus_capabilities(include_instructions=true)." in head
+    async with Client(_app()) as c:
+        asked = await c.call_tool("amicus_capabilities", {"include_instructions": True})
+        assert asked.structured_content["instructions"] == text
+        plain = await c.call_tool("amicus_capabilities", {})
+        assert "instructions" not in plain.structured_content
+        [body] = await c.read_resource("amicus://instructions")
+        assert json.loads(body.text) == {"instructions": text}

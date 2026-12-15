@@ -127,7 +127,7 @@ class ParamContract:
 
 
 # The tools that declare no workspace_root. Every inputSchema is additionalProperties:
-# false, so passing one to these fails as invalid_arguments — which is why the sessionless
+# false, so passing one to these fails as invalid_arguments — which is why the
 # prerequisite below names them instead of saying "every call" (issue #40). The manifest
 # test binds this tuple to the live schemas, so it cannot drift from them silently.
 WORKSPACELESS_TOOLS: tuple[str, ...] = (
@@ -142,10 +142,13 @@ _WORKSPACELESS_PROSE = ", ".join(WORKSPACELESS_TOOLS[:-1]) + f" and {WORKSPACELE
 WORKSPACE_SCOPE: str = "on every call that declares the parameter"
 
 # Stated once and rendered on every surface that states it: the server instructions
-# (initialize_response) and amicus_capabilities.prerequisites (capabilities_payload).
+# (initialize_response) and amicus_capabilities.prerequisites (capabilities_payload). It is
+# unconditional on purpose: an agent cannot observe which protocol era its client
+# negotiated, and an explicit path is right in both (the `workspace_root` contract keeps
+# the era-specific resolution rules).
 WORKSPACE_PREREQUISITE: str = (
-    f"Pass workspace_root from a sessionless (2026-07-28) client {WORKSPACE_SCOPE}, and on "
-    f"no other: {_WORKSPACELESS_PROSE} declare none and reject one."
+    f"Pass an absolute workspace_root {WORKSPACE_SCOPE}, and on no other: "
+    f"{_WORKSPACELESS_PROSE} declare none and reject one."
 )
 
 
@@ -165,12 +168,18 @@ WORKSPACE_REASONS: dict[str, str] = {
 }
 _WORKSPACE_REASONS_PROSE = "; ".join(f"{k} ({v})" for k, v in WORKSPACE_REASONS.items())
 
+# The deadline a sync call gets when neither the caller nor the operator sets one. Stated
+# here because an agent cannot read AMICUS_TIMEOUT_SECONDS, and "the server default" alone
+# gave it nothing to weigh a call against. config.DEFAULT_TIMEOUT_SECONDS is the value the
+# server uses; a test binds the two, since this layer does not import config.
+BUILTIN_TIMEOUT_SECONDS = 300
+
 PARAMETER_CONTRACTS: dict[str, ParamContract] = {
     "workspace_root": ParamContract(
         name="workspace_root",
         summary=(
-            "Absolute path of the repository the call targets; a sessionless (2026-07-28) "
-            f"client must pass it. Resolution rules: {PARAMS_RESOURCE_URI}."
+            "Absolute path of the repository the call targets; pass it on every call. "
+            f"Resolution rules: {PARAMS_RESOURCE_URI}."
         ),
         full=(
             "Resolution precedence: explicit workspace_root → the client's handshake-era "
@@ -354,10 +363,14 @@ PARAMETER_CONTRACTS: dict[str, ParamContract] = {
         name="timeout_seconds",
         summary=(
             f"Deadline in seconds, clamped to {MIN_TIMEOUT_SECONDS}-{MAX_TIMEOUT_SECONDS}; omit "
-            f"for the server default. Keyed calls: {PARAMS_RESOURCE_URI}."
+            f"for the server default ({BUILTIN_TIMEOUT_SECONDS} unless the operator changed "
+            f"it). Keyed calls: {PARAMS_RESOURCE_URI}."
         ),
         full=(
-            "Omitted, the server default AMICUS_TIMEOUT_SECONDS applies. An unkeyed sync call "
+            "Omitted, the server default AMICUS_TIMEOUT_SECONDS applies: "
+            f"{BUILTIN_TIMEOUT_SECONDS} s unless the operator set it. meta.timeout_seconds on "
+            "a dry run, and on the paid call's own result, reports the deadline in effect, so "
+            "a dry run shows it before any spend. An unkeyed sync call "
             "past its deadline is terminated and its partial work lost; prefer the _async "
             "twin for work that can exceed it. For a keyed sync call (idempotency_key), "
             "the caller waits up to timeout_seconds plus a 30 s grace period. The job continues up "
@@ -415,7 +428,8 @@ PARAMETER_CONTRACTS: dict[str, ParamContract] = {
             "The shape is the same either way. detail selects what the call delivers, not "
             "what is kept: the job record keeps the whole answer whichever you ask for, until "
             "it expires, the per-workspace cap evicts it once returned, or "
-            "amicus_job_consume_result removes it."
+            "amicus_job_consume_result removes it. An expired record is removed on a later "
+            "job call, not by a daemon, so it can stay on disk past AMICUS_JOB_TTL."
         ),
     ),
     "query": ParamContract(
@@ -542,6 +556,17 @@ ModelParam = Annotated[
         max_length=256,
     ),
 ]
+# The adversarial tools accept claude alone, so the shared text's pi rule cannot apply.
+AdversarialModelParam = Annotated[
+    str | None,
+    Field(
+        description=(
+            "Model slug (amicus_models); omit for claude's default. Control characters rejected."
+        ),
+        pattern=CONTROL_CHAR_FREE_PATTERN,
+        max_length=256,
+    ),
+]
 ReasoningEffortParam = Annotated[
     str | None,
     Field(
@@ -554,6 +579,17 @@ TimeoutSecondsParam = Annotated[
     int | None, Field(description=PARAMETER_CONTRACTS["timeout_seconds"].summary)
 ]
 DetailParam = Annotated[Detail, Field(description=PARAMETER_CONTRACTS["detail"].summary)]
+# A delegate has no unstructured-review case, so the shared summary's exception described
+# something this tool cannot return.
+DelegateDetailParam = Annotated[
+    Detail,
+    Field(
+        description=(
+            "summary (default) omits raw_response.text; full includes it. Delivery only: "
+            f"{PARAMS_RESOURCE_URI}."
+        )
+    ),
+]
 CapabilitiesDetailParam = Annotated[
     CapabilitiesDetail,
     Field(
@@ -570,6 +606,15 @@ IncludeToolDetailsParam = Annotated[
         description=(
             "false returns everything except tool_details (empty), for a fingerprint or "
             "surface_digest re-check; true (default) returns every tool's row at `detail`."
+        )
+    ),
+]
+IncludeInstructionsParam = Annotated[
+    bool,
+    Field(
+        description=(
+            "true adds `instructions`, the server instructions text in full, for a client "
+            "whose host showed it cut; false (default) omits it."
         )
     ),
 ]
