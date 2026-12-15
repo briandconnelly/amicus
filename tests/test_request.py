@@ -135,3 +135,27 @@ def test_arg_hash_is_stable_across_connections_but_not_across_prompts_or_knobs()
     assert _spec(model="o3").arg_hash() != a
     assert _spec(scope="branch").arg_hash() != a
     assert _spec(options={"isolation": "worktree"}).arg_hash() != a
+
+
+# Captured from the tree before RunSpec.context_paths existed (#735): a spec without a pack
+# must keep these, or every stored keyed record would stop replaying.
+_LEGACY_CONSULT_HASH = "1966fef05f441322f5c316bf8c11b11f7d97dcb0765abb93b02b31251d48eee6"
+_LEGACY_ADVERSARIAL_HASH = "013c8e7018dfce3c25ae607ffcbf185052f4769fb795bf50c3035fb1e5dae8c4"
+
+
+def test_context_paths_unset_keeps_legacy_hashes_and_public_half():
+    assert _spec().arg_hash() == _LEGACY_CONSULT_HASH
+    adv = _spec(kind="adversarial_review", scope="branch", paths=["src"])
+    assert adv.arg_hash() == _LEGACY_ADVERSARIAL_HASH
+    assert "context_paths" not in adv.public()
+
+
+def test_context_paths_set_enters_public_half_and_identity_and_round_trips():
+    spec = _spec(kind="adversarial_review", context_paths=["src/a.py"])
+    assert spec.public()["context_paths"] == ["src/a.py"]
+    assert spec.identity()["context_paths"] == ["src/a.py"]
+    assert spec.arg_hash() != _spec(kind="adversarial_review").arg_hash()
+    assert spec.arg_hash() != _spec(kind="adversarial_review", context_paths=["src"]).arg_hash()
+    public = json.loads(json.dumps(spec.public()))
+    assert RunSpec.from_parts(public, spec.inputs()) == spec
+    assert "context_paths" not in INPUT_FIELDS
