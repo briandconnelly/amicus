@@ -3,7 +3,7 @@
 What a reviewer of an amicus pull request, human or agent, should look for and how to report it.
 `AGENTS.md` holds the rules every contributor and reviewer works under; this file adds review practice on top of it and does not restate it.
 "Rule N" means item N in the numbered list under "Rules" in `AGENTS.md`.
-`.github/copilot-instructions.md` gives GitHub Copilot the same guidance; a change to one should be mirrored in the other.
+`.github/copilot-instructions.md` gives GitHub Copilot the same core guidance; keep the two consistent when either changes, and change the Copilot file only in a PR of its own (rule 9).
 
 ## How to report
 
@@ -13,7 +13,8 @@ What a reviewer of an amicus pull request, human or agent, should look for and h
 4. Rank findings by severity:
    - **Blocking**: a correctness bug the change introduces, a rule-18 leak of a prompt input, a contract change without its `FINGERPRINT` or `RESULT_FORMAT` bump, a weakened release or test guard (rules 6, 20–24), or prose that contradicts the code it ships with.
    - **Non-blocking**: a real but low-impact issue, a missing test for an untested branch, an unclear name.
-   - **Pre-existing**: a bug the change did not introduce; report it separately and never block on it.
+   - **Pre-existing**: a bug whose impact the change leaves unchanged; report it separately and never block on it.
+     A change that exposes an existing bug to new callers or inputs widens its impact, and that widening is the change's own regression.
 5. Do not report what the gate (rule 2) reports on its own: lint, format, type, import-boundary and test failures, and Markdown claims a test already pins.
    CI runs the gate on every supported Python version and is authoritative.
 6. Do not report style preferences the code base does not already follow, and do not ask for refactors outside the diff.
@@ -24,7 +25,7 @@ What a reviewer of an amicus pull request, human or agent, should look for and h
   The surface categories are `FINGERPRINT_COVERS` in `src/amicus/schemas/fingerprint.py`.
   A new contract is a design decision for a milestone plan or the maintainer, so state the concern and say it needs a decision.
   Asking that a contract the pull request does change match its implementation, its plan and its stated intent is a correction, and is in scope.
-- A hand edit to a generated pin: the `*_snapshot.json`, `*_differentials.json` and `fingerprint_pins.json` files under `tests/fixtures/`, or `uv.lock`.
+- A hand edit to a generated pin: the `*_snapshot.json`, `manifest_snapshot.<profile>.json`, `*_differentials.json` and `fingerprint_pins.json` files under `tests/fixtures/`, or `uv.lock`.
   The test that guards each pin names the command that regenerates it; if a pin looks wrong, say which source of truth it disagrees with.
   `tests/fixtures/fakebackend/` is source for the wheel-seam test and is edited by hand.
 - Lowering the coverage floor, marking a test `integration` to dodge it, or loosening the guard in `tests/conftest.py`.
@@ -37,15 +38,20 @@ What a reviewer of an amicus pull request, human or agent, should look for and h
 This is the highest-value check in the repository.
 The prompt inputs are the fields in `INPUT_FIELDS` (`src/amicus/request.py`).
 Trace every new or changed path a value from one of them can take: log lines, exception messages and error envelopes, `repair` hints, subprocess argv, temp files, job records other than `result.json`, committed fixtures and host captures.
-Before flagging, read rule 18's exemptions in `AGENTS.md` itself and check the path against them: a backend's disclosed native carrier (its `CARRIERS` string), test-authored literal prompts, and backend output kept on the job record are exempt.
+Before flagging, read rule 18's exemptions in `AGENTS.md` itself and check the path against every condition they set.
+A backend's native carrier is exempt only when all of rule 18's conditions hold, not merely because it appears in that backend's `CARRIERS` string; a PR that adds a prompt-bearing file and lists it there still breaks the rule unless the rest hold too.
+Test-authored literal prompts are exempt, and so is backend output kept on the job record, plus a delegate's diff written, at a caller's request, to the one new file that caller names.
+What the repository commits of an answer that repeats a prompt stays bound.
 Flag every path the rule does not exempt, including text derived from a prompt such as a truncated preview or a hash that is not `sha256`.
 
 ### Agent-visible contract (rules 10 and 11)
 
 - A change to a tool description, schema, error code, enum, capability text or the server instructions moves `FINGERPRINT`, with pins regenerated in their own commit.
-- A change to what a stored job record holds moves `RESULT_FORMAT`; a new `Meta` field (`src/amicus/schemas/envelope.py`) a stored result carries counts unless it is `Field(exclude=True)`.
+- A change to the shape of a stored `result.json` that an older reader's closed schema could reject moves `RESULT_FORMAT`; a new `Meta` field (`src/amicus/schemas/envelope.py`) a stored result carries counts unless it is `Field(exclude=True)`.
+  Bookkeeping elsewhere in a job record does not, and an unneeded bump makes existing results unreadable, so flag one in either direction.
 - Check that description text says only what the code does: a claimed default, limit, retention period or guarantee must match the source in the same pull request.
-- Error envelopes must stay machine-actionable: a stable `code`, the right `backend`, and a `repair` that a caller can actually follow.
+- Error envelopes must stay machine-actionable: a stable `code`, the right `backend`, and, where the code's contract supplies a `repair`, one a caller can actually follow.
+  Codes in `NO_CORRECTIVE_CALL` (`src/amicus/errors.py`) omit `repair` by design; do not ask for one.
 
 ### Jobs and delivery
 
