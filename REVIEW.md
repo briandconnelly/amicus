@@ -3,7 +3,8 @@
 What a reviewer of an amicus pull request, human or agent, should look for and how to report it.
 `AGENTS.md` holds the rules every contributor and reviewer works under; this file adds review practice on top of it and does not restate it.
 "Rule N" means item N in the numbered list under "Rules" in `AGENTS.md`.
-`.github/copilot-instructions.md` gives GitHub Copilot the same core guidance; keep the two consistent when either changes, and change the Copilot file only in a PR of its own (rule 9).
+This file is the one source of review guidance for every reviewer, whichever harness or model runs the review (rule 27).
+`.github/copilot-instructions.md` is a copy generated from it for GitHub Copilot, which reads only that path; a test fails the gate when the copy is stale.
 
 ## How to report
 

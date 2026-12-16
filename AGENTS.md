@@ -56,6 +56,7 @@ The rules bind; the context after them explains and points elsewhere.
     That PR is not a release: it needs no rule-20 evidence, because it moves a pointer to a tag that already exists.
 25. Before starting work on an issue, search for open pull requests that address it, including ones from forks (`gh pr list --state open --search "<issue number>"`); if one exists, review or help finish it, and supersede it only with the maintainer's agreement.
 26. Use a closing keyword (`Closes`, `Fixes`, `Resolves`) only for a change that resolves the whole issue, and nowhere else in a commit message or PR body; reference a partial fix as `Part of #N`, because GitHub closes the issue on the keyword whatever words follow it.
+27. When reviewing a pull request, follow `REVIEW.md`, whichever harness or model runs the review; edit review guidance only there, then regenerate `.github/copilot-instructions.md` with `uv run python scripts/render_copilot_instructions.py --write` in the same change.
 
 ## Context
 
