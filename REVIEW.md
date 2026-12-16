@@ -38,7 +38,8 @@ This file is the one source of review guidance for every reviewer, whichever har
 
 This is the highest-value check in the repository.
 The prompt inputs are the fields in `INPUT_FIELDS` (`src/amicus/request.py`).
-Trace every new or changed path a value from one of them can take: log lines, exception messages and error envelopes, `repair` hints, subprocess argv, temp files, job records other than `result.json`, committed fixtures and host captures.
+Trace every new or changed path a value from one of them can take: log lines, exception messages and error envelopes, `repair` hints, subprocess argv, temp files, every job record file including `result.json`, committed fixtures and host captures.
+Trace `result.json` too: the output exemption below covers the backend's answer and the result built from it, not a prompt input that amicus copies into an envelope it stores there.
 Before flagging, read rule 18's exemptions in `AGENTS.md` itself and check the path against every condition they set.
 A backend's native carrier is exempt only when all of rule 18's conditions hold, not merely because it appears in that backend's `CARRIERS` string; a PR that adds a prompt-bearing file and lists it there still breaks the rule unless the rest hold too.
 Test-authored literal prompts are exempt, and so is backend output kept on the job record, plus a delegate's diff written, at a caller's request, to the one new file that caller names.
@@ -82,7 +83,8 @@ A release PR must not touch `.claude-plugin/marketplace.json` (rule 24).
 ### Tests
 
 - For each added or changed test, name the change to the code under test that would turn it red; flag a test with none.
-- A test that passes only with a real backend CLI on `PATH`, or that spends quota outside `-m integration`, is a defect; unit tests drive `tests/support/fake_codex.py` and the other fakes.
+- Outside `-m integration`, a test that passes only with a real backend CLI on `PATH`, or that spends quota, is a defect; unit tests drive `tests/support/fake_codex.py` and the other fakes.
+  The live gates under `-m integration` (`tests/test_*_live.py`) need the real CLIs by design (rules 5 and 20).
 - A test that asserts on a mock's call rather than on observable behaviour, when observable behaviour is available, is weak; say so as non-blocking.
 
 ### Documentation
