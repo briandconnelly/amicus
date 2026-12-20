@@ -20,6 +20,17 @@ per-change, as its own lead says.
 
 ## [Unreleased]
 
+### Fixed
+
+- **pi:** a provider's spent budget is no longer reported as a temporary rate limit (#759).
+  A spending cap or `insufficient_quota` can arrive as a 429, which amicus classed
+  `pi_rate_limited` with a 60 s retry that a caller would repeat until the cap reset; it is
+  now a non-temporary `nonzero_exit` that carries the provider's sanitized message.
+  That result, and an exhausted credit balance, which was already `nonzero_exit`, now carry a
+  repair naming the cap or credit to raise, or another provider's model.
+  A 429 for throttling, including `RESOURCE_EXHAUSTED` or `quota exceeded` alone, is still
+  `pi_rate_limited`.
+
 ## [0.21.0] - 2026-12-15
 
 This release lets a consult and an adversarial review pack named tracked files into the prompt

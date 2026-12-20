@@ -464,3 +464,77 @@ def test_a_provider_model_not_found_renders_as_a_non_temporary_envelope():
     assert err["code"] == "invalid_model" and err["temporary"] is False
     assert err["repair"]["tool"] == "amicus_models"
     assert err["details"]["reason"] == cli.PROVIDER_MODEL_NOT_FOUND_REASON
+
+
+# Sanitized shape of the Gemini spend-cap error observed in #759.
+_GEMINI_SPEND_CAP_429 = (
+    '429: {"error": {"code": 429, "message": "Your project has exceeded its monthly spending '
+    'cap. Please go to AI Studio to manage your project spend cap.", '
+    '"status": "RESOURCE_EXHAUSTED"}}'
+)
+
+
+def test_a_spending_cap_429_is_not_a_temporary_rate_limit():
+    """#759: a spent provider budget arrives as a 429, but no backoff resets it."""
+    f = _classify(_run(exit_code=0), stop_reason="error", error_message=_GEMINI_SPEND_CAP_429)
+    assert f.code == "nonzero_exit" and f.retryable is False
+    assert f.retry_after_ms is None
+    assert "monthly spending cap" in f.detail
+    assert f.details == {"field": "model", "reason": cli.SPEND_EXHAUSTED_REASON}
+    assert f.repair is not None and f.repair.next_step == "correct_config"
+    assert "do not retry automatically" in (f.repair.alternative or "")
+
+
+@pytest.mark.parametrize(
+    "message",
+    [
+        '429: {"error": {"code": "insufficient_quota", "message": "You exceeded your quota."}}',
+        "400: Your credit balance is too low to access the API.",
+        "402: Insufficient credits on this account.",
+        "429: billing_hard_limit_reached",
+        "429: Your spending cap has been reached.",
+        "429: Too many requests. Your project has exceeded its monthly spending cap.",
+    ],
+)
+def test_other_spent_budget_wordings_are_not_retryable(message):
+    f = _classify(_run(exit_code=0), stop_reason="error", error_message=message)
+    assert f.code == "nonzero_exit" and f.retryable is False and f.retry_after_ms is None
+
+
+@pytest.mark.parametrize(
+    "message",
+    [
+        "429: Quota exceeded for metric: generate_content_requests per minute. "
+        '"status": "RESOURCE_EXHAUSTED"',
+        "429 Too Many Requests",
+        "429 Too Many Requests. Retry after: 30s. Your spending cap has not been reached.",
+        "429: Too many requests. Manage your project spend cap in AI Studio.",
+        "429 Too Many Requests. You have not exceeded your monthly spending cap.",
+        "429 Too Many Requests. No spending cap has been reached.",
+        "429 Too Many Requests. You haven't exceeded your monthly spending cap.",
+        "429 Too Many Requests. You have not yet exceeded your monthly spending cap.",
+        "429 Too Many Requests. No monthly spending cap has been reached.",
+    ],
+)
+def test_short_term_throttling_stays_a_rate_limit(message):
+    """#759: RESOURCE_EXHAUSTED and "quota exceeded" alone still mean throttling."""
+    f = _classify(_run(exit_code=0), stop_reason="error", error_message=message)
+    assert f.code == "pi_rate_limited" and f.retry_after_ms is not None
+
+
+@pytest.mark.parametrize(
+    "tail",
+    [
+        "Your spending cap has not been reached.",
+        "You haven't exceeded your monthly spending cap.",
+        "You have not yet exceeded your monthly spending cap.",
+        "No monthly spending cap has been reached.",
+    ],
+)
+def test_a_throttle_that_mentions_a_cap_keeps_its_stated_backoff(tail):
+    f = _classify(
+        _run(exit_code=0),
+        stop_reason="error",
+        error_message=f"429 Too Many Requests. Retry after: 30s. {tail}",
+    )
+    assert f.code == "pi_rate_limited" and f.retry_after_ms == 30_000
