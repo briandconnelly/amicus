@@ -3,10 +3,18 @@
 Use this only after an MCP transport error shows the amicus server is unavailable — a connection
 failure, not a tool returning `ok: false`. A tool that answers is not a server that is down.
 
+Which case you are in decides what is open. A server that failed after this session's
+`amicus_backends` report may leave the one direct route below; a server that was never reachable
+in this session leaves only restoring it, because the denylist rule below cannot be met.
+
 ## Rules
 
 - **Ask the user to restart or reconnect the amicus MCP server first**, and confirm recovery with
   free `amicus_backends`.
+- **Never take the direct CLI route unless `amicus_backends` reported, in this session and
+  before the server failed, that the operator has no model denylist** (`model_policy`). A
+  server never reachable in this session gave no such report, and an earlier session's does
+  not count: restore the server instead.
 - **Never write prompt text to a file or onto a command line in a fallback you construct.**
 - **Never construct a write-capable or delegate-tier fallback.** Restore the server instead.
 - **Keep every flag in a fallback command.** If the CLI rejects one, stop and report the drift —
@@ -16,8 +24,6 @@ failure, not a tool returning `ok: false`. A tool that answers is not a server t
 - **Point `WORKSPACE` only at a directory the user has approved for disclosure.**
 - **Never treat a `model_denied` or `model_policy_invalid` refusal as the server being down.**
   The operator's `AMICUS_DENY_MODELS` refused it, and a direct CLI call would bypass that policy.
-- **Never take the direct CLI route when you cannot confirm that the operator has no model
-  denylist** (`model_policy` on `amicus_backends`); restore the server instead.
 - **Stop and restore the server instead if codex warns that managed requirements disallow
   `approval_policy = "never"`.** The pin is then overridden and an approval reviewer they allow
   can widen the sandbox. A warning seen only after the run means its answer came from such a

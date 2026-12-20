@@ -1041,7 +1041,9 @@ def test_the_workspace_rule_is_checkable_and_claims_no_read_boundary():
 # active-workflows.md, which every paid call reads; the body stays inside its own ceiling.
 _BODY_CEILING = 19_100
 # #735: raised from 48_800 by the two-line `context_paths` note under Adversarial review.
-_PLAIN_CONSULT_CEILING = 48_964
+# Raised from 48_964 for the Required reading trigger that sends a call the user limited to
+# the supplied text to choosing-a-backend.md, where the rule itself lives.
+_PLAIN_CONSULT_CEILING = 49_000
 
 
 def test_the_skill_body_and_a_plain_consults_reads_stay_within_their_ceilings():
@@ -1107,3 +1109,43 @@ def test_an_unnamed_route_has_an_ordered_rule_with_a_tie_break():
         assert _flat(step) in rules, step
     assert "pick any ready, eligible one" not in _BACKENDS_REF
     assert '"get a second opinion"' in _BACKENDS_REF
+
+
+def test_a_route_that_needs_a_picked_model_does_not_establish_a_family():
+    # The ordering rule ranked "established as different" first while the worked example
+    # said step 1 separated nothing, and a listed pi `provider/id` could be read either way.
+    rules = _flat(_reference_rules("choosing-a-backend.md"))
+    assert "A route that needs a model you pick has no resolved model before you pick one" in rules
+    assert "rank it as unverified in the first step, whatever `amicus_models` lists" in rules
+    row = _flat(
+        next(r for r in _BACKENDS_REF.splitlines() if r.startswith('| "get a second opinion"'))
+    )
+    assert "`pi` has no resolved model until one is picked" in row
+    assert "recommend `codex` on its default model" in row
+
+
+def test_a_limit_to_the_supplied_text_needs_a_route_without_read_tools():
+    # A pi or codex call sends what the backend reads for itself, so approved free-text
+    # fields are not the limit of what a provider receives.
+    rules = _flat(_reference_rules("choosing-a-backend.md"))
+    assert "route it only where the model has no tool to read files" in rules
+    assert "`codex` and `pi` always carry read tools, so neither can keep that limit" in rules
+    assert "Never add that nothing else is sent" in rules
+    required = _flat(_rules_section("Required reading"))
+    assert "or that the user limited to the text you supply" in required
+
+
+def test_a_route_choice_is_reused_only_where_it_was_made_standing():
+    rules = _flat(_reference_rules("choosing-a-backend.md"))
+    assert "**Ask which route to take once per choice, not once per request.**" in rules
+    assert "An answer given for one request is not standing" in rules
+    assert "a standing route is not consent to a call the user did not ask for" in rules
+
+
+def test_the_direct_fallback_needs_this_sessions_policy_report():
+    # A server that was never reachable cannot have reported `model_policy`.
+    fallback = _flat(_reference_rules("server-down-fallback.md"))
+    assert "in this session and before the server failed" in fallback
+    assert "A server never reachable in this session gave no such report" in fallback
+    first, second = [_flat(b) for b in _bullets(_reference_rules("server-down-fallback.md"))][:2]
+    assert "restart or reconnect" in first and "model denylist" in second

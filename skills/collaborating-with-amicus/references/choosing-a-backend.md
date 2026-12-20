@@ -9,7 +9,7 @@ actually see the evidence the task needs**.
 ## Rules
 
 SKILL.md → Binding rules → Required reading sends you here before proposing or making a paid call routed to `pi`, before choosing among several routes, and before a call that needs the backend to read
-files or sets `backend_options`. Eligibility, the routing procedure and model-diversity claims
+files, sets `backend_options`, or that the user limited to the text you supply. Eligibility, the routing procedure and model-diversity claims
 are governed by SKILL.md → Binding rules → Discovery, Routing and Composed workflows, the
 `access` and `config_mode` decision by Scope and inputs, and data exposure by Data
 exposure; they are not restated here. These are this file's own:
@@ -28,7 +28,16 @@ exposure; they are not restated here. These are this file's own:
   passes, the brief active-workflows → Rules requires included, and dispatch exactly that
   text once authorized.** A brief is provider-bound text the host wrote, so a proposal that
   says only the user's question is sent while a brief wraps it misstates the call; a brief
-  changed after authorization is a change in what is sent.
+  changed after authorization is a change in what is sent. Never add that nothing else is
+  sent: what pi reads with its own tools goes to the same provider.
+- **When the user limits a call to the text you supply, route it only where the model has no
+  tool to read files, and otherwise make no call.** A provider receives three things: the
+  free-text fields you pass, the diff or files amicus gathers (a review's scope, a consult's
+  `context_paths`), and whatever the backend reads with its own tools. `codex` and `pi` always
+  carry read tools, so neither can keep that limit, whatever the user approved; `claude` with
+  `access: "toolless"` gives the model none, and still loads what `implicit_context` states
+  for its `config_mode`, so name that. Where no such route is ready, say so, and let the user
+  widen the limit or drop the call.
 - **Order the eligible routes for a request that names neither a harness nor a model, and
   take the first: a route whose model family is established as different from the model you
   are running as, before one whose family is the same or unverified; then a route that runs
@@ -42,7 +51,17 @@ exposure; they are not restated here. These are this file's own:
   exposure, containment or verb, ask once, recommending it. A route's family is established
   only by evidence of its resolved model, such as a `pi` `provider/id` whose prefix names the
   vendor; a harness alone does not establish it, because an operator can point `codex` at
-  another provider. Record an unverified family as unverified.
+  another provider. A route that needs a model you pick has no resolved model before you
+  pick one: rank it as unverified in the first step, whatever `amicus_models` lists, and do
+  not search a listing for a different family unless the request asks for one, which makes
+  it a constraint the task states. Record an unverified family as unverified.
+- **Ask which route to take once per choice, not once per request.** Where the user made
+  their answer standing ("use codex for second opinions"), or a project instruction names a
+  route for such requests, take that route without asking again, for this session unless
+  they said longer, and say that you are. Ask again when the harness, the model, the
+  provider, the containment, the verb or what is sent would differ from what they chose. An
+  answer given for one request is not standing, and a standing route is not consent to a
+  call the user did not ask for, which SKILL.md → Binding rules → Spend governs.
 - **Never spend a paid call to break a tie** between backends, or between models on one
   backend, that are equally suitable.
 - **For `pi`, pass `model` as an exact `provider/id` that `amicus_models(backend="pi")` lists,
@@ -93,7 +112,7 @@ Worked examples, each after `amicus_backends(detail="full")`:
 | "ask pi to use `<provider>/<id>`" | `pi`, the named harness, with that `model`: the two selectors agree |
 | "ask codex to use `<provider>/<id>`", `codex` is ready and supports the verb, and `amicus_models(backend="codex")` lists that exact id | `codex`, as the named harness, with that `model` |
 | "ask codex to use `<provider>/<id>`", and that listing does not show the id | no call yet: say the `codex` listing does not confirm the pair; where `amicus_models(backend="pi")` lists that exact id and `pi` supports the verb, offer `pi` with it, naming its provider and containment, and proceed only on the user's choice; where it does not, report that no confirmed route exists |
-| "get a second opinion", with `codex`, `claude` and `pi` ready, `AMICUS_PI_MODEL` unset, and you running as an Anthropic model | recommend `codex` on its default model. Neither default model is reported, so no family is established and step 1 separates nothing; `codex` and `claude` both run their default model while `pi` would need one you pick, so step 2 leaves those two; and `codex` is listed first, so the tie-break decides. Say so, and record diversity as unverified. `claude` and `pi` still differ in exposure or containment, so ask once, recommending `codex` |
+| "get a second opinion", with `codex`, `claude` and `pi` ready, `AMICUS_PI_MODEL` unset, and you running as an Anthropic model | recommend `codex` on its default model. Neither default model is reported, so no family is established, and `pi` has no resolved model until one is picked, whatever `amicus_models(backend="pi")` lists, so step 1 separates nothing; `codex` and `claude` both run their default model while `pi` would need one you pick, so step 2 leaves those two; and `codex` is listed first, so the tie-break decides. Say so, and record diversity as unverified. `claude` and `pi` still differ in exposure or containment, so ask once, recommending `codex` |
 | "use Kimi K3" | no native harness, so propose `pi` with a listed `provider/id` for that model, naming its provider and containment, and proceed only once the user authorizes it |
 
 ## Choosing among pi's listed models

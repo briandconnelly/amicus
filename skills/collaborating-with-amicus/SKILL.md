@@ -187,7 +187,8 @@ read in this session need not be read again.
   keyed sync call or job-lifecycle call.**
 - **Read [choosing a backend](references/choosing-a-backend.md) → Rules before proposing
   or making a paid call whose route is `pi`, before choosing among routes when more than one is left, and
-  before a call that needs the backend to read files itself or that sets `backend_options`.**
+  before a call that needs the backend to read files itself, that sets `backend_options`, or
+  that the user limited to the text you supply.**
 - **Read [reviewing a returned diff](references/reviewing-a-returned-diff.md) → Rules before
   fetching, acting on or reporting a delegate's result.**
 - **Read a composed workflow's own reference → Rules before its first paid call.**
