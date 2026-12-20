@@ -493,6 +493,7 @@ def test_a_spending_cap_429_is_not_a_temporary_rate_limit():
         "402: Insufficient credits on this account.",
         "429: billing_hard_limit_reached",
         "429: Your spending cap has been reached.",
+        "429: Too many requests. Your project has exceeded its monthly spending cap.",
     ],
 )
 def test_other_spent_budget_wordings_are_not_retryable(message):
@@ -510,6 +511,9 @@ def test_other_spent_budget_wordings_are_not_retryable(message):
         "429: Too many requests. Manage your project spend cap in AI Studio.",
         "429 Too Many Requests. You have not exceeded your monthly spending cap.",
         "429 Too Many Requests. No spending cap has been reached.",
+        "429 Too Many Requests. You haven't exceeded your monthly spending cap.",
+        "429 Too Many Requests. You have not yet exceeded your monthly spending cap.",
+        "429 Too Many Requests. No monthly spending cap has been reached.",
     ],
 )
 def test_short_term_throttling_stays_a_rate_limit(message):
@@ -518,12 +522,19 @@ def test_short_term_throttling_stays_a_rate_limit(message):
     assert f.code == "pi_rate_limited" and f.retry_after_ms is not None
 
 
-def test_a_throttle_that_mentions_a_cap_keeps_its_stated_backoff():
+@pytest.mark.parametrize(
+    "tail",
+    [
+        "Your spending cap has not been reached.",
+        "You haven't exceeded your monthly spending cap.",
+        "You have not yet exceeded your monthly spending cap.",
+        "No monthly spending cap has been reached.",
+    ],
+)
+def test_a_throttle_that_mentions_a_cap_keeps_its_stated_backoff(tail):
     f = _classify(
         _run(exit_code=0),
         stop_reason="error",
-        error_message=(
-            "429 Too Many Requests. Retry after: 30s. Your spending cap has not been reached."
-        ),
+        error_message=f"429 Too Many Requests. Retry after: 30s. {tail}",
     )
     assert f.code == "pi_rate_limited" and f.retry_after_ms == 30_000

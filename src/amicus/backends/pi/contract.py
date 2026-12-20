@@ -165,19 +165,17 @@ RATE_LIMIT_DEFAULT_BACKOFF_MS = 60_000
 # insufficient_quota. Keyed on wording that names the budget, never on RESOURCE_EXHAUSTED or
 # a bare "quota exceeded" alone, which providers also use for per-minute throttling, so
 # those stay rate limits.
+# The cap must be stated as hit: Gemini's message also says "manage your project spend cap",
+# and a throttle that merely mentions a cap is still a throttle. A cap statement also counts
+# only when its sentence carries no negation, since "haven't yet exceeded" or "no monthly
+# spending cap has been reached" can sit anywhere before the verb or noun.
+_SPEND_CAP_PATTERNS = (
+    re.compile(r"\b(?:exceeded|reached|hit) (?:its|your|the)? ?(?:\w+ )?spend(?:ing)? cap\b", re.I),
+    re.compile(r"\bspend(?:ing)? cap (?:has been |was )?(?:exceeded|reached|exhausted)\b", re.I),
+)
+_NEGATION_PATTERN = re.compile(r"\b(?:not|no|never)\b|n't\b", re.I)
+_SENTENCE_BREAK = re.compile(r"[.!?\n]")
 _SPEND_EXHAUSTED_PATTERNS = (
-    # The cap must be stated as hit: Gemini's message also says "manage your project spend
-    # cap", and a throttle that merely mentions a cap, or says it was not hit, is still a
-    # throttle.
-    re.compile(
-        r"(?<!\bnot )(?<!\bnever )\b(?:exceeded|reached|hit) (?:its|your|the)? ?(?:\w+ )?"
-        r"spend(?:ing)? cap\b",
-        re.I,
-    ),
-    re.compile(
-        r"(?<!\bno )\bspend(?:ing)? cap (?:has been |was )?(?:exceeded|reached|exhausted)\b",
-        re.I,
-    ),
     re.compile(r"\binsufficient_quota\b", re.I),
     re.compile(r"\bbilling_hard_limit_reached\b", re.I),
     re.compile(r"\bcredit balance is too low\b", re.I),
@@ -220,8 +218,20 @@ def output_reservation_figures(*texts: str | None) -> tuple[int, int] | None:
     return (int(match.group(1)), int(match.group(2))) if match else None
 
 
+def _states_cap_hit(blob: str) -> bool:
+    """A cap match whose sentence, up to the match, holds no negation."""
+    for pattern in _SPEND_CAP_PATTERNS:
+        for match in pattern.finditer(blob):
+            breaks = [m.end() for m in _SENTENCE_BREAK.finditer(blob, 0, match.start())]
+            clause = blob[breaks[-1] if breaks else 0 : match.end()]
+            if not _NEGATION_PATTERN.search(clause):
+                return True
+    return False
+
+
 def is_spend_exhausted(*texts: str | None) -> bool:
-    return _any(_SPEND_EXHAUSTED_PATTERNS, texts)
+    blob = "\n".join(t for t in texts if t)
+    return _states_cap_hit(blob) or _any(_SPEND_EXHAUSTED_PATTERNS, texts)
 
 
 def is_auth_failure(*texts: str | None) -> bool:
