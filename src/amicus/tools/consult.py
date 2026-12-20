@@ -38,13 +38,29 @@ _EGRESS = (
     "provider, and the tracked files context_paths names, best-effort secret-redacted; the "
     "backend can read files outside the workspace."
 )
+# One task sentence for the pair, so the twin says what it is for and not only how to poll.
+_WHAT = "Get a second opinion or Q&A from `backend` on a question, design or pasted diff."
+_ROUTE = (
+    "Use amicus_review_changes when the diff is in git, and amicus_adversarial_review "
+    "(claude only) to deliberately challenge a plan, claim or decision."
+)
+# What "read-only" means here, beside what it does not cover (the part after it is pi's
+# startup rename). It states the control amicus sets on each backend, not an outcome: codex
+# inherits the user's config by default, MCP servers included, and those run outside its
+# sandbox; claude's inherit/scoped modes run the workspace's hooks; neither is the model
+# writing through a tool amicus gave it, and both can change files.
+_ACCESS = (
+    "Runs read-only (codex in an OS sandbox; claude and pi without write tools), which "
+    "does not bound a CLI's own configured tools and hooks, or its startup:"
+)
 # Each description as named parts (see `_resolve.describe`), so the twins can be compared.
 DESCRIPTION_PARTS: dict[str, dict[str, str]] = {
     "amicus_consult": {
-        "what": (
-            "Read-only second opinion or Q&A from `backend` on a question, design, or a diff "
-            "you paste inline; use amicus_review_changes when the diff is in git."
-        ),
+        "what": _WHAT,
+        "route": _ROUTE,
+        "first_use": _resolve.FIRST_USE,
+        "access": _ACCESS,
+        "pi_rename": _resolve.PI_COMMANDS_RENAME,
         "egress": _EGRESS,
         "job": "Recorded as a job (meta.job_id).",
         "retention": _resolve.RECORD_RETENTION,
@@ -52,19 +68,18 @@ DESCRIPTION_PARTS: dict[str, dict[str, str]] = {
             "Prefer amicus_consult_async for a high-effort or broad repo-grounded consult "
             "that can exceed the deadline."
         ),
-        "pi_rename": _resolve.PI_COMMANDS_RENAME,
     },
     "amicus_consult_async": {
-        "what": (
-            "Async twin of amicus_consult: returns a job handle immediately; poll "
-            "amicus_job_status while status is running, then read amicus_job_result, or give "
-            "amicus_job_result a wait_seconds to wait and read in one call."
-        ),
+        "what": _WHAT,
+        "handle": _resolve.ASYNC_HANDLE,
+        "route": _ROUTE,
+        "first_use": _resolve.FIRST_USE,
+        "access": _ACCESS,
+        "pi_rename": _resolve.PI_COMMANDS_RENAME,
         "egress": _EGRESS,
         "spend": "Starting a job commits to spend.",
         "retention": _resolve.RECORD_RETENTION,
         "deadline": "Deadline: AMICUS_JOB_MAX_SECONDS (default 1800s).",
-        "pi_rename": _resolve.PI_COMMANDS_RENAME,
     },
 }
 _DESC = _resolve.describe(DESCRIPTION_PARTS["amicus_consult"])

@@ -155,7 +155,19 @@ SELECTION_TIME_FACTS: dict[str, tuple[str, ...]] = {
     # Unconditional: an agent cannot observe its client's protocol era, so "a sessionless
     # client must pass it" named a condition it could not check.
     "workspace_root": ("Absolute path", "pass it on every call"),
-    "idempotency_key": ("reusing", "different arg"),
+    # Both ways to pay twice with a key in hand (the sync and _async tools never share
+    # one; a keyed run outlives the sync wait, which is timeout_seconds' fact below), and
+    # the two arguments that may differ on a replay, so "different args" is not read as
+    # forbidding a longer wait.
+    "idempotency_key": (
+        "reusing",
+        # Not "different args": arguments are compared as resolved, so an omitted model
+        # and the configured default named outright are the same call.
+        "effective args",
+        "else conflicts",
+        "sync, async separate",
+        "detail/timeout_seconds exempt",
+    ),
     "extra_context": ("UNTRUSTED", "secrets"),
     # What is sent and what is not: only tracked files, and redacted before they go (#711).
     "context_paths": ("Tracked files", "secret-redacted", "repo-relative"),
@@ -163,7 +175,8 @@ SELECTION_TIME_FACTS: dict[str, tuple[str, ...]] = {
     "reasoning_effort": ("amicus_models",),
     "backend_options": ("key or value", "pre-spend"),
     # The number, not "the server default" alone: an agent cannot read the server's env.
-    "timeout_seconds": ("10-600", "Keyed", "300"),
+    # And which deadline it is: the run's when unkeyed, only the wait's when keyed.
+    "timeout_seconds": ("10-600", "Unkeyed", "Keyed: the wait only", "keeps its own", "300"),
     "detail": ("raw_response", "Delivery only"),
     "query": ("filter", "omit for the plain listing"),
     "path": ("Absolute", "NEW file", "never overwritten"),

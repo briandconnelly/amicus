@@ -639,6 +639,31 @@ delegate tools' `detail` and the adversarial tools' `model` have their own short
 no longer describes an unstructured review or pi's model rule on tools that cannot reach
 either. Measured on the wire. MEASURED and BUDGET both move down by the 358 bytes, so the
 budget keeps no headroom.
+
+The schema-104 raise (+2340 bytes on every profile: all 136485 -> 138825) makes a tool
+definition found alone enough to choose and use it. A host that loads tools on demand shows one
+definition with neither the server instructions nor the tool's siblings, and an external review
+of the surface (2026-12-20) found what such a reader was missing. 1980 bytes are descriptions
+and 360 are two parameter summaries. The four `_async` twins opened "Async twin of ..." and said
+how to poll before what the work was, so each now carries its sync tool's task sentence word for
+word and says how the handle is read in a part of its own (+202 to +430 a twin, the consult's
+most, because it also gains what follows). All eight paid tools carry one first-use sentence
+naming amicus_backends(detail=full), 63 bytes each with its joining space, which only the
+instructions and amicus_backends itself said. Both consults name amicus_adversarial_review for a
+deliberate challenge, and in place of a leading "Read-only" with pi's `.pi/commands/` rename
+some 900 characters later they say which control read-only is on each backend and what it does
+not bound, in the sentence before the rename. That sentence runs to about 150 bytes because the
+short form, "the model gets no write access", was false: codex inherits the user's MCP servers,
+which run outside its sandbox, and review of this change caught it. amicus_job_export_diff says
+that exporting a stopped run's partial diff still returns that run's error (+177); amicus_models
+and amicus_capabilities lead with the decision each supports (+30, +90), and amicus_backends
+does so in 11 bytes fewer. The `idempotency_key` summary, on the eight paid tools, says the sync
+and `_async` tools never share a key and that a replay needs matching effective arguments, sync
+`detail` and `timeout_seconds` aside (+17 each); the `timeout_seconds` summary, on the four sync
+tools, says a keyed call's value bounds only the wait and the job keeps its own deadline (+56
+each). Nothing was removed to pay for it: `RECORD_RETENTION`, a quarter of the paid text, was
+cut to its ADR 0035 terms at schema-102 and is unchanged. Measured on the wire. MEASURED and
+BUDGET both move up by the 2340 bytes, so the budget keeps no headroom.
 """
 
 from __future__ import annotations
@@ -649,10 +674,10 @@ from tests.conftest import spawned_server_env
 from amicus import manifest
 
 MEASURED: dict[str, int] = {
-    "all": 136485,
-    "codex": 136493,
-    "codex-pi": 136485,
-    "claude": 136485,
+    "all": 138825,
+    "codex": 138833,
+    "codex-pi": 138825,
+    "claude": 138825,
 }
 # The budget is a literal, not MEASURED rounded up to the next kilobyte as it was until
 # 2026-09-14. The rounding left up to 1 KB of growth per bucket that no PR had to own, and
@@ -662,10 +687,10 @@ MEASURED: dict[str, int] = {
 # Any growth now fails until a PR raises BUDGET and says why; a shrink passes and shows as
 # drift against MEASURED. Raising one means re-measuring and moving both.
 BUDGET: dict[str, int] = {
-    "all": 136485,
-    "codex": 136493,
-    "codex-pi": 136485,
-    "claude": 136485,
+    "all": 138825,
+    "codex": 138833,
+    "codex-pi": 138825,
+    "claude": 138825,
 }
 
 

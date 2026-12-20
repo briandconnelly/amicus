@@ -73,6 +73,18 @@ def test_summary_is_scope_then_rules_then_reference():
     scope, rules, reference, end = blocks
     assert end == server.INSTRUCTIONS_END_MARKER
     assert "second opinion" in scope.split(". ")[0]
+    # The scope routes by task: each paid verb beside what it is for, in the first
+    # sentence, so an agent picks the tool before it reads a rule. "Read-only" is not the
+    # consult's adjective here: it read as a promise about the workspace, which pi's startup
+    # rename breaks, and the consult's own description now says what the assurance covers.
+    for verb in (
+        "(amicus_consult)",
+        "(amicus_review_changes)",
+        "(amicus_adversarial_review, claude only)",
+        "(amicus_delegate, codex or pi)",
+    ):
+        assert verb in scope.split(". ")[0], verb
+    assert "read-only" not in scope.lower()
     # Each negative-scope and safety statement on its own, so dropping one cannot hide
     # behind another that survives.
     for claim in (

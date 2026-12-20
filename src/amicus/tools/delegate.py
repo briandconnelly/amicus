@@ -39,14 +39,17 @@ _EGRESS = (
     "and can read files beyond it, unredacted; a backend sandbox may also write the OS temp "
     "roots, which are neither in the diff nor cleaned up."
 )
+# One task sentence for the pair, so the twin says what it is for and not only how to poll.
+_WHAT = (
+    "`backend` implements a coding `task` in a throwaway git worktree seeded from tracked "
+    "state; the result is a diff, which amicus does not apply."
+)
 # Each description as named parts (see `_resolve.describe`), so the twins can be compared.
 DESCRIPTION_PARTS: dict[str, dict[str, str]] = {
     "amicus_delegate": {
-        "what": (
-            "`backend` implements `task` in a throwaway git worktree seeded from tracked "
-            "state and returns the diff, which amicus does not apply."
-        ),
+        "what": _WHAT,
         "feature_gate": _FEATURE_GATE,
+        "first_use": _resolve.FIRST_USE,
         "egress": _EGRESS,
         "job": "Recorded as a job (meta.job_id).",
         "retention": _resolve.RECORD_RETENTION,
@@ -56,13 +59,15 @@ DESCRIPTION_PARTS: dict[str, dict[str, str]] = {
         ),
     },
     "amicus_delegate_async": {
-        "what": (
-            "Async twin of amicus_delegate: returns a job handle; poll amicus_job_status "
+        "what": _WHAT,
+        "handle": (
+            "Runs in the background and returns a job handle: poll amicus_job_status "
             "while status is running, then read it with amicus_job_export_diff (the diff to "
-            "a new file) or amicus_job_result; either takes a wait_seconds to wait and read in "
-            "one call."
+            "a new file) or amicus_job_result; either takes a wait_seconds to wait and read "
+            "in one call."
         ),
         "feature_gate": _FEATURE_GATE,
+        "first_use": _resolve.FIRST_USE,
         "egress": _EGRESS,
         "spend": "Starting a job commits to spend.",
         "retention": _resolve.RECORD_RETENTION,

@@ -199,10 +199,9 @@ PARAMETER_CONTRACTS: dict[str, ParamContract] = {
     "idempotency_key": ParamContract(
         name="idempotency_key",
         summary=(
-            "Dedup key scoped to this tool + workspace: reusing it with identical args "
-            "(backend included) replays the prior result unpaid; different args are refused. "
-            "Lifecycle: "
-            f"{PARAMS_RESOURCE_URI}."
+            "Key scoped to this tool + workspace (sync, async separate). Reusing it replays "
+            "unpaid if effective args (backend included) match, else conflicts. Sync "
+            f"detail/timeout_seconds exempt. {PARAMS_RESOURCE_URI}."
         ),
         full=(
             "Reusing the key on the same tool with the same effective execution arguments "
@@ -216,8 +215,9 @@ PARAMETER_CONTRACTS: dict[str, ParamContract] = {
             "or is cancelled leaves the run going, and its `timeout` repair points at "
             "amicus_job_status for that job; under the tasks extension a keyed task's job "
             "likewise survives tasks/cancel. Sync and _async are separate tools and never "
-            "share a key. Reuse "
-            "with different arguments is refused (idempotency_conflict); a key whose prior "
+            "share a key. Reuse with "
+            "different effective execution arguments is refused (idempotency_conflict); a key "
+            "whose prior "
             "result was consumed or evicted is idempotency_result_unavailable; a "
             "still-publishing reservation is idempotency_in_progress (retry; a sync call "
             "waits about a second for it first). A completed result stays replayable while "
@@ -362,9 +362,10 @@ PARAMETER_CONTRACTS: dict[str, ParamContract] = {
     "timeout_seconds": ParamContract(
         name="timeout_seconds",
         summary=(
-            f"Deadline in seconds, clamped to {MIN_TIMEOUT_SECONDS}-{MAX_TIMEOUT_SECONDS}; omit "
-            f"for the server default ({BUILTIN_TIMEOUT_SECONDS} unless the operator changed "
-            f"it). Keyed calls: {PARAMS_RESOURCE_URI}."
+            f"Seconds, clamped to {MIN_TIMEOUT_SECONDS}-{MAX_TIMEOUT_SECONDS}; omit for the "
+            f"default ({BUILTIN_TIMEOUT_SECONDS} unless the operator changed it). Unkeyed: "
+            "the run's deadline. Keyed: the wait only (+30 s grace); the job keeps its own. "
+            f"{PARAMS_RESOURCE_URI}."
         ),
         full=(
             "Omitted, the server default AMICUS_TIMEOUT_SECONDS applies: "
@@ -404,9 +405,12 @@ PARAMETER_CONTRACTS: dict[str, ParamContract] = {
             "directory outside the workspace is accepted. A file the call could not finish "
             "fails as export_failed and is emptied, never deleted; the message says whether "
             "it created no file, emptied its file or could not empty it. For a stopped run "
-            "(timeout, budget_exceeded) the call writes "
-            "partial.diff and returns that run's error: check meta.diff_export before "
-            "following the error's repair, since the file was written. A meta.diff_export "
+            "(timeout, budget_exceeded) that left a partial.diff, a successful export writes "
+            "it and still returns that run's error, with meta.diff_export attached: check "
+            "meta.diff_export before following the error's repair, since the file was "
+            "written. A refused or failed export returns its own error instead, and a "
+            "stopped run with no partial.diff returns its error with nothing written. "
+            "A meta.diff_export "
             'source "partial" is always an incomplete change, whatever meta.truncated and '
             "meta.redacted_paths say, and a non-empty meta.omitted_paths names changes the "
             "file does not carry (binary files, files withheld for an overlong line). "

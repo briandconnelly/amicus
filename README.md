@@ -10,7 +10,7 @@ rather than installing and learning a separate tool for each.
 
 You can ask another model to:
 
-- **Consult**: give a read-only second opinion on an approach, a bug or a design.
+- **Consult**: give a second opinion on an approach, a bug or a design, under the backend's read-only sandbox or tool allowlist, which limits the model's own tools and not what the CLI's config, hooks or startup do.
 - **Review**: review your changes in git, with each finding tied to evidence.
 - **Delegate**: implement a task in a throwaway git worktree and hand back a diff. amicus never
   applies it; you read it and decide.

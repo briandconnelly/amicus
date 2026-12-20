@@ -501,7 +501,10 @@ def register(app: FastMCP, settings: Settings, registry: BackendRegistry) -> tup
             f"{FREE_MARKER} Write a finished delegate job's diff (or partial.diff) to one new "
             "file at `path` on the server's filesystem, never overwriting; returns "
             "amicus_job_result's envelope with that diff null. amicus applies nothing; "
-            "review the diff. meta.diff_export gives bytes, SHA-256, source "
+            "review the diff. Exporting a stopped run's partial diff (timeout, "
+            "budget_exceeded) still returns that run's error, with meta.diff_export naming "
+            "the file: check it before following error.repair. meta.diff_export gives "
+            "bytes, SHA-256, source "
             '("partial" is incomplete); check meta.truncated, meta.redacted_paths, '
             "meta.omitted_paths too. The "
             "file is yours to delete, outside the job retention. "
