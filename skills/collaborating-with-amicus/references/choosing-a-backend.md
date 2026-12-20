@@ -31,13 +31,15 @@ exposure; they are not restated here. These are this file's own:
   changed after authorization is a change in what is sent. Never add that nothing else is
   sent: what pi reads with its own tools goes to the same provider.
 - **When the user limits a call to the text you supply, route it only where the model has no
-  tool to read files, and otherwise make no call.** A provider receives three things: the
-  free-text fields you pass, the diff or files amicus gathers (a review's scope, a consult's
-  `context_paths`), and whatever the backend reads with its own tools. `codex` and `pi` always
-  carry read tools, so neither can keep that limit, whatever the user approved; `claude` with
-  `access: "toolless"` gives the model none, and still loads what `implicit_context` states
-  for its `config_mode`, so name that. Where no such route is ready, say so, and let the user
-  widen the limit or drop the call.
+  tool to read files and the CLI loads no workspace content, and otherwise make no call.** A
+  provider can receive four things: the free-text fields you pass, the diff or files amicus
+  gathers (a review's scope, a consult's `context_paths`), what the backend reads with its
+  own tools, and what its CLI loads unasked. `codex` and `pi` always carry read tools, so
+  neither can keep that limit, whatever the user approved. `claude` keeps it only with
+  `access: "toolless"` and `config_mode` `"safe"` or `"bare"` together, on a call that
+  gathers nothing: under `inherit` or `scoped` it loads the workspace's `CLAUDE.md` and
+  settings, hooks included. Where no such route is ready, say so, and let the user widen the
+  limit or drop the call.
 - **Order the eligible routes for a request that names neither a harness nor a model, and
   take the first: a route whose model family is established as different from the model you
   are running as, before one whose family is the same or unverified; then a route that runs
@@ -59,7 +61,9 @@ exposure; they are not restated here. These are this file's own:
   their answer standing ("use codex for second opinions"), or a project instruction names a
   route for such requests, take that route without asking again, for this session unless
   they said longer, and say that you are. Ask again when the harness, the model, the
-  provider, the containment, the verb or what is sent would differ from what they chose. An
+  provider, the containment or the verb would differ from what they chose, or when the call
+  would send a kind of content they did not choose, such as repository files where they
+  approved a question; a new question of the same kind is covered. An
   answer given for one request is not standing, and a standing route is not consent to a
   call the user did not ask for, which SKILL.md → Binding rules → Spend governs.
 - **Never spend a paid call to break a tie** between backends, or between models on one

@@ -39,9 +39,10 @@ per-change, as its own lead says.
   example: a route that needs a model the host picks has no resolved model, so a listed `pi`
   `provider/id` does not establish a different family for a request that names no route. A
   route the user made standing is reused without asking again, until the harness, model,
-  provider, containment, verb or what is sent would differ.
+  provider, containment, verb or kind of content sent would differ.
 - The skill now routes a call the user limited to the text supplied only where the model has
-  no tool to read files, and otherwise makes none: `codex` and `pi` send what they read for
+  no tool to read files and the CLI loads no workspace content (`claude` with `toolless`
+  access and `safe` or `bare` config), and otherwise makes none: `codex` and `pi` send what they read for
   themselves, so a `pi` proposal may no longer say that nothing else is sent.
 - The skill's server-down fallback now says first that its direct codex route needs this
   session's `amicus_backends` report of the operator's model policy, so a server that was

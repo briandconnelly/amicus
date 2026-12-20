@@ -1131,6 +1131,10 @@ def test_a_limit_to_the_supplied_text_needs_a_route_without_read_tools():
     assert "route it only where the model has no tool to read files" in rules
     assert "`codex` and `pi` always carry read tools, so neither can keep that limit" in rules
     assert "Never add that nothing else is sent" in rules
+    # Copilot's review of #763: `inherit` and `scoped` load the workspace's CLAUDE.md and
+    # hooks, so toolless alone does not keep the limit.
+    assert '`access: "toolless"` and `config_mode` `"safe"` or `"bare"` together' in rules
+    assert "on a call that gathers nothing" in rules
     required = _flat(_rules_section("Required reading"))
     assert "or that the user limited to the text you supply" in required
 
@@ -1139,6 +1143,8 @@ def test_a_route_choice_is_reused_only_where_it_was_made_standing():
     rules = _flat(_reference_rules("choosing-a-backend.md"))
     assert "**Ask which route to take once per choice, not once per request.**" in rules
     assert "An answer given for one request is not standing" in rules
+    # The same review: "what is sent" read literally renewed the question on every request.
+    assert "a new question of the same kind is covered" in rules
     assert "a standing route is not consent to a call the user did not ask for" in rules
 
 
