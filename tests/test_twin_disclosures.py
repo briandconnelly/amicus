@@ -39,20 +39,25 @@ TWINS: dict[str, str] = {
 
 # A part only the sync tool has, and why its twin does not need it.
 SYNC_ONLY: dict[tuple[str, str], str] = {
-    ("amicus_consult", "job"): "the twin's `what` says it returns a job handle",
+    ("amicus_consult", "job"): "the twin's `handle` says it returns a job handle",
     ("amicus_consult", "prefer_async"): "advice to use the twin",
-    ("amicus_review_changes", "job"): "the twin's `what` says it returns a job handle",
+    ("amicus_review_changes", "job"): "the twin's `handle` says it returns a job handle",
     ("amicus_review_changes", "prefer_async"): "advice to use the twin",
-    ("amicus_adversarial_review", "job"): "the twin's `what` says it returns a job handle",
+    ("amicus_adversarial_review", "job"): "the twin's `handle` says it returns a job handle",
     ("amicus_adversarial_review", "prefer_async"): "advice to use the twin",
-    ("amicus_delegate", "job"): "the twin's `what` says it returns a job handle",
+    ("amicus_delegate", "job"): "the twin's `handle` says it returns a job handle",
     ("amicus_delegate", "prefer_async"): "advice to use the twin",
 }
 # A part only the `_async` twin has: each is about the job the twin starts. An unkeyed sync
 # call's deadline is its timeout_seconds parameter. A keyed one gets the job deadline too,
 # and the idempotency_key parameter's description is where both twins' callers read that.
 _SYNC_DEADLINE = "timeout_seconds for an unkeyed sync call; idempotency_key covers a keyed one"
+_HANDLE = "how the twin delivers: a handle now, the result from the job tools"
 ASYNC_ONLY: dict[tuple[str, str], str] = {
+    ("amicus_consult_async", "handle"): _HANDLE,
+    ("amicus_review_changes_async", "handle"): _HANDLE,
+    ("amicus_adversarial_review_async", "handle"): _HANDLE,
+    ("amicus_delegate_async", "handle"): _HANDLE,
     ("amicus_consult_async", "spend"): "a handle comes back before any answer does",
     ("amicus_consult_async", "deadline"): _SYNC_DEADLINE,
     ("amicus_review_changes_async", "spend"): "a handle comes back before any answer does",
@@ -63,50 +68,44 @@ ASYNC_ONLY: dict[tuple[str, str], str] = {
     ("amicus_delegate_async", "deadline"): _SYNC_DEADLINE,
     ("amicus_delegate_async", "task_scope"): "advice that follows from the job deadline",
 }
-# A part both have under one name and word differently, keyed by the sync tool. `egress`
-# and `feature_gate` are not here: a twin used to say "Same egress." and "Same egress and
-# feature gate.", which disclosed nothing to a reader shown the twin alone, so each pair
-# now carries both word for word (`test_no_twin_refers_to_its_siblings_egress`).
-REWORDED: dict[tuple[str, str], str] = {
-    ("amicus_consult", "what"): "each says what it is",
-    ("amicus_review_changes", "what"): "each says what it is",
-    ("amicus_adversarial_review", "what"): "each says what it is",
-    ("amicus_delegate", "what"): "each says what it is",
-}
+# A part both have under one name and word differently, keyed by the sync tool. None today:
+# `what` used to be here, when each twin opened "Async twin of ..." and said how to poll
+# before what the work was, so a reader shown the twin alone had to infer its task from the
+# name. The pair now shares one `what`, and the twin's delivery is its own `handle` part.
+# `egress` and `feature_gate` were never here: a twin used to say "Same egress." and "Same
+# egress and feature gate.", which disclosed nothing to a reader shown the twin alone, so
+# each pair carries both word for word (`test_no_twin_refers_to_its_siblings_egress`).
+REWORDED: dict[tuple[str, str], str] = {}
 # The text each differing part was approved as, by tool and part: the first 12 hex digits
 # of its SHA-256. A failure here means a part that is allowed to differ from its twin has
 # changed. Read the twin's description, decide whether it needs the change as well, then
 # update the digest (the failure message prints the new one).
 APPROVED: dict[tuple[str, str], str] = {
-    ("amicus_consult", "what"): "0c9ab74f353a",
+    ("amicus_adversarial_review_async", "handle"): "a2ba992e1aa2",
+    ("amicus_consult_async", "handle"): "a2ba992e1aa2",
+    ("amicus_delegate_async", "handle"): "edb7401e72b8",
+    ("amicus_review_changes_async", "handle"): "a2ba992e1aa2",
     ("amicus_consult", "job"): "03a0fb949052",
     ("amicus_consult", "prefer_async"): "943864a04340",
-    ("amicus_consult_async", "what"): "a67203c22974",
     ("amicus_consult_async", "spend"): "93a5244eccce",
     ("amicus_consult_async", "deadline"): "de303b96dfc9",
-    ("amicus_review_changes", "what"): "12f97cc93739",
     ("amicus_review_changes", "job"): "03a0fb949052",
     ("amicus_review_changes", "prefer_async"): "14f9ca8cd34f",
-    ("amicus_review_changes_async", "what"): "7a2497e99aba",
     ("amicus_review_changes_async", "spend"): "93a5244eccce",
     ("amicus_review_changes_async", "deadline"): "de303b96dfc9",
-    ("amicus_adversarial_review", "what"): "68a7690f713f",
     ("amicus_adversarial_review", "job"): "03a0fb949052",
     ("amicus_adversarial_review", "prefer_async"): "dae06f4986d5",
-    ("amicus_adversarial_review_async", "what"): "8bf9215044f5",
     ("amicus_adversarial_review_async", "spend"): "93a5244eccce",
     ("amicus_adversarial_review_async", "deadline"): "de303b96dfc9",
-    ("amicus_delegate", "what"): "2d7b6f23aecc",
     ("amicus_delegate", "job"): "03a0fb949052",
     ("amicus_delegate", "prefer_async"): "01f6ee7bd6f6",
-    ("amicus_delegate_async", "what"): "1b78305216b6",
     ("amicus_delegate_async", "spend"): "93a5244eccce",
     ("amicus_delegate_async", "deadline"): "6ed36527e9ca",
     ("amicus_delegate_async", "task_scope"): "df971a2654b8",
 }
 # What a paid tool must say whatever else changes: removing one from both twins at once
 # would pass every comparison below.
-REQUIRED = ("what", "egress", "retention")
+REQUIRED = ("what", "first_use", "egress", "retention")
 
 
 @pytest.fixture(scope="module")
@@ -184,6 +183,72 @@ def test_every_listed_difference_names_a_paid_tool_and_gives_a_reason():
             assert tool in PARTS and name and reason.strip(), (tool, name)
 
 
+def test_a_twin_found_alone_says_what_it_is_for_and_what_to_read_first(registered):
+    """A host that loads tools on demand can show one definition with no server
+    instructions and no sibling. A twin used to open "Async twin of amicus_consult" and
+    say how to poll, so its task had to be inferred from its name; and no paid tool said
+    where the per-backend disclosures are, which only the instructions and amicus_backends
+    did. Each pair now shares one `what`, which leads, and all eight carry one first-use
+    sentence before their egress."""
+    for sync, twin in TWINS.items():
+        assert PARTS[sync]["what"] is PARTS[twin]["what"], sync
+        assert "twin of" not in registered[twin], twin
+        assert "job handle" in PARTS[twin]["handle"], twin
+        for tool in (sync, twin):
+            parts = list(PARTS[tool])
+            assert parts[0] == "what", tool
+            assert PARTS[tool]["first_use"] is _resolve.FIRST_USE, tool
+            assert parts.index("first_use") < parts.index("egress"), tool
+    assert "amicus_backends(detail=full)" in _resolve.FIRST_USE
+    # And on the wire, in that order: the parts are compared above, the published text
+    # here, so a renderer that dropped or moved one would not pass on the parts alone.
+    for tool in PARTS:
+        text = registered[tool]
+        lead = f"{_resolve.PAID_MARKER} {PARTS[tool]['what']}"
+        assert text.startswith(lead), tool
+        assert text.count(_resolve.FIRST_USE) == 1, tool
+        assert text.index(_resolve.FIRST_USE) < text.index("Egress: sends "), tool
+    for twin in TWINS.values():
+        assert registered[twin].index(PARTS[twin]["handle"]) == len(
+            f"{_resolve.PAID_MARKER} {PARTS[twin]['what']} "
+        ), twin
+
+
+def test_the_consult_routes_a_deliberate_challenge_to_the_critic(registered):
+    """It redirected a diff in git and gave no cue for the fixed critic, so a request to
+    challenge a design had nothing to route it off the ordinary consult."""
+    for tool in ("amicus_consult", "amicus_consult_async"):
+        assert "amicus_review_changes" in PARTS[tool]["route"], tool
+        assert "amicus_adversarial_review (claude only)" in PARTS[tool]["route"], tool
+        assert PARTS[tool]["route"] in registered[tool], tool
+        assert registered[tool].index(PARTS[tool]["route"]) < registered[tool].index("Egress"), tool
+
+
+def test_the_consults_read_only_claim_sits_beside_what_it_does_not_cover(registered):
+    """The consult opened "Read-only second opinion" and disclosed pi's rename of the
+    workspace's `.pi/commands/` as its last sentence, some 900 characters on. The claim now
+    names the control amicus sets on each backend, says what that control does not bound,
+    and the rename is the sentence after it. It is not "the model gets no write access":
+    codex inherits the user's MCP servers, which run outside its sandbox."""
+    for tool in ("amicus_consult", "amicus_consult_async"):
+        parts = list(PARTS[tool])
+        assert parts.index("pi_rename") == parts.index("access") + 1, tool
+        assert not PARTS[tool]["what"].startswith("Read-only"), tool
+        access = PARTS[tool]["access"]
+        for fact in ("OS sandbox", "without write tools", "does not bound", "hooks"):
+            assert fact in access, (tool, fact)
+        assert "no write access" not in registered[tool], tool
+
+
+def test_a_twins_handle_says_to_fetch_after_polling():
+    """amicus_job_status reports state and delivers nothing, so "or poll" alone left the
+    polling route without its last step."""
+    for twin in TWINS.values():
+        handle = PARTS[twin]["handle"]
+        assert handle.index("poll amicus_job_status") < handle.index("then read"), twin
+        assert "wait_seconds" in handle, twin
+
+
 def test_both_twins_say_an_empty_scope_spends_nothing():
     """True of the job a twin starts as of a sync call (the gather decides before any
     backend runs; tests/test_async_tools.py runs it), so neither side may drop it."""
@@ -254,12 +319,12 @@ def test_a_sentence_added_to_one_twin_alone_fails_the_comparison(monkeypatch):
         {**PARTS["amicus_consult_async"], "retention": "Kept for a while."},
     )
     assert ("amicus_consult", "retention") in _reworded("amicus_consult") - REWORDED.keys()
-    listed = ("amicus_delegate", "what")
-    assert listed in REWORDED and listed not in _unapproved()
+    listed = ("amicus_delegate_async", "handle")
+    assert listed in ASYNC_ONLY and listed not in _unapproved()
+    twin = PARTS["amicus_delegate_async"]
     monkeypatch.setitem(
-        PARTS,
-        "amicus_delegate",
-        {**PARTS["amicus_delegate"], "what": PARTS["amicus_delegate"]["what"] + " A caveat."},
+        PARTS, "amicus_delegate_async", {**twin, "handle": twin["handle"] + " A caveat."}
     )
-    assert _reworded("amicus_delegate") == {k for k in REWORDED if k[0] == "amicus_delegate"}
+    _, async_only = _one_sided("amicus_delegate")
+    assert async_only == {k for k in ASYNC_ONLY if k[0] == "amicus_delegate_async"}
     assert listed in _unapproved()

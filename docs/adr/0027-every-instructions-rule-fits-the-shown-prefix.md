@@ -93,3 +93,10 @@ It does bear on Reference, whose tail is what a cut removes first.
 The private route for a suspected vulnerability was the text's last sentence, after the public tracker's URL, so a copy cut near the end named the public tracker and nothing else.
 That sentence now comes before the tracker, and a test pins that it ends inside 4,096 characters.
 The text is still longer than 4,096, so a host cutting there still clips the end marker and sends the agent to the recovery call; shortening Reference to fit is left for a change that decides which reference facts to drop.
+
+In a Claude Code 2.1.353 session on 2026-12-20, the instructions of amicus 0.21.0, which serves 4,287 characters, were again shown cut at exactly 4,096, ending inside the tracker sentence's correlation-id clause with the host's truncation mark.
+That is a second session on a second host version, and it changes nothing above: `INSTRUCTIONS_HOST_CAP` stays 2,048.
+The same day an external review of the surface found the head left four characters before the cap (Reference started at 2,044), so no rule could gain a clause.
+The scope block now routes by task, naming each paid verb beside what it is for, and drops "read-only" as the consult's adjective, which read as a promise about the workspace that pi's startup rename breaks; the consult's own description says what that assurance covers.
+The rules kept their nine leads and lost words, not obligations, and Reference now starts at 2,004.
+That is 44 characters of room, which is still not room for a rule: the next rule to arrive has to displace one, and the fingerprint rule is the one least needed before a first call.

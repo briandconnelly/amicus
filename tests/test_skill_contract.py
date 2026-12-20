@@ -393,7 +393,7 @@ def test_the_disclosure_rules_name_the_full_detail_level():
     for field in BACKEND_DISCLOSURE_FIELDS:
         assert f"`{field}`" in reports, f"the reference must name `{field}`"
     assert "disclosed on amicus_backends(detail=full)" in INSTRUCTIONS
-    assert "pass detail=full on that first read" in INSTRUCTIONS
+    assert "Use amicus_backends(detail=full), free, before the first paid call" in INSTRUCTIONS
 
 
 def test_the_carrier_table_names_only_supported_backends():

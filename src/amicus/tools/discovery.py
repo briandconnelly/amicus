@@ -64,7 +64,7 @@ from amicus.tools._meta import (
     tool_deprecation,
     tool_stability,
 )
-from amicus.tools._resolve import FREE_MARKER
+from amicus.tools._resolve import FIRST_USE, FREE_MARKER
 from amicus.tools.model_query import select
 
 if TYPE_CHECKING:  # pragma: no cover
@@ -171,8 +171,10 @@ TOOL_DETAILS: dict[str, dict[str, Any]] = {
         "cost": "active",
         "backends": list(BACKEND_IDS),
         "use_when": (
-            "A read-only second opinion or Q&A from another model, including on a diff "
-            "pasted inline or on tracked files named in context_paths."
+            "A second opinion or Q&A from another model, including on a diff pasted inline "
+            "or on tracked files named in context_paths. Runs read-only (codex's sandbox; "
+            "claude and pi get no write tools), which does not bound a CLI's own configured "
+            "tools, hooks or startup: pi may rename the workspace's .pi/commands/."
         ),
         "returns": "summary, findings, questions, next_steps, raw_response (detail=full) and meta.",
         "error_codes": (
@@ -188,7 +190,10 @@ TOOL_DETAILS: dict[str, dict[str, Any]] = {
     "amicus_consult_async": {
         "cost": "active",
         "backends": list(BACKEND_IDS),
-        "use_when": "The same consult when it may exceed the sync deadline; returns a job handle.",
+        "use_when": (
+            "A second opinion or Q&A in the background, when it may exceed the sync "
+            "deadline; returns a job handle."
+        ),
         "returns": (
             "job_id, status, poll_after_ms, expires_at, follow_up; result via amicus_job_result."
         ),
@@ -221,7 +226,10 @@ TOOL_DETAILS: dict[str, dict[str, Any]] = {
     "amicus_review_changes_async": {
         "cost": "active",
         "backends": list(BACKEND_IDS),
-        "use_when": "A multi-file or whole-branch review that may exceed the sync deadline.",
+        "use_when": (
+            "A structured review of changes in git, in the background: a multi-file or "
+            "whole-branch review that may exceed the sync deadline."
+        ),
         "returns": "a job handle; result via amicus_job_result.",
         "error_codes": _COMMON_PAID_CODES
         + _MODEL_VALIDATION_CODES
@@ -253,7 +261,10 @@ TOOL_DETAILS: dict[str, dict[str, Any]] = {
     "amicus_delegate_async": {
         "cost": "active",
         "backends": list(VERB_BACKENDS["delegate"]),
-        "use_when": "A substantial delegate that may exceed the sync deadline.",
+        "use_when": (
+            "A coding task implemented in a throwaway worktree, in the background: all but "
+            "a small task may exceed the sync deadline."
+        ),
         "returns": "a job handle; result via amicus_job_result.",
         "error_codes": [
             *_COMMON_PAID_CODES,
@@ -285,7 +296,10 @@ TOOL_DETAILS: dict[str, dict[str, Any]] = {
     "amicus_adversarial_review_async": {
         "cost": "active",
         "backends": list(VERB_BACKENDS["adversarial_review"]),
-        "use_when": "The same critique when it may exceed the sync deadline.",
+        "use_when": (
+            "A fixed critic attacking a plan, claim or decision, in the background, when "
+            "it may exceed the sync deadline."
+        ),
         "returns": "a job handle; result via amicus_job_result.",
         "error_codes": _COMMON_PAID_CODES
         + _ANSWER_UNAVAILABLE_CODES
@@ -373,7 +387,8 @@ TOOL_DETAILS: dict[str, dict[str, Any]] = {
         "cost": "free",
         "backends": list(BACKEND_IDS),
         "use_when": (
-            "Before overriding model or reasoning_effort; with `query`, to narrow a large "
+            "Choosing a model on a harness, before overriding model or reasoning_effort; "
+            "with `query`, to narrow a large "
             "catalog by slug prefix, price or context."
         ),
         "returns": (
@@ -388,7 +403,9 @@ TOOL_DETAILS: dict[str, dict[str, Any]] = {
         "cost": "free",
         "backends": list(BACKEND_IDS),
         "use_when": (
-            "The full inventory, fingerprint, surface_digest, result_format and error catalog."
+            "Inspecting the server contract and compatibility: the full inventory, "
+            "fingerprint, surface_digest, result_format and error catalog. Backend "
+            "readiness is amicus_backends."
         ),
         "returns": "this payload.",
         "error_codes": ["invalid_arguments"],
@@ -448,8 +465,10 @@ TOOL_DETAILS: dict[str, dict[str, Any]] = {
             "of fetching it into context."
         ),
         "returns": "the delegate's envelope or stored error with its diff null and "
-        "meta.diff_export naming the file, its bytes and SHA-256; a delegate with no diff "
-        "is returned unchanged and nothing is written.",
+        "meta.diff_export naming the file, its bytes and SHA-256; a successful export of "
+        "a stopped run's partial diff still returns that run's error, so read "
+        "meta.diff_export before following error.repair; a delegate with no diff is "
+        "returned unchanged and nothing is written.",
         "error_codes": [
             "job_not_found",
             "job_running",
@@ -915,6 +934,7 @@ async def capabilities_payload(
         ],
         prerequisites=[
             "At least one backend CLI installed and authenticated (amicus_backends reports which).",
+            FIRST_USE,
             WORKSPACE_PREREQUISITE,
         ],
         deprecation_policy=(
@@ -1011,13 +1031,13 @@ def register(
         title="List backends and their readiness (free)",
         meta=lifecycle_meta("amicus_backends"),
         description=(
-            f"{FREE_MARKER} Every known backend with enabled/available state, an installed/"
-            "authenticated probe for the available ones, declared features, the backend_options "
-            "each accepts with allowed values and annotation effects; plus why an enabled "
-            "backend is unavailable, env warnings and config errors. detail=full adds "
-            "each backend's egress, prompt carriers, read-only honesty and implicit-context "
-            "disclosures; summary (default) names them in omitted_fields instead. Run "
-            "detail=full before the first paid call; summary is enough for a readiness re-check."
+            f"{FREE_MARKER} Choose a harness. Use detail=full before the first paid call to "
+            "see each backend's egress, prompt carriers, read-only honesty and implicit "
+            "context; summary (default) names these in omitted_fields and is enough for a "
+            "readiness re-check. Lists every known backend with enabled/available state, an "
+            "installed/authenticated probe for the available ones, declared features, the "
+            "backend_options each accepts with allowed values and annotation effects; plus "
+            "why an enabled backend is unavailable, env warnings and config errors."
         ),
     )
     @guard("amicus_backends")
@@ -1036,7 +1056,8 @@ def register(
         title="List a backend's models (free)",
         meta=lifecycle_meta("amicus_models"),
         description=(
-            f"{FREE_MARKER} Advisory model slugs for `backend` (pass as `model`) with each "
+            f"{FREE_MARKER} Choose a model for a harness: advisory model slugs for `backend` "
+            "(pass as `model`) with each "
             "model's accepted reasoning efforts and, for pi, the levels its catalog "
             "advertises; the backend validates the real values. "
             "pi lists exact provider/id rows of providers it holds credentials for. "
@@ -1073,7 +1094,9 @@ def register(
         title="List server capabilities (free)",
         meta=lifecycle_meta("amicus_capabilities"),
         description=(
-            f"{FREE_MARKER} The tool inventory, fingerprint and surface_digest (cache by them), "
+            f"{FREE_MARKER} Inspect the server contract and compatibility; for backend "
+            "readiness use amicus_backends. "
+            "The tool inventory, fingerprint and surface_digest (cache by them), "
             "result_format (the stored job-result version this release reads), "
             "the full error-code catalog, the annotation policy, the tasks/jobs contract, and "
             "meta's field list. detail sets how much each tool_details row carries (summary, "

@@ -20,6 +20,22 @@ per-change, as its own lead says.
 
 ## [Unreleased]
 
+### Changed
+
+- **Surface:** a tool definition read on its own now says what the tool is for and what to
+  read first. Each `_async` tool leads with its task instead of "Async twin of ...", every
+  paid tool names `amicus_backends(detail=full)` as the read before a first paid call, and
+  the consult tools point a deliberate challenge at `amicus_adversarial_review` and say what
+  read-only covers on each backend, and what it does not, beside pi's `.pi/commands/` rename,
+  in place of a leading "Read-only". `amicus_job_export_diff` says that exporting a stopped
+  run's partial diff still returns that run's error, so read `meta.diff_export` before
+  following `error.repair`.
+  The `idempotency_key` summary says sync and `_async` tools never share a key and that a
+  replay needs matching effective arguments, sync `detail` and `timeout_seconds` aside; the `timeout_seconds` summary says a
+  keyed call's value bounds only the wait. The server instructions open by routing each task
+  to its tool. No behavior changed; `tools/list` grows by 2,340 bytes and the fingerprint
+  moves to `amicus/0.1/schema-104`.
+
 ### Fixed
 
 - **pi:** a provider's spent budget is no longer reported as a temporary rate limit (#759).

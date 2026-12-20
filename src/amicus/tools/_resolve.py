@@ -35,6 +35,17 @@ BACKEND_READS = (
     "A backend with read access can also read files itself, unredacted, in and beyond the "
     "workspace."
 )
+# The first-use step, on every paid tool from this one constant: a host can show one tool's
+# definition alone, without the server instructions that carry the rule, so an agent could
+# reach a paid call never having been told where the per-backend disclosures are.
+FIRST_USE = "Before the first paid call, read amicus_backends(detail=full)."
+# What every `_async` twin does with the work its `what` names. The `what` itself is the
+# sync tool's, word for word, so a twin found alone says what it is for before how to poll.
+ASYNC_HANDLE = (
+    "Runs in the background and returns a job handle: poll amicus_job_status while status "
+    "is running, then read amicus_job_result, or give amicus_job_result a wait_seconds to "
+    "wait and read in one call."
+)
 # pi's startup side effect on the workspace it runs in. One constant, so a tool that runs
 # pi there cannot disclose it on one twin and not the other (#697).
 PI_COMMANDS_RENAME = "pi may rename the workspace's .pi/commands/ to .pi/prompts/ at startup."

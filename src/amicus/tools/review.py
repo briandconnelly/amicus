@@ -67,12 +67,22 @@ _ADV_EGRESS = (
 _ADV_FEATURE_GATE = (
     "Claude only (feature adversarial_review): backend_unavailable unless claude is enabled."
 )
+# One task sentence per pair, so a twin says what it is for and not only how to poll.
+_REVIEW_WHAT = (
+    "Structured review by `backend` of changes gathered from git — working_tree, "
+    "branch, or commit — with verdict, confidence and findings; use amicus_consult for a "
+    "pasted diff."
+)
+_ADV_WHAT = (
+    "A fixed adversarial critic on `backend` attacks `target` (a plan, claim or "
+    "decision) using `evidence`, an optionally attached git diff and the tracked "
+    "files `context_paths` names; the critic "
+    "stance is the product, so there is no instructions_append."
+)
 DESCRIPTION_PARTS: dict[str, dict[str, str]] = {
     "amicus_review_changes": {
-        "what": (
-            "Structured review by `backend` of changes gathered from git — working_tree, "
-            "branch, or commit — with verdict, confidence and findings."
-        ),
+        "what": _REVIEW_WHAT,
+        "first_use": _resolve.FIRST_USE,
         "egress": _REVIEW_EGRESS,
         "empty_scope": _REVIEW_EMPTY_SCOPE,
         "job": "Recorded as a job (meta.job_id).",
@@ -84,11 +94,9 @@ DESCRIPTION_PARTS: dict[str, dict[str, str]] = {
         "pi_rename": _resolve.PI_COMMANDS_RENAME,
     },
     "amicus_review_changes_async": {
-        "what": (
-            "Async twin of amicus_review_changes: returns a job handle; poll "
-            "amicus_job_status while status is running, then read amicus_job_result, or give "
-            "amicus_job_result a wait_seconds to wait and read in one call."
-        ),
+        "what": _REVIEW_WHAT,
+        "handle": _resolve.ASYNC_HANDLE,
+        "first_use": _resolve.FIRST_USE,
         "egress": _REVIEW_EGRESS,
         "spend": "Starting a job commits to spend.",
         "empty_scope": _REVIEW_EMPTY_SCOPE,
@@ -97,13 +105,9 @@ DESCRIPTION_PARTS: dict[str, dict[str, str]] = {
         "pi_rename": _resolve.PI_COMMANDS_RENAME,
     },
     "amicus_adversarial_review": {
-        "what": (
-            "A fixed adversarial critic on `backend` attacks `target` (a plan, claim or "
-            "decision) using `evidence`, an optionally attached git diff and the tracked "
-            "files `context_paths` names; the critic "
-            "stance is the product, so there is no instructions_append."
-        ),
+        "what": _ADV_WHAT,
         "feature_gate": _ADV_FEATURE_GATE,
+        "first_use": _resolve.FIRST_USE,
         "egress": _ADV_EGRESS,
         "empty_scope": _ADV_EMPTY_SCOPE,
         "job": "Recorded as a job (meta.job_id).",
@@ -114,12 +118,10 @@ DESCRIPTION_PARTS: dict[str, dict[str, str]] = {
         ),
     },
     "amicus_adversarial_review_async": {
-        "what": (
-            "Async twin of amicus_adversarial_review: returns a job handle; poll "
-            "amicus_job_status while status is running, then read amicus_job_result, or give "
-            "amicus_job_result a wait_seconds to wait and read in one call."
-        ),
+        "what": _ADV_WHAT,
+        "handle": _resolve.ASYNC_HANDLE,
         "feature_gate": _ADV_FEATURE_GATE,
+        "first_use": _resolve.FIRST_USE,
         "egress": _ADV_EGRESS,
         "spend": "Starting a job commits to spend.",
         "empty_scope": _ADV_EMPTY_SCOPE,
