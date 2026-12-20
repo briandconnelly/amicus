@@ -187,7 +187,7 @@ def classify_failure(
 ) -> ClassifiedFailure:
     """Map a non-success run into the shared taxonomy, in the SDK's order: binary missing,
     timeout, OpenRouter's output-reservation 402 (#542), drift, a provider's model-not-found
-    (#613), auth, rate limit, invalid model,
+    (#613), auth, a spent provider budget (#759), rate limit, invalid model,
     the provider-config failures (a bodiless 404 and a missing region, #520), nonzero_exit.
     pi can fail with exit 0 and an error in its event stream, so `error_message` (already
     extracted) is read alongside stderr. stdout is never read: under `--mode json` it is the
@@ -238,6 +238,9 @@ def classify_failure(
             code="pi_auth_required",
             detail="pi is not authenticated: the provider rejected the credentials.",
         )
+    # Before rate limit: a spent budget also arrives as a 429, and no backoff resets it (#759).
+    if contract.is_spend_exhausted(*texts):
+        return _spend_exhausted_failure(_generic_detail(run, error_message, sanitize, stop_reason))
     if contract.is_rate_limited(*texts):
         retry_after = contract.parse_retry_after_ms(*texts)
         if retry_after is None:
@@ -322,6 +325,27 @@ def _output_reservation_failure(detail: str, figures: tuple[int, int] | None) ->
         retryable=False,
         details=details,
         repair=RepairHint(next_step="correct_config", alternative=OUTPUT_RESERVATION_REPAIR),
+    )
+
+
+SPEND_EXHAUSTED_REASON = "the provider account's spending cap or quota is exhausted"
+SPEND_EXHAUSTED_REPAIR = (
+    "The provider refused the call because the account's spending cap, quota or credit is "
+    "used up. That does not reset within a retry window, so do not retry automatically. "
+    "Raise the cap or add credit with the provider (the detail quotes its message), or pick "
+    "a model from another provider from amicus_models."
+)
+
+
+def _spend_exhausted_failure(detail: str) -> ClassifiedFailure:
+    """#759: nonzero_exit, never temporary and with no backoff, carrying the provider's own
+    sanitized text. Not a new code, so the published error catalog is unchanged."""
+    return ClassifiedFailure(
+        code="nonzero_exit",
+        detail=detail,
+        retryable=False,
+        details={"field": "model", "reason": SPEND_EXHAUSTED_REASON},
+        repair=RepairHint(next_step="correct_config", alternative=SPEND_EXHAUSTED_REPAIR),
     )
 
 
