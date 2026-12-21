@@ -80,7 +80,7 @@ a rule here does.
   that verb.** Those are the only gated verbs; `consult` and `review_changes` run on every
   backend and never appear in `features`, whose other members are capabilities, not verbs.
 - **Treat the running deployment's `amicus_backends` report as authoritative** wherever it
-  disagrees with this skill or any reference in it.
+  disagrees with this skill or any reference in it, unless a rule says it holds against it.
 
 ### Routing
 
@@ -172,7 +172,7 @@ read in this session need not be read again.
 
 - **Read [active workflows](references/active-workflows.md) → Rules before every paid call,
   whatever the route.** Its brief and input-placement rules bind every paid verb, the delegate and
-  `_async` routes included, except where a composed workflow's reference overrides one by name.
+  `_async` routes included, except where another reference's rule overrides one by name.
 - **Read [reading results](references/reading-results.md) → Rules before interpreting, acting
   on or reporting what any paid tool returned**, whether it came back directly or through
   `amicus_job_result`.
@@ -187,7 +187,8 @@ read in this session need not be read again.
   keyed sync call or job-lifecycle call.**
 - **Read [choosing a backend](references/choosing-a-backend.md) → Rules before proposing
   or making a paid call whose route is `pi`, before choosing among routes when more than one is left, and
-  before a call that needs the backend to read files itself or that sets `backend_options`.**
+  before a call that needs the backend to read files itself, that sets `backend_options`, or
+  that the user limited to the text you supply.**
 - **Read [reviewing a returned diff](references/reviewing-a-returned-diff.md) → Rules before
   fetching, acting on or reporting a delegate's result.**
 - **Read a composed workflow's own reference → Rules before its first paid call.**

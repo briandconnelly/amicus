@@ -35,6 +35,18 @@ per-change, as its own lead says.
   keyed call's value bounds only the wait. The server instructions open by routing each task
   to its tool. No behavior changed; `tools/list` grows by 2,340 bytes and the fingerprint
   moves to `amicus/0.1/schema-104`.
+- The `collaborating-with-amicus` skill's route order no longer contradicts its worked
+  example: a route that needs a model the host picks has no resolved model, so a listed `pi`
+  `provider/id` does not establish a different family for a request that names no route. A
+  route the user made standing is reused without asking again, until the harness, model,
+  provider, containment, verb or kind of content sent would differ.
+- The skill now routes a call the user limited to the text supplied only through
+  `claude` with `toolless` access and `safe` or `bare` config, once the user accepts that
+  managed settings and managed-plugin hooks still apply, and otherwise makes none: `codex` and `pi` send what they read for
+  themselves, so a `pi` proposal may no longer say that nothing else is sent.
+- The skill's server-down fallback now says first that its direct codex route needs this
+  session's `amicus_backends` report of the operator's model policy, so a server that was
+  never reachable in the session leaves only restoring it.
 
 ### Fixed
 
