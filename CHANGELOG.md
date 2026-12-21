@@ -50,6 +50,12 @@ per-change, as its own lead says.
 - The skill's server-down fallback now says first that its direct codex route needs this
   session's `amicus_backends` report of the operator's model policy, so a server that was
   never reachable in the session leaves only restoring it.
+- `docs/claude-help/2.1.354/` records the `--help` of Claude Code 2.1.354, which every 2.x
+  release already satisfied: it lists the same flags as the 2.1.346 capture, and rewords
+  `--allow-account-switch` and `--strict-mcp-config`. The latter now says built-in MCP servers
+  load too. Against a loopback fake with a placeholder API key, 2.1.346 and 2.1.354 sent the
+  model the same tools in every access and config mode amicus uses, and a planted user MCP
+  server stayed out; a built-in server that needs a claude.ai login would not have shown there.
 
 ### Fixed
 
