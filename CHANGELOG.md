@@ -56,6 +56,12 @@ per-change, as its own lead says.
   command output is returned up to policy limits when it names no token budget, where 0.177
   defaulted to 10,000 tokens, so a run with noisy commands can use more input tokens. 0.178 was
   not checked and stays outside the set.
+- `docs/claude-help/2.1.354/` records the `--help` of Claude Code 2.1.354, which every 2.x
+  release already satisfied: it lists the same flags as the 2.1.346 capture, and rewords
+  `--allow-account-switch` and `--strict-mcp-config`. The latter now says built-in MCP servers
+  load too. Against a loopback fake with a placeholder API key, 2.1.346 and 2.1.354 sent the
+  model the same tools in every access and config mode amicus uses, and a planted user MCP
+  server stayed out; a built-in server that needs a claude.ai login would not have shown there.
 
 ### Fixed
 
