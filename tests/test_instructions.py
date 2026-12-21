@@ -71,9 +71,9 @@ def test_marker_scan_is_linear_on_a_fence_flood():
     import time
 
     flood = ("-" * 64 + " ") * 3000  # ~200 KB of fence characters, no marker phrase
-    start = time.perf_counter()
+    start = time.thread_time()
     assert not ins.contains_framing_marker(flood)
-    assert time.perf_counter() - start < 1.0
+    assert time.thread_time() - start < 1.0
 
 
 def test_compose_leads_with_framing_closes_after_text_and_is_host_neutral():

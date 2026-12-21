@@ -33,6 +33,7 @@ def app(tmp_path, fake_codex, monkeypatch):
         "FAKE_CODEX_WRITE_CONTENT",
         "FAKE_CODEX_EVENTS",
         "FAKE_CODEX_SLEEP",
+        "FAKE_CODEX_WAIT_FOR",
     ):
         monkeypatch.delenv(key, raising=False)
     settings = config.settings()
