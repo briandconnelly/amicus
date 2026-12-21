@@ -379,3 +379,11 @@ def live_claude(monkeypatch, tmp_path):
             "claude is not logged in (config_mode=inherit needs a login)"
         )
     return claude
+
+
+@pytest.fixture(scope="session")
+def release_seeds(tmp_path_factory):
+    """The per-worker cache of release fixture layouts (tests/support/releasefixture.py)."""
+    from tests.support.releasefixture import SeedCache
+
+    return SeedCache(tmp_path_factory.mktemp("release-seeds"))

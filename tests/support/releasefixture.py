@@ -9,9 +9,13 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+import shutil
 import subprocess
+import tempfile
+from collections.abc import Callable, Hashable
 from pathlib import Path
 from types import ModuleType
+from typing import Any
 
 PREVIOUS = "1.2.2"
 NEXT = "1.3.0"
@@ -134,3 +138,43 @@ def build_released_repo(repo: Path, release: ModuleType) -> None:
     write(repo, release.MARKETPLACE_PATH, MARKETPLACE % (PREVIOUS, released))
     write(repo, "CHANGELOG.md", changelog("\n" + UNRELEASED_BODY))
     git(repo, "commit", "-q", "-am", "work after the release")
+
+
+class SeedCache:
+    """Release fixture layouts built once per worker and copied for each test.
+
+    A build runs lazily, from the function-scoped fixture that asks for it, so the autouse
+    git-environment scrub in tests/conftest.py is already in force for every git command it
+    spawns. The seed is never handed to a test: each one gets its own `copytree` of the whole
+    layout, its bare `origin.git` included, with every checkout named in `origin_consumers`
+    re-pointed at that copied origin. A layout that needs a linked worktree must add it after
+    copying, never by repairing one copied from the seed.
+    """
+
+    def __init__(self, root: Path) -> None:
+        self._root = root
+        self._built: dict[Hashable, tuple[Path, Any]] = {}
+
+    def seed_path(self, key: Hashable) -> Path:
+        return self._built[key][0]
+
+    def copy_to(
+        self,
+        dest: Path,
+        key: Hashable,
+        build: Callable[[Path], Any],
+        *,
+        origin_consumers: tuple[str, ...] = (),
+    ) -> Any:
+        """Copy the `key` layout to `dest` (which must not exist), building it on first use,
+        and return what `build` returned for it."""
+        if key not in self._built:
+            # A fresh directory per attempt, so a failed build leaves nothing a retry collides with.
+            seed = Path(tempfile.mkdtemp(prefix="seed-", dir=self._root))
+            meta = build(seed)  # registered only once the build has succeeded
+            self._built[key] = (seed, meta)
+        seed, meta = self._built[key]
+        shutil.copytree(seed, dest, symlinks=True)
+        for name in origin_consumers:
+            git(dest / name, "remote", "set-url", "origin", str(dest / "origin.git"))
+        return meta
