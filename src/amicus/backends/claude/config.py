@@ -236,7 +236,8 @@ def workspace_hook_settings(cwd: str) -> list[str]:
 
 def hook_security_warnings(cwd: str, mode: str) -> list[str]:
     """The one warning a run under inherit/scoped carries when the workspace defines hooks;
-    safe and bare disable hooks, so nothing is reported for them."""
+    safe and bare skip workspace hooks, so nothing is reported for them. Managed plugins'
+    hooks still run under both, undetected; `implicit_context` discloses that (#764)."""
     if mode in ("safe", "bare"):
         return []
     hook_files = workspace_hook_settings(cwd)

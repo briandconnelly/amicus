@@ -30,7 +30,7 @@ KNOWN_EFFECTS: dict[str, AnnotationEffects] = {
 # as amicus_capabilities.annotations_reading states it (#442). One clause per destructive
 # backend, no trailing period; a test fails a destructive backend without one.
 DESTRUCTIVE_REASONS: dict[str, str] = {
-    "claude": "its config modes may run workspace hooks",
+    "claude": "its config modes may run workspace or managed hooks",
     "pi": "its delegate runs unsandboxed shell commands",
 }
 

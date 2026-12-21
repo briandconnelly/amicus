@@ -39,7 +39,8 @@ comparison, as the blinding rule below states. These are this file's own:
   `amicus_backends(detail="full")`), can find a candidate's authorship in files the call never
   names: a branch, a commit message, a draft on disk, a `CLAUDE.md`. Point the call at a
   workspace that holds no such provenance, or run `claude` with `access: "toolless"` and
-  `config_mode: "safe"`, decided before the call; where provenance stays reachable, report the
+  `config_mode: "safe"`, decided before the call, noting that a managed plugin's hook still
+  runs under `safe`; where provenance stays reachable, report the
   comparison as blinded in the supplied fields only.
 - **Disclose in the report which candidate is yours, if any, and every marker you could not
   remove.** The backend was not told; the reader of your report is.

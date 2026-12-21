@@ -92,7 +92,8 @@ def plugin(environ: Mapping[str, str] | None = None) -> BackendPlugin:
         vocabulary=VOCABULARY,
         env=claude_config.ENV,
         # ADR 0001: Claude's inherit/scoped modes can run workspace hooks (shell) outside the
-        # tool allowlist, so its paid calls advertise destructiveHint: true.
+        # tool allowlist, and managed plugins' hooks run under every mode (#764), so its paid
+        # calls advertise destructiveHint: true.
         effects=AnnotationEffects(paid_calls_destructive=True, job_reads_read_only=True),
         framing=ClaudeFraming(),
         local_codes=LOCAL_CODES,

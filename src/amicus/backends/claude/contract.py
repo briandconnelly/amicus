@@ -7,7 +7,8 @@ re-verified against 2.1.263 by the captures in docs/claude-help/2.1.263/.
 1. Errors ride a ZERO-EXIT JSON envelope (`is_error`, `subtype`): the adapter is an
    OutcomeInspector and every completed process is inspected before it counts as a result.
 2. Read-only is a tool allowlist (`--tools ""` / `--tools Read,Grep,Glob`), not a sandbox,
-   and hooks in the workspace's .claude/settings*.json run outside it under inherit/scoped.
+   and hooks in the workspace's .claude/settings*.json run outside it under inherit/scoped;
+   managed plugins' hooks run outside it under every mode, safe and bare included.
 3. The prompt rides stdin; argv carries only constant text (the guardrails) and flags.
 """
 
@@ -127,11 +128,17 @@ READ_ONLY_HONESTY = (
     "absolute paths outside the workspace. Neither is an OS sandbox."
 )
 IMPLICIT_CONTEXT_DISCLOSURE = (
-    "What the claude CLI auto-loads depends on backend_options.config_mode: inherit/scoped "
-    "read the workspace's CLAUDE.md and .claude/settings*.json — including hooks, which run "
-    "OUTSIDE the tool allowlist (reported on meta.security_warnings); safe disables "
-    "customizations and hooks while preserving the login; bare loads nothing but requires "
-    "ANTHROPIC_API_KEY. Every mode strips the user's MCP servers."
+    "What the claude CLI auto-loads depends on backend_options.config_mode: inherit uses its "
+    "normal discovery and scoped selects the project settings source, so both read the "
+    "workspace's CLAUDE.md and project settings — including hooks, which run OUTSIDE the "
+    "tool allowlist (workspace hook files are reported on meta.security_warnings). safe asks "
+    "the CLI to disable customizations (CLAUDE.md, skills, installed plugins, user and project "
+    "hooks) and keeps the login, but admin-managed (policy) settings still apply. bare skips "
+    "CLAUDE.md discovery and settings-defined hooks, and amicus refuses it unless "
+    "ANTHROPIC_API_KEY is set. In every mode, safe and bare included, the hooks of the "
+    "organization's managed plugins still run, outside the tool allowlist, and can add "
+    "context; amicus does not detect them. Every mode passes an empty strict MCP config, "
+    "dropping the user's MCP servers."
 )
 # Wire prose that would teach a mechanism claude lacks or a sibling's vocabulary. The
 # Keep foreign CLI syntax out of Claude's published surface.

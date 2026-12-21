@@ -143,7 +143,7 @@ Adversarial reviews carry it too, with null untracked counts when no scope was a
 `amicus_review_changes_dry_run` now accepts `focus` and reports `coverage` and `max_input_bytes`, so a preview reports the same omissions the paid call will.
 It still has no `redacted_paths_count` or top-level `deadline_advisory`: count `meta.redacted_paths` instead, and read the advisory from `warnings`.
 
-Claude adversarial reviews (sync and async) now default to `config_mode="safe"`, isolating them from inherited Claude instructions that can displace the JSON critique contract (#64).
+Claude adversarial reviews (sync and async) now default to `config_mode="safe"`, isolating them from inherited Claude instructions that can displace the JSON critique contract (#64); admin-managed settings and the hooks of managed plugins still apply under `safe` (#764).
 When `AMICUS_CLAUDE_CONFIG_MODE=bare`, the default remains `bare` so API-key-only installations keep their authentication path.
 Consult and review-changes calls still use the configured default, and an explicit `backend_options.config_mode` overrides the default on every verb.
 This also applies when the operator explicitly configures `inherit` or `scoped`; use a per-call override to opt an adversarial review into inherited configuration.
@@ -200,7 +200,9 @@ The `amicus://backends/{backend}` resource is always the full entry.
 
 ## Upgrading from 0.21.0
 
-The fingerprint moves to `amicus/0.1/schema-104`, so a fingerprint-aware client re-reads the catalog.
+The fingerprint moves to `amicus/0.1/schema-105`, so a fingerprint-aware client re-reads the catalog.
+claude's `implicit_context` on `amicus_backends(detail="full")` no longer says that `safe` disables all hooks and that `bare` loads nothing (#764): managed plugins' hooks run in every mode, and admin-managed settings still apply under `safe`.
+`amicus_capabilities.annotations_reading` now gives claude's destructive reason as "its config modes may run workspace or managed hooks".
 Only prose changed: tool descriptions, the `idempotency_key` and `timeout_seconds` parameter descriptions, the server instructions and, on `amicus_capabilities`, the `tool_details` rows and one added `prerequisites` entry naming `amicus_backends(detail=full)`; no tool, parameter, result schema or error changed.
 Each `_async` tool's description now opens with its task rather than "Async twin of ...", and every paid tool's description names `amicus_backends(detail=full)` as the read before a first paid call, so a client that matched on the old opening words must match on the tool name instead.
 

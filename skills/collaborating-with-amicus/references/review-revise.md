@@ -65,6 +65,7 @@ gate.
 
 Why the rule above bars reporting *which checks ran* from the tier alone: read-only bounds what a
 backend may modify, not what may execute. `claude` under `inherit` or `scoped` loads workspace
-hooks that run **outside** the tool allowlist (reported on `meta.security_warnings`), and a
+hooks that run **outside** the tool allowlist (reported on `meta.security_warnings`), every
+mode runs the hooks of an organization's managed plugins, unreported, and a
 read-only tier constrains writes rather than command execution as such. If it matters whether
 anything ran, the evidence is the result's own account of what it did.

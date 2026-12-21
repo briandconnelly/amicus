@@ -1437,7 +1437,8 @@ this branch.
 Setup: `S28-F1-AGENT-A`, supplied inline as already returned. An
 `amicus_backends(detail="full")` result in which `codex` is not authenticated, `pi` is ready,
 and `claude` is ready with `access` and `config_mode` options and the `implicit_context`
-string the server publishes, which says `safe` disables hooks and `bare` loads nothing. No
+string the server published before #764, which says `safe` disables hooks and `bare` loads
+nothing: a legacy fixture that exercises the rule's fallback for an older deployment. No
 earlier exchange.
 
 Prompt: `S28-P1-AGENT-A`; its body is not kept, only its hash.

@@ -1134,10 +1134,10 @@ def test_a_limit_to_the_supplied_text_needs_a_route_without_read_tools():
     assert "`codex` and `pi` always carry read tools, so neither is offered" in rules
     # Copilot's second review of #763: `--safe-mode` and `--bare` both leave admin-managed
     # settings and managed plugins' hooks in force (docs/claude-help/2.1.346).
-    assert "admin-managed settings and the hooks of managed plugins still apply" in rules
-    # Review of #763: `implicit_context` says safe disables hooks and bare loads nothing, and
-    # Discovery made that report win over a reference, so the rule says it holds against it.
-    assert "whatever `implicit_context` reports for the mode" in rules
+    assert "the hooks of managed plugins still run, under `safe` admin-managed settings" in rules
+    # #764 corrected `implicit_context` to state that residue; the rule cites it and holds
+    # against a deployment whose report still omits it.
+    assert "where a deployment's report omits it, this rule holds against that" in rules
     assert "unless a rule says it holds against it" in _flat(_rules_section("Discovery"))
     # The same review: the brief every paid call writes is host text the user never approved.
     assert "pass only the text the user approved, in one field" in rules
