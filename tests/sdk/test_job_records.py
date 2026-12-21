@@ -9,15 +9,19 @@ import os
 import subprocess
 import sys
 import time
+from datetime import UTC, datetime
 from pathlib import Path
+from uuid import uuid4
 
 import pytest
 
+from amicus._worker import _atomic_write
 from amicus.jobs import records
 from amicus.jobs.records import MetaCorrupt, MetaUnreadable, ResultUnreadable
 from amicus.jobs.store import DiscardOutcome, JobCapReached, JobStore
 
 _WRITE_DONE = "import json; open('result.json','w').write(json.dumps({'ok': True, 'tool': 't'}))"
+_DONE_PAYLOAD = {"ok": True, "tool": "t"}  # what _WRITE_DONE writes
 _HUGE_INT = "1" + "0" * 400  # parses as an int no float can hold
 
 
@@ -39,6 +43,68 @@ def _done_job(store: JobStore, cwd: str) -> tuple[str, Path]:
         time.sleep(0.02)
     assert store.status(cwd, job_id)["status"] == "done"
     return job_id, store._job_dir(cwd, job_id)
+
+
+def _seed_done(store: JobStore, cwd: str) -> tuple[str, Path]:
+    """The record `_done_job` leaves, written through the store's own writers with no
+    worker process: the metadata `JobStore.start` writes, `_worker._atomic_write` for the
+    payload, then `JobStore._mark_done` to stamp it done and publish meta.json. For tests
+    whose assertions begin after completion; `test_a_seeded_done_record_matches_a_real_one`
+    keeps it in step with a real run."""
+    job_id = uuid4().hex
+    jd = store._job_dir(cwd, job_id)
+    jd.mkdir(parents=True)
+    (jd / "stderr.log").touch()  # JobStore.start opens it for the worker
+    started = time.time()
+    meta = {
+        "job_id": job_id,
+        "kind": "k",
+        "pid": 0,  # inert: a done record is never signalled
+        "owner": uuid4().hex,  # no live process in this run owns it
+        "started_epoch": started,
+        "started_at": datetime.now(UTC).isoformat(),
+        "deadline_epoch": started + store.max_seconds,
+        "completed_epoch": None,
+        "terminal_status": None,
+        "delivered_epoch": None,
+        "extra": {},
+    }
+    _atomic_write(jd / "result.json", dict(_DONE_PAYLOAD))
+    store._mark_done(jd, meta, dict(_DONE_PAYLOAD))
+    return job_id, jd
+
+
+def test_a_seeded_done_record_matches_a_real_one(tmp_path):
+    """The seeded record has a real run's metadata keys and values, up to ids, process
+    identity and clocks, the same files, the same payload, and
+    reads, lists, fetches and discards the same way."""
+    store = _store(tmp_path)
+    cwd = str(tmp_path)
+    real_id, real = _done_job(store, cwd)
+    seeded_id, seeded = _seed_done(store, cwd)
+    real_meta = json.loads((real / "meta.json").read_text())
+    seeded_meta = json.loads((seeded / "meta.json").read_text())
+    assert seeded_meta.keys() == real_meta.keys()
+    varying = {"job_id", "pid", "owner", "started_epoch", "started_at"}
+    varying |= {"deadline_epoch", "completed_epoch"}
+    assert {k: v for k, v in seeded_meta.items() if k not in varying} == {
+        k: v for k, v in real_meta.items() if k not in varying
+    }
+    for meta, job_id in ((real_meta, real_id), (seeded_meta, seeded_id)):
+        assert meta["job_id"] == job_id and meta["delivered_epoch"] is None
+        assert meta["started_epoch"] <= meta["completed_epoch"]
+        assert meta["deadline_epoch"] == meta["started_epoch"] + store.max_seconds
+    assert {p.name for p in real.iterdir()} == {p.name for p in seeded.iterdir()}
+    for jd in (real, seeded):
+        assert json.loads((jd / "result.json").read_text()) == _DONE_PAYLOAD
+    for job_id in (real_id, seeded_id):
+        status = store.status(cwd, job_id)
+        assert status["status"] == "done" and status["result_ok"] is True
+        assert store.result_payload(cwd, job_id)[1] == _DONE_PAYLOAD
+    assert {row["job_id"] for row in store.list_jobs(cwd)} == {real_id, seeded_id}
+    for job_id, jd in ((real_id, real), (seeded_id, seeded)):
+        store.discard(cwd, job_id, expected="done")
+        assert not jd.exists()
 
 
 def _with(**changes) -> object:
@@ -107,8 +173,8 @@ def corrupted(request, tmp_path) -> tuple[JobStore, str, str, Path, bytes]:
     after it finished, its result.json still beside it."""
     store = _store(tmp_path)
     cwd = str(tmp_path)
-    _done_job(store, cwd)
-    job_id, jd = _done_job(store, cwd)
+    _seed_done(store, cwd)
+    job_id, jd = _seed_done(store, cwd)
     planted = CORRUPT[request.param](json.loads((jd / "meta.json").read_text()))
     (jd / "meta.json").write_bytes(planted)
     return store, cwd, job_id, jd, planted
@@ -273,7 +339,7 @@ def test_only_a_plain_job_directory_is_ever_removed_as_corrupt(tmp_path):
     to what a job directory is: named as a job id, not a symlink, holding regular files."""
     store = _store(tmp_path)
     cwd = str(tmp_path)
-    _job_id, real = _done_job(store, cwd)
+    _job_id, real = _seed_done(store, cwd)
     ws = real.parent
     odd = ws / "not-a-job-id"
     nested = ws / ("a" * 32)
@@ -307,7 +373,7 @@ def test_a_transiently_unreadable_record_is_still_never_reaped(tmp_path, monkeyp
     read may be intact, so its age stays unknowable, as before (#530)."""
     store = _store(tmp_path)
     cwd = str(tmp_path)
-    _job_id, jd = _done_job(store, cwd)
+    _job_id, jd = _seed_done(store, cwd)
     _age(jd, 10 * store.ttl_seconds)
     real = Path.read_text
 
@@ -344,7 +410,7 @@ def test_a_corrupt_record_holds_its_slot_and_is_never_evicted(corrupted, tmp_pat
 def test_a_repaired_record_reads_back_as_it_was(tmp_path):
     store = _store(tmp_path)
     cwd = str(tmp_path)
-    job_id, jd = _done_job(store, cwd)
+    job_id, jd = _seed_done(store, cwd)
     good = (jd / "meta.json").read_bytes()
     (jd / "meta.json").write_bytes(b"[]")
     with pytest.raises(MetaCorrupt):
@@ -448,7 +514,7 @@ def test_a_termination_claim_with_an_oversized_epoch_reads_as_no_claim(tmp_path)
     `_claim_of` reports as none, and the record stays valid and listable."""
     store = _store(tmp_path)
     cwd = str(tmp_path)
-    job_id, jd = _done_job(store, cwd)
+    job_id, jd = _seed_done(store, cwd)
     text = (jd / "meta.json").read_text()
     claim = f', "terminating": {{"reason": "timeout", "epoch": {_HUGE_INT}}}}}'
     (jd / "meta.json").write_text(text[:-1] + claim)
@@ -459,7 +525,7 @@ def test_a_termination_claim_with_an_oversized_epoch_reads_as_no_claim(tmp_path)
 def test_an_activity_file_with_an_oversized_epoch_does_not_break_a_status_read(tmp_path):
     store = _store(tmp_path)
     cwd = str(tmp_path)
-    job_id, jd = _done_job(store, cwd)
+    job_id, jd = _seed_done(store, cwd)
     (jd / "activity.json").write_text(f'{{"events_seen": 3, "last_event_epoch": {_HUGE_INT}}}')
     row = store.status(cwd, job_id)
     assert (row["events_seen"], row["last_event_at"]) == (3, None)
