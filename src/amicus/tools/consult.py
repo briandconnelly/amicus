@@ -47,7 +47,8 @@ _ROUTE = (
 # What "read-only" means here, beside what it does not cover (the part after it is pi's
 # startup rename). It states the control amicus sets on each backend, not an outcome: codex
 # inherits the user's config by default, MCP servers included, and those run outside its
-# sandbox; claude's inherit/scoped modes run the workspace's hooks; neither is the model
+# sandbox; claude's inherit/scoped modes run the workspace's hooks, and every mode runs
+# managed plugins' hooks; neither is the model
 # writing through a tool amicus gave it, and both can change files.
 _ACCESS = (
     "Runs read-only (codex in an OS sandbox; claude and pi without write tools), which "

@@ -50,6 +50,13 @@ per-change, as its own lead says.
 
 ### Fixed
 
+- **Surface:** claude's `implicit_context` on `amicus_backends(detail="full")` no longer says
+  that `safe` disables all hooks and that `bare` loads nothing (#764). It now says, per the
+  CLI's help, that admin-managed settings still apply under `safe`, that the hooks of an
+  organization's managed plugins still run, outside the tool allowlist, under both `safe` and
+  `bare`, and that the `ANTHROPIC_API_KEY` requirement for `bare` is amicus's. The skill's
+  supplied-text rule now cites that report rather than overriding it. The fingerprint moves
+  to `amicus/0.1/schema-105`.
 - **pi:** a provider's spent budget is no longer reported as a temporary rate limit (#759).
   A spending cap or `insufficient_quota` can arrive as a 429, which amicus classed
   `pi_rate_limited` with a 60 s retry that a caller would repeat until the cap reset; it is

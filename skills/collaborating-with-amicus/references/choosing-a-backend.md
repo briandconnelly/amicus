@@ -40,9 +40,9 @@ exposure; they are not restated here. These are this file's own:
   `"bare"` together, on a call that gathers nothing: under `inherit` or `scoped` it loads
   the workspace's `CLAUDE.md` and settings, hooks included. Even under `safe` or `bare`,
   admin-managed settings and the hooks of managed plugins still apply, and a hook can add
-  content, so say so, whatever `implicit_context` reports for the mode: this rule holds
-  against that report, which describes what amicus asks the CLI to drop, not what the CLI's
-  own help excepts. Under the limit, pass only the text the user approved, in one field:
+  content, so say so. `implicit_context` on `amicus_backends(detail="full")` states that
+  residue for each mode; where a deployment's report omits it, this rule holds against that
+  report. Under the limit, pass only the text the user approved, in one field:
   this overrides active-workflows → Rules, "Write a brief that stands on its own" and "State
   what you believe", so write no brief, and show verbatim, for approval, any word you would
   add. Where that route is not ready, say that no route is, and let the user widen the
@@ -315,7 +315,9 @@ assuming a review can read the repository.
 context on its own. Under the default `config_mode="inherit"` (and under `scoped`) claude still
 reads the workspace's `CLAUDE.md` and `.claude/settings*.json`, hooks included — and hooks run
 outside the tool allowlist. What the backend receives is therefore your prompt *plus* whatever
-that mode loads, which `implicit_context` states per backend.
+that mode loads, which `implicit_context` states per backend. `safe` and `bare` drop the
+workspace's hooks but not the hooks of an organization's managed plugins, and `safe` keeps
+admin-managed settings.
 
 Read-only bounds *modification*, never *reach*, on any of the three. Codex's sandbox bounds
 writes, not reads; pi can read files outside the workspace; Claude's `readonly` accepts absolute
@@ -336,7 +338,8 @@ backend's own choice, and `carriers` on `amicus_backends(detail="full")` is auth
 | `pi` | stdin | stdin | argv carries only a fixed system prompt, the model, the effort and flags. With `--no-session` pi wrote no session file on 1.5.0, so there is no store of its own to disclose |
 
 Most backends also load context you did not supply — `AGENTS.md`, skills, and on `claude` under
-`inherit`/`scoped`, workspace hooks that run outside the tool allowlist. `pi` is the exception
+`inherit`/`scoped`, workspace hooks that run outside the tool allowlist, and under every mode
+the hooks of an organization's managed plugins. `pi` is the exception
 for project context: it runs with `--no-context-files --no-skills --no-extensions --no-mcp`, so
 it loads no `AGENTS.md`, while its user-level settings, its `models.json` (whose `!command`
 values pi runs) and its credentials still load; put the project's constraints in the brief.

@@ -194,3 +194,14 @@ def test_every_sent_flag_is_declared_in_every_committed_capture(capture):
     version = (capture / "claude-version.txt").read_text().strip()
     assert version.startswith(capture.name), (version, capture.name)
     assert int(capture.name.split(".")[0]) in contract.SUPPORTED_MAJORS
+
+
+def test_implicit_context_names_the_managed_residue_of_safe_and_bare():
+    # #764: --safe-mode and --bare both leave managed plugins' hooks in force, and safe keeps
+    # admin-managed settings (docs/claude-help/2.1.346/claude-help.txt).
+    from amicus.backends.claude import contract
+
+    text = contract.IMPLICIT_CONTEXT_DISCLOSURE
+    assert "loads nothing" not in text
+    assert "admin-managed (policy) settings still apply" in text
+    assert "hooks of the organization's managed plugins still run" in text
