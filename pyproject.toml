@@ -26,9 +26,9 @@ dependencies = [
     # Minor-line caps: fastmcp documents that breaking changes may land in minor releases.
     # Widening either cap is a hand-written upgrade PR, not a resolver decision:
     # .github/dependabot.yml ignores minor and major updates to both packages.
-    # The fastmcp floor is 4.2.2: 4.2.0 and 4.2.1 list no served skill (ADR 0055); it
-    # also carries the advisory fixes that once set the floor at 4.1.4 (#394).
-    "fastmcp>=4.2.2,<4.3",
+    # The fastmcp floor is 4.2.10, the release mcp 2.4 is validated with (#755); it is past
+    # 4.2.2, below which no served skill is listed (ADR 0055), and it also carries the advisory fixes that once set the floor at 4.1.4 (#394).
+    "fastmcp>=4.2.10,<4.3",
     "mcp>=2.4,<2.5",
     "pydantic>=2",
 ]
@@ -60,7 +60,7 @@ dev = [
     # and a server started with it and without the extra reports a config error (ADR
     # 0004). The gate needs the real extension, since tests/test_tasks_client.py and
     # tests/test_tasks_spike.py drive it in-process.
-    "fastmcp[tasks]>=4.2.2,<4.3",
+    "fastmcp[tasks]>=4.2.10,<4.3",
     "import-linter>=2",
     "jsonschema>=4.26",
     "prek>=0.4.5",
