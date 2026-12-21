@@ -56,6 +56,9 @@ per-change, as its own lead says.
   command output is returned up to policy limits when it names no token budget, where 0.177
   defaulted to 10,000 tokens, so a run with noisy commands can use more input tokens. 0.178 was
   not checked and stays outside the set.
+- pi 1.11 is a supported version, so `amicus_backends` no longer warns on it.
+  `docs/pi-help/1.11.0/` records its `--help`, which is unchanged from 1.10.0. No paid call was
+  made (#785).
 - `docs/claude-help/2.1.354/` records the `--help` of Claude Code 2.1.354, which every 2.x
   release already satisfied: it lists the same flags as the 2.1.346 capture, and rewords
   `--allow-account-switch` and `--strict-mcp-config`. The latter now says built-in MCP servers
