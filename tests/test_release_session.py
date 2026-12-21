@@ -72,25 +72,35 @@ class Repo:
         self.head = ""
 
 
-@pytest.fixture
-def repo(tmp_path) -> Repo:
-    r = Repo(tmp_path)
+def _build_repo(root: Path) -> tuple[str, str]:
+    r = Repo(root)
     r.home.mkdir()
-    _git(tmp_path, "init", "-q", "--bare", "-b", "main", str(r.origin))
+    _git(root, "init", "-q", "--bare", "-b", "main", str(r.origin))
     r.main.mkdir()
     _git(r.main, "init", "-q", "-b", "main")
     (r.main / ".gitignore").write_text(".release-evidence/\n", encoding="utf-8")
     (r.main / "README.md").write_text("amicus\n", encoding="utf-8")
     _git(r.main, "add", "-A")
     _git(r.main, "commit", "-q", "-m", "work")
-    r.first = _git(r.main, "rev-parse", "HEAD")
+    first = _git(r.main, "rev-parse", "HEAD")
     _git(r.main, "remote", "add", "origin", str(r.origin))
     _git(r.main, "push", "-q", "origin", "main")
     _git(r.main, "switch", "-q", "-c", BRANCH)
     (r.main / "README.md").write_text(f"amicus {NEXT}\n", encoding="utf-8")
     _git(r.main, "commit", "-q", "-am", f"chore(release): {NEXT}")
-    r.head = _git(r.main, "rev-parse", "HEAD")
+    head = _git(r.main, "rev-parse", "HEAD")
     _git(r.main, "push", "-q", "origin", BRANCH, f"HEAD:refs/pull/{PR}/head")
+    return first, head
+
+
+@pytest.fixture
+def repo(tmp_path, release_seeds) -> Repo:
+    """A private copy of the session layout, built once per worker (SeedCache)."""
+    root = tmp_path / "seeded"
+    r = Repo(root)
+    r.first, r.head = release_seeds.copy_to(
+        root, ("session", NEXT, PR), _build_repo, origin_consumers=("amicus",)
+    )
     return r
 
 
