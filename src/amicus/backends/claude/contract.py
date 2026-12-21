@@ -92,7 +92,8 @@ REVIEW_DEFAULT_ACCESS = "readonly"
 READONLY_TOOLS = "Read,Grep,Glob"
 READONLY_DISALLOWED_TOOLS = "Edit,Write,NotebookEdit,Bash"
 # The workspace settings files each mode loads. scoped passes `--setting-sources project`,
-# which selects .claude/settings.json only; settings.local.json is the `local` source (#765).
+# which of the two workspace files selects .claude/settings.json only; settings.local.json
+# is the `local` source. Managed settings and managed plugins' hooks apply either way (#765).
 HOOK_SETTINGS_FILES = (".claude/settings.json", ".claude/settings.local.json")
 HOOK_SETTINGS_FILES_BY_MODE: dict[str, tuple[str, ...]] = {
     "inherit": HOOK_SETTINGS_FILES,

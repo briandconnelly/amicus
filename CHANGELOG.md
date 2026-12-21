@@ -51,8 +51,8 @@ per-change, as its own lead says.
 ### Fixed
 
 - claude's workspace-hook warning in `meta.security_warnings` no longer names
-  `.claude/settings.local.json` under `config_mode=scoped`, which loads only the project
-  settings file (`--setting-sources project`); `inherit` still scans both files (#765).
+  `.claude/settings.local.json` under `config_mode=scoped`, whose `--setting-sources project`
+  excludes that local workspace file; `inherit` still scans both workspace files (#765).
 - **Surface:** claude's `implicit_context` on `amicus_backends(detail="full")` no longer says
   that `safe` disables all hooks and that `bare` loads nothing (#764). It now says, per the
   CLI's help, that admin-managed settings still apply under `safe`, that the hooks of an
