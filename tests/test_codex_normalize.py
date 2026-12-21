@@ -112,3 +112,18 @@ def test_a_raw_unicode_line_separator_inside_an_event_does_not_split_it():
         events = json.dumps(event, ensure_ascii=False) + "\n"
         assert sep in events
         assert normalize.parse_event_metadata(events)[1] == "sess-123"
+
+
+def test_a_labelled_warning_item_is_never_a_failure():
+    """codex 0.178 labels a warning `severity: "warning"` on the `error` item type it already
+    used. The item text is codex-cli 0.179.0's, read from a run against a loopback fake."""
+    warning = (
+        '{"type":"item.completed","item":{"id":"item_0","type":"error","message":"Model metadata '
+        "for `gpt-reserve` not found. Defaulting to fallback metadata; this can degrade "
+        'performance and cause issues.","severity":"warning"}}'
+    )
+    failed = '{"type":"turn.failed","error":{"message":"probe failure"}}'
+    assert normalize.extract_error_message(warning) is None
+    assert normalize.failure_diagnostics(warning) == ""
+    assert normalize.extract_error_message(f"{failed}\n{warning}") == "probe failure"
+    assert "Model metadata" not in normalize.failure_diagnostics(f"{warning}\n{failed}")

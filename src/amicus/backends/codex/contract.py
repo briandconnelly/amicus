@@ -35,7 +35,12 @@ goals control reading 0.177.4's `goals.`-namespaced goal tools; not the spending
 and, for gpt-6.3-astra, served to 0.177.4 alone and so captured separately, the model-facing
 tool catalog against 0.174.0 with the sleep_tool control passing on both binaries and the goals
 control unobserved on both, since that code_mode_only model offers the goal tools only nested
-in `exec`, so that capture is not validated).
+in `exec`, so that capture is not validated; 0.179.0 the same zero-spend checks against
+0.177.4, including the served catalog, upstream's SandboxWorkspaceWrite struct and the
+requirements-probe surface, and the model-facing tool catalog of every model in
+KNOWN_MODEL_SLUGS with both controls passing on both binaries, plus the `--json` stream for a
+warning and a failed turn against a loopback fake; not the spending pin probes. 0.178 was
+never installed and stays outside the set).
 
 Every assumption amicus makes about the `codex` CLI — subcommands, flags, sandbox values,
 config keys it pins, the event/result extraction surface, and the stderr phrasings that
@@ -80,8 +85,8 @@ VALID_SANDBOXES = (SANDBOX_READ_ONLY, SANDBOX_WORKSPACE_WRITE, SANDBOX_DANGER_FU
 # channel outside the sandbox); sleep_tool (0.152+, a native sleep of up to 12h that can
 # burn a run's budget into `timeout`; 0.154.0's gpt-6-astra advertises `clock`, so its default
 # exec path offers `clock.sleep`); and goals (#222: `stable` on 0.152.0, 0.153.4, 0.154.0,
-# 0.155.1, 0.156.1, 0.157.0, 0.157.1 through 0.167.0, 0.169.0, 0.171.0, 0.172.0, 0.174.0 and
-# 0.177.4, and
+# 0.155.1, 0.156.1, 0.157.0, 0.157.1 through 0.167.0, 0.169.0, 0.171.0, 0.172.0, 0.174.0,
+# 0.177.4 and 0.179.0, and
 # 0.156.1 onward also offers its create/get/update_goal tools to gpt-5.5).
 # Under the `--ephemeral` amicus always sends, create_goal is refused ("Goal tools require a
 # persistent thread"); on a persistent thread an active goal can make exec send a "continue
@@ -496,6 +501,7 @@ SUPPORTED_VERSIONS = frozenset(
         (0, 172),
         (0, 174),
         (0, 177),
+        (0, 179),
     }
 )
 
