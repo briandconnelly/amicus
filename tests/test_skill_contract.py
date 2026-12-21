@@ -560,7 +560,7 @@ def test_composed_workflow_overrides_of_the_shared_brief_rules_hold():
     workflows = _flat((_SKILL / "references" / "active-workflows.md").read_text(encoding="utf-8"))
     assert "or in `task` on `amicus_delegate`, which takes no `extra_context`" in workflows
     scope = _flat(_rules_section("Required reading"))
-    assert "except where a composed workflow's reference overrides one by name" in scope
+    assert "except where another reference's rule overrides one by name" in scope
     attempt = (_SKILL / "references" / "independent-attempt.md").read_text(encoding="utf-8")
     rules = _flat(attempt.partition("\n## Rules\n")[2].split("\n## ", 1)[0])
     assert "the belief-disclosure rule in" in rules
@@ -1042,8 +1042,9 @@ def test_the_workspace_rule_is_checkable_and_claims_no_read_boundary():
 _BODY_CEILING = 19_100
 # #735: raised from 48_800 by the two-line `context_paths` note under Adversarial review.
 # Raised from 48_964 for the Required reading trigger that sends a call the user limited to
-# the supplied text to choosing-a-backend.md, where the rule itself lives.
-_PLAIN_CONSULT_CEILING = 49_000
+# the supplied text to choosing-a-backend.md, where the rule itself lives, and for the
+# Discovery clause that lets that rule hold against `implicit_context` (review of #763).
+_PLAIN_CONSULT_CEILING = 49_040
 
 
 def test_the_skill_body_and_a_plain_consults_reads_stay_within_their_ceilings():
@@ -1134,6 +1135,16 @@ def test_a_limit_to_the_supplied_text_needs_a_route_without_read_tools():
     # Copilot's second review of #763: `--safe-mode` and `--bare` both leave admin-managed
     # settings and managed plugins' hooks in force (docs/claude-help/2.1.346).
     assert "admin-managed settings and the hooks of managed plugins still apply" in rules
+    # Review of #763: `implicit_context` says safe disables hooks and bare loads nothing, and
+    # Discovery made that report win over a reference, so the rule says it holds against it.
+    assert "whatever `implicit_context` reports for the mode" in rules
+    assert "unless a rule says it holds against it" in _flat(_rules_section("Discovery"))
+    # The same review: the brief every paid call writes is host text the user never approved.
+    assert "pass only the text the user approved, in one field" in rules
+    assert "so write no brief" in rules
+    workflows = _flat(_reference_rules("active-workflows.md"))
+    for overridden in ("Write a brief that stands on its own", "State what you believe"):
+        assert overridden in rules and overridden in workflows, overridden
     assert "Never add that nothing else is sent" in rules
     # Copilot's review of #763: `inherit` and `scoped` load the workspace's CLAUDE.md and
     # hooks, so toolless alone does not keep the limit.

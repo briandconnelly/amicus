@@ -40,8 +40,13 @@ exposure; they are not restated here. These are this file's own:
   `"bare"` together, on a call that gathers nothing: under `inherit` or `scoped` it loads
   the workspace's `CLAUDE.md` and settings, hooks included. Even under `safe` or `bare`,
   admin-managed settings and the hooks of managed plugins still apply, and a hook can add
-  content, so say so. Where that route is not ready, say that no route is, and let the user
-  widen the limit or drop the call.
+  content, so say so, whatever `implicit_context` reports for the mode: this rule holds
+  against that report, which describes what amicus asks the CLI to drop, not what the CLI's
+  own help excepts. Under the limit, pass only the text the user approved, in one field:
+  this overrides active-workflows → Rules, "Write a brief that stands on its own" and "State
+  what you believe", so write no brief, and show verbatim, for approval, any word you would
+  add. Where that route is not ready, say that no route is, and let the user widen the
+  limit or drop the call.
 - **Order the eligible routes for a request that names neither a harness nor a model, and
   take the first: a route whose model family is established as different from the model you
   are running as, before one whose family is the same or unverified; then a route that runs
