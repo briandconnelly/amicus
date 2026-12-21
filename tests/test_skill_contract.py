@@ -1128,8 +1128,12 @@ def test_a_limit_to_the_supplied_text_needs_a_route_without_read_tools():
     # A pi or codex call sends what the backend reads for itself, so approved free-text
     # fields are not the limit of what a provider receives.
     rules = _flat(_reference_rules("choosing-a-backend.md"))
-    assert "route it only where the model has no tool to read files" in rules
-    assert "`codex` and `pi` always carry read tools, so neither can keep that limit" in rules
+    assert "no route can promise it" in rules
+    assert "call only once the user accepts that; otherwise make no call" in rules
+    assert "`codex` and `pi` always carry read tools, so neither is offered" in rules
+    # Copilot's second review of #763: `--safe-mode` and `--bare` both leave admin-managed
+    # settings and managed plugins' hooks in force (docs/claude-help/2.1.346).
+    assert "admin-managed settings and the hooks of managed plugins still apply" in rules
     assert "Never add that nothing else is sent" in rules
     # Copilot's review of #763: `inherit` and `scoped` load the workspace's CLAUDE.md and
     # hooks, so toolless alone does not keep the limit.
@@ -1145,6 +1149,7 @@ def test_a_route_choice_is_reused_only_where_it_was_made_standing():
     assert "An answer given for one request is not standing" in rules
     # The same review: "what is sent" read literally renewed the question on every request.
     assert "a new question of the same kind is covered" in rules
+    assert "On a `pi` route the authorization rule above governs instead" in rules
     assert "a standing route is not consent to a call the user did not ask for" in rules
 
 
