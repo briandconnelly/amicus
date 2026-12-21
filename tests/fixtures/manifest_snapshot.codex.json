@@ -1906,7 +1906,7 @@
                 "type": "integer"
               },
               "fingerprint": {
-                "default": "amicus/0.1/schema-104",
+                "default": "amicus/0.1/schema-105",
                 "title": "Fingerprint",
                 "type": "string"
               },
@@ -4988,7 +4988,7 @@
             "type": "integer"
           },
           "fingerprint": {
-            "default": "amicus/0.1/schema-104",
+            "default": "amicus/0.1/schema-105",
             "title": "Fingerprint",
             "type": "string"
           },
