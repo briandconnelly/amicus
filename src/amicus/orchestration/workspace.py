@@ -18,8 +18,6 @@ from typing import TYPE_CHECKING, Any
 from urllib.parse import unquote, urlparse
 
 import anyio
-from mcp.shared.exceptions import MCPError, NoBackChannelError
-from mcp_types import CONNECTION_CLOSED, METHOD_NOT_FOUND, REQUEST_TIMEOUT
 
 from amicus import obs
 from amicus.orchestration.prompts import HOST_DISPLAY_NAMES
@@ -240,11 +238,6 @@ def _session(ctx: Any) -> Any | None:
 # whose transport is also wedged can hold a call for about twice this.
 ROOTS_PROBE_TIMEOUT_SECONDS = 5.0
 
-_MCP_ERROR_LABELS = {
-    METHOD_NOT_FOUND: "method_not_found",
-    REQUEST_TIMEOUT: "request_timeout",
-    CONNECTION_CLOSED: "connection_closed",
-}
 # (reason, client) pairs already warned about in this process: job polling probes on
 # every call, so each pair warns once and repeats at debug (#666).
 _WARNED_PROBE_FAILURES: set[tuple[str, str]] = set()
@@ -256,8 +249,20 @@ def _probe_failure_reason(exc: BaseException, *, deadline_hit: bool) -> str:
     if isinstance(exc, TimeoutError):
         # The SDK propagates a transport write timeout raw, before our deadline (#666).
         return "transport_timeout"
+    # The MCP SDK is imported here and in roots_from_ctx, not at module level: the job
+    # worker imports this module and never probes roots, and loading the SDK roughly
+    # doubled its startup. Both functions run only in the server, where it is loaded.
+    from mcp.shared.exceptions import MCPError  # noqa: PLC0415
+
     if isinstance(exc, MCPError):
-        return _MCP_ERROR_LABELS.get(exc.error.code, "mcp_error")
+        from mcp_types import CONNECTION_CLOSED, METHOD_NOT_FOUND, REQUEST_TIMEOUT  # noqa: PLC0415
+
+        labels = {
+            METHOD_NOT_FOUND: "method_not_found",
+            REQUEST_TIMEOUT: "request_timeout",
+            CONNECTION_CLOSED: "connection_closed",
+        }
+        return labels.get(exc.error.code, "mcp_error")
     return "exception"
 
 
@@ -295,6 +300,8 @@ async def roots_from_ctx(ctx: Any) -> tuple[list[str], RootsSource]:
     capabilities = getattr(session, "client_capabilities", None)
     if capabilities is None or getattr(capabilities, "roots", None) is None:
         return [], "not_negotiated"
+    from mcp.shared.exceptions import NoBackChannelError  # noqa: PLC0415 - see _probe_failure_reason
+
     deadline = anyio.CancelScope(deadline=anyio.current_time() + ROOTS_PROBE_TIMEOUT_SECONDS)
     try:
         # The SDK's list_roots sends with no timeout, so a client that advertises roots

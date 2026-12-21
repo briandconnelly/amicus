@@ -409,3 +409,19 @@ def test_cleanup_manifest_starts_over_when_unreadable(tmp_path):
     (tmp_path / "cleanup.json").write_text('{"paths": "bad"}')
     _worker._write_cleanup_manifest(tmp_path, "/tmp/amicus-wt-y")
     assert json.loads((tmp_path / "cleanup.json").read_text()) == {"paths": ["/tmp/amicus-wt-y"]}
+
+
+def test_the_worker_does_not_load_the_mcp_sdk():
+    """Every job starts a fresh worker; the `mcp` SDK roughly doubled its startup and the
+    worker never speaks MCP. The probe follows the worker's real start, import and then
+    `obs.configure`, which loads `fastmcp` and `mcp_types` on purpose (#128) but not `mcp`."""
+    probe = (
+        "import sys, amicus._worker as w\n"
+        "from amicus import obs\n"
+        "obs.configure(w._worker_settings())\n"
+        "print(sorted(m for m in sys.modules if m.split('.')[0] == 'mcp'))\n"
+    )
+    out = subprocess.run(
+        [sys.executable, "-c", probe], capture_output=True, text=True, check=True
+    ).stdout
+    assert out.strip() == "[]"
