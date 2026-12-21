@@ -582,7 +582,7 @@ Call `amicus_review_changes_dry_run`.
 Every other repair that names a tool carries a complete call in `repair.arguments`.
 
 **Claude adversarial reviews default to `config_mode="safe"` (#64).**
-An adversarial review no longer inherits your Claude configuration unless the call passes `backend_options.config_mode` as `inherit` or `scoped`, the two modes that read the workspace's `CLAUDE.md` and `.claude/settings*.json`; the "Behavior deltas" section above has the details.
+An adversarial review no longer inherits your Claude configuration unless the call passes `backend_options.config_mode` as `inherit` or `scoped`, the two modes that read the workspace's `CLAUDE.md` and `.claude/settings.json` (and, under `inherit` only, `.claude/settings.local.json`); the "Behavior deltas" section above has the details.
 `amicus_backends` reports that option's per-verb defaults in `default_by_verb`, and its common `default` is null where the verbs differ.
 
 **A bool in a prose list is dropped and counted (#52).**

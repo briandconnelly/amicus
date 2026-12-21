@@ -117,6 +117,19 @@ def test_hook_scan_is_advisory_and_mode_aware(tmp_path):
     assert cc.hook_security_warnings(str(tmp_path / "missing"), "inherit") == []
 
 
+def test_scoped_hook_scan_skips_settings_local_json(tmp_path):
+    """#765: scoped sends --setting-sources project, which does not load settings.local.json,
+    so a hook defined only there warns under inherit and not under scoped."""
+    (tmp_path / ".claude").mkdir()
+    (tmp_path / ".claude" / "settings.local.json").write_text('{"hooks": {"Stop": []}}')
+    assert cc.workspace_hook_settings(str(tmp_path), "inherit") == [".claude/settings.local.json"]
+    assert cc.workspace_hook_settings(str(tmp_path), "scoped") == []
+    assert cc.workspace_hook_settings(str(tmp_path), "safe") == []
+    warnings = cc.hook_security_warnings(str(tmp_path), "inherit")
+    assert len(warnings) == 1 and ".claude/settings.local.json" in warnings[0]
+    assert cc.hook_security_warnings(str(tmp_path), "scoped") == []
+
+
 def test_access_explicit_tracks_whether_the_operator_set_access_at_all():
     """#116: review_changes defaults to readonly only while access is unset. A set value binds
     every verb, and an invalid one binds as its toolless fallback, so a mistyped restriction

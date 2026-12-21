@@ -219,12 +219,13 @@ def api_key_present(environ: Mapping[str, str] | None = None) -> bool:
     return bool(env.get(contract.API_KEY_ENV))
 
 
-def workspace_hook_settings(cwd: str) -> list[str]:
-    """Workspace Claude settings files that define hooks (advisory: print mode silently
-    ignores invalid settings files, and amicus is not a settings validator)."""
+def workspace_hook_settings(cwd: str, mode: str = "inherit") -> list[str]:
+    """Workspace Claude settings files that `mode` loads and that define hooks (advisory:
+    print mode silently ignores invalid settings files, and amicus is not a settings
+    validator). safe and bare load none of them."""
     found: list[str] = []
     root = Path(cwd)
-    for rel in contract.HOOK_SETTINGS_FILES:
+    for rel in contract.HOOK_SETTINGS_FILES_BY_MODE.get(mode, ()):
         try:
             text = (root / rel).read_text(encoding="utf-8")
         except (OSError, UnicodeDecodeError):
@@ -238,9 +239,7 @@ def hook_security_warnings(cwd: str, mode: str) -> list[str]:
     """The one warning a run under inherit/scoped carries when the workspace defines hooks;
     safe and bare skip workspace hooks, so nothing is reported for them. Managed plugins'
     hooks still run under both, undetected; `implicit_context` discloses that (#764)."""
-    if mode in ("safe", "bare"):
-        return []
-    hook_files = workspace_hook_settings(cwd)
+    hook_files = workspace_hook_settings(cwd, mode)
     if not hook_files:
         return []
     return [
