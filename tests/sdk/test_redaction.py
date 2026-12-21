@@ -237,9 +237,9 @@ def test_long_run_redaction_is_not_quadratic():
     liveness assertion rather than a timing-sensitive one.
     """
     text = "cfg = " + "a" * 100_000 + "x=" + "b" * 40
-    start = time.perf_counter()
+    start = time.thread_time()
     redaction.redact_text(text)
-    assert time.perf_counter() - start < 2.0
+    assert time.thread_time() - start < 2.0
 
 
 def test_connection_string_redaction_unchanged_for_scheme_led_urls():
@@ -441,9 +441,9 @@ def test_repeated_anchor_input_is_not_quadratic_for_any_pattern():
     for pattern in live:
         seed, reps = _QUADRATIC_SEEDS[pattern.pattern]
         text = seed * reps
-        start = time.perf_counter()
+        start = time.thread_time()
         redaction._redact_secret_values(text)
-        elapsed = time.perf_counter() - start
+        elapsed = time.thread_time() - start
         assert elapsed < 2.0, (
             f"{pattern.pattern!r} took {elapsed:.3f}s on {len(text)}-char {seed!r}*{reps}"
         )
@@ -470,9 +470,9 @@ def test_repeated_bracketed_anchor_input_is_not_quadratic():
     seed = 'x["key"]= '
     for reps in (20000, 40000):
         text = seed * reps
-        start = time.perf_counter()
+        start = time.thread_time()
         redaction._redact_secret_values(text)
-        elapsed = time.perf_counter() - start
+        elapsed = time.thread_time() - start
         assert elapsed < 2.0, f"{seed!r}*{reps} ({len(text)} chars) took {elapsed:.3f}s"
 
 

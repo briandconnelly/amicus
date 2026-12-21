@@ -8,7 +8,8 @@ FAKE_CODEX_ANSWER (default: a structured review/consult JSON) to the `--output-l
 path, optionally writes a file under `--cd` (FAKE_CODEX_WRITE=relative/path, holding
 FAKE_CODEX_WRITE_CONTENT, default `changed` and a newline; parent directories are created),
 prints FAKE_CODEX_EVENTS (default: a session + token_count JSONL) to stdout and
-FAKE_CODEX_STDERR to stderr, sleeps FAKE_CODEX_SLEEP seconds, and exits FAKE_CODEX_EXIT
+FAKE_CODEX_STDERR to stderr, sleeps FAKE_CODEX_SLEEP seconds, waits (up to 60 s) for the
+file FAKE_CODEX_WAIT_FOR names to exist when that is set, and exits FAKE_CODEX_EXIT
 (default 0). FAKE_CODEX_ARGV_FILE gets one JSON line per invocation; FAKE_CODEX_STDIN_FILE
 receives the prompt. FAKE_CODEX_ANSWER_MODE (oversize | symlink | absent) shapes the answer
 FILE; see `_write_answer`.
@@ -111,6 +112,13 @@ def main() -> int:
         with Path(stdin_file).open("w", encoding="utf-8") as fh:
             fh.write(prompt)
     time.sleep(float(os.environ.get("FAKE_CODEX_SLEEP", "0")))
+    gate = os.environ.get("FAKE_CODEX_WAIT_FOR")
+    if gate:
+        # A test releases the run by creating this file, so completion can be ordered
+        # after an event the test observes rather than raced against a stopwatch.
+        give_up = time.monotonic() + 60
+        while not Path(gate).exists() and time.monotonic() < give_up:
+            time.sleep(0.01)
     cwd = argv[argv.index("--cd") + 1] if "--cd" in argv else Path.cwd()
     target = os.environ.get("FAKE_CODEX_WRITE")
     if target:

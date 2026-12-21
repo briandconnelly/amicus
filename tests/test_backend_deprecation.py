@@ -92,6 +92,7 @@ def app(tmp_path, fake_codex, monkeypatch):
         "FAKE_CODEX_EVENTS",
         "FAKE_CODEX_EVENTS_FILE",
         "FAKE_CODEX_SLEEP",
+        "FAKE_CODEX_WAIT_FOR",
         "FAKE_CODEX_VERSION",
         "FAKE_CODEX_WRITE_CONTENT",
         "AMICUS_BACKENDS",

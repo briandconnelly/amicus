@@ -6,7 +6,6 @@ from __future__ import annotations
 import asyncio
 import json
 import subprocess
-import time
 from pathlib import Path
 
 import pytest
@@ -33,6 +32,7 @@ def app(tmp_path, fake_codex, monkeypatch):
         "FAKE_CODEX_EVENTS",
         "FAKE_CODEX_ANSWER_MODE",
         "FAKE_CODEX_ANSWER_BYTES",
+        "FAKE_CODEX_WAIT_FOR",
     ):
         monkeypatch.delenv(key, raising=False)
     monkeypatch.setattr(lifecycle, "SYNC_POLL_INTERVAL_S", 0.02)
@@ -102,30 +102,37 @@ async def test_consult_end_to_end(app, tmp_path):
 
 
 async def test_consult_notices_job_completion_during_stalled_progress(app, tmp_path, monkeypatch):
-    monkeypatch.setenv("FAKE_CODEX_SLEEP", "1")
-    monkeypatch.setattr(lifecycle, "SYNC_PROGRESS_THROTTLE_S", 0.25)
+    """The job finishes only once a progress report has begun and stalled, and the call
+    returns without waiting for that report, cancelling it on the way out."""
+    gate = tmp_path / "release-job"
+    monkeypatch.setenv("FAKE_CODEX_WAIT_FOR", str(gate))
+    monkeypatch.setattr(lifecycle, "SYNC_PROGRESS_THROTTLE_S", 0.05)
+    # Past the watchdog, so a call that waits for the stalled report cannot pass in time.
+    monkeypatch.setattr(lifecycle, "SYNC_PROGRESS_REPORT_TIMEOUT_S", 60.0)
     reports = 0
-    stopped = asyncio.Event()
+    cancelled = asyncio.Event()
 
     async def stall(self, *args, **kwargs):
         nonlocal reports
         reports += 1
+        gate.touch()
         try:
-            await asyncio.sleep(30)
-        finally:
-            stopped.set()
+            await asyncio.Event().wait()
+        except asyncio.CancelledError:
+            cancelled.set()
+            raise
 
     monkeypatch.setattr(Context, "report_progress", stall)
     async with Client(app) as c:
-        began = time.monotonic()
-        res = await c.call_tool(
-            "amicus_consult",
-            {"backend": "codex", "question": "why?", "workspace_root": str(tmp_path)},
+        res = await asyncio.wait_for(
+            c.call_tool(
+                "amicus_consult",
+                {"backend": "codex", "question": "why?", "workspace_root": str(tmp_path)},
+            ),
+            timeout=10,
         )
-        waited = time.monotonic() - began
-        assert reports == 1 and stopped.is_set()
+        assert reports == 1 and cancelled.is_set()
     assert res.structured_content["ok"] is True
-    assert waited < 2.5
 
 
 async def test_an_echoed_input_reaches_disk_only_on_the_job_record(app, tmp_path, monkeypatch):
