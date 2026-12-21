@@ -25,6 +25,7 @@ from tests.support.releasefixture import (
     NEXT,
     TODAY,
     UNRELEASED_BODY,
+    SeedCache,
     build_released_repo,
     changelog,
 )
@@ -74,20 +75,21 @@ def _uv_lock(cmd, *args, **kwargs):
 
 
 @pytest.fixture
-def layout(tmp_path) -> Layout:
+def layout(tmp_path, release_seeds) -> Layout:
     """PR C as `prepare` leaves it, committed and pushed, checked out in a linked worktree."""
-    return _layout(tmp_path, NEXT)
+    return _layout(tmp_path, release_seeds, NEXT)
 
 
 @pytest.fixture
-def patch_layout(tmp_path) -> Layout:
+def patch_layout(tmp_path, release_seeds) -> Layout:
     """The same for a patch release whose changelog has only fixes, as a fix release's has."""
-    return _layout(tmp_path, PATCH, unreleased=FIXES_ONLY)
+    return _layout(tmp_path, release_seeds, PATCH, unreleased=FIXES_ONLY)
 
 
-def _layout(tmp_path: Path, version: str, *, unreleased: str = UNRELEASED_BODY) -> Layout:
-    lay = Layout(tmp_path)
-    _git(tmp_path, "init", "-q", "--bare", "-b", "main", str(lay.origin))
+def _build_layout(root: Path, version: str, unreleased: str) -> str:
+    """Everything but the linked worktree, which each copy adds for itself; returns the head."""
+    lay = Layout(root)
+    _git(root, "init", "-q", "--bare", "-b", "main", str(lay.origin))
     build_released_repo(lay.main, release)
     # The gate's job names are read from the release worktree's own workflows.
     for workflow in (release.CI_WORKFLOW, release.GATE_WORKFLOW):
@@ -105,11 +107,48 @@ def _layout(tmp_path: Path, version: str, *, unreleased: str = UNRELEASED_BODY) 
     assert release.main(["prepare", version], context=ctx) == 0
     _git(lay.main, "commit", "-q", "-am", f"chore(release): {version}")
     _git(lay.main, "push", "-q", "origin", BRANCH)
-    lay.head = _git(lay.main, "rev-parse", "HEAD")
+    head = _git(lay.main, "rev-parse", "HEAD")
     # The main checkout sits at the same commit, so only "which checkout" tells them apart.
-    _git(lay.main, "switch", "-q", "--detach", lay.head)
+    _git(lay.main, "switch", "-q", "--detach", head)
+    return head
+
+
+def _layout(
+    tmp_path: Path, seeds: SeedCache, version: str, *, unreleased: str = UNRELEASED_BODY
+) -> Layout:
+    """A private copy of the layout (SeedCache). Its linked worktree is added here, in the
+    copy, never repaired from the seed's, which older git can rewrite through the copy."""
+    root = tmp_path / "seeded"
+    head = seeds.copy_to(
+        root,
+        ("preflight", version, unreleased),
+        lambda seed: _build_layout(seed, version, unreleased),
+        origin_consumers=("amicus",),
+    )
+    lay = Layout(root)
+    lay.head = head
     _git(lay.main, "worktree", "add", "-q", str(lay.worktree), BRANCH)
     return lay
+
+
+def test_each_layout_copy_has_its_own_linked_worktree(tmp_path, release_seeds):
+    """The copy's worktree links to the copy's own git directory, both ways, and the seed has
+    no worktree for a copy to inherit."""
+    lay = _layout(tmp_path, release_seeds, NEXT)
+    root = lay.main.parent.resolve()
+    for checkout in (lay.main, lay.worktree):
+        common = _git(checkout, "rev-parse", "--path-format=absolute", "--git-common-dir")
+        assert Path(common).resolve() == (lay.main / ".git").resolve()
+        url = _git(checkout, "remote", "get-url", "origin")
+        assert Path(url).resolve() == lay.origin.resolve()
+    gitdir = Path(_git(lay.worktree, "rev-parse", "--path-format=absolute", "--git-dir"))
+    assert gitdir.resolve().is_relative_to(root)
+    backlink = Path((gitdir / "gitdir").read_text(encoding="utf-8").strip())
+    # The backlink may be relative to the metadata directory (worktree.useRelativePaths).
+    assert (gitdir / backlink).resolve() == (lay.worktree / ".git").resolve()
+    assert _git(lay.worktree, "rev-parse", "HEAD") == lay.head
+    seed = release_seeds.seed_path(("preflight", NEXT, UNRELEASED_BODY))
+    assert not (seed / "amicus" / ".git" / "worktrees").exists()
 
 
 class FakeRun:
@@ -424,9 +463,9 @@ def test_override_fix_changelog_applies_only_with_fix(layout, capsys):
     )
 
 
-def test_a_fix_release_need_not_be_a_patch_release(tmp_path, capsys):
+def test_a_fix_release_need_not_be_a_patch_release(tmp_path, release_seeds, capsys):
     """Eligibility follows what the release ships, not its version number."""
-    lay = _layout(tmp_path, NEXT, unreleased=FIXES_ONLY)
+    lay = _layout(tmp_path, release_seeds, NEXT, unreleased=FIXES_ONLY)
     run = FakeRun(lay.head)
     assert _preflight(lay.worktree, run, extra=["--fix"]) == 0
     assert "WARNING" not in capsys.readouterr().err
