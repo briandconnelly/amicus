@@ -315,7 +315,11 @@ class FakeResponses:
 
         self._server = ThreadingHTTPServer((LOOPBACK, 0), Handler)
         self.port = self._server.server_address[1]
-        self._thread = threading.Thread(target=self._server.serve_forever, daemon=True)
+        # serve_forever's default 0.5 s poll is also how long shutdown() blocks; a short poll
+        # ends each capture promptly, and a connection still wakes the selector at once.
+        self._thread = threading.Thread(
+            target=self._server.serve_forever, kwargs={"poll_interval": 0.05}, daemon=True
+        )
 
     def __enter__(self) -> FakeResponses:
         self._thread.start()
