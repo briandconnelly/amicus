@@ -204,4 +204,4 @@ def test_implicit_context_names_the_managed_residue_of_safe_and_bare():
     text = contract.IMPLICIT_CONTEXT_DISCLOSURE
     assert "loads nothing" not in text
     assert "admin-managed (policy) settings still apply" in text
-    assert "hooks of the organization's managed plugins still run" in text
+    assert "In every mode, safe and bare included, the hooks of the organization's managed" in text

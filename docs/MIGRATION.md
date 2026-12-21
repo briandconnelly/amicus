@@ -200,7 +200,9 @@ The `amicus://backends/{backend}` resource is always the full entry.
 
 ## Upgrading from 0.21.0
 
-The fingerprint moves to `amicus/0.1/schema-104`, so a fingerprint-aware client re-reads the catalog.
+The fingerprint moves to `amicus/0.1/schema-105`, so a fingerprint-aware client re-reads the catalog.
+claude's `implicit_context` on `amicus_backends(detail="full")` no longer says that `safe` disables all hooks and that `bare` loads nothing (#764): managed plugins' hooks run in every mode, and admin-managed settings still apply under `safe`.
+`amicus_capabilities.annotations_reading` now gives claude's destructive reason as "its config modes may run workspace or managed hooks".
 Only prose changed: tool descriptions, the `idempotency_key` and `timeout_seconds` parameter descriptions, the server instructions and, on `amicus_capabilities`, the `tool_details` rows and one added `prerequisites` entry naming `amicus_backends(detail=full)`; no tool, parameter, result schema or error changed.
 Each `_async` tool's description now opens with its task rather than "Async twin of ...", and every paid tool's description names `amicus_backends(detail=full)` as the read before a first paid call, so a client that matched on the old opening words must match on the tool name instead.
 

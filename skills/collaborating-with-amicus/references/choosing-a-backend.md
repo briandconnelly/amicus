@@ -39,7 +39,8 @@ exposure; they are not restated here. These are this file's own:
   approved. `claude` comes closest, with `access: "toolless"` and `config_mode` `"safe"` or
   `"bare"` together, on a call that gathers nothing: under `inherit` or `scoped` it loads
   the workspace's `CLAUDE.md` and settings, hooks included. Even under `safe` or `bare`,
-  admin-managed settings and the hooks of managed plugins still apply, and a hook can add
+  the hooks of managed plugins still run, under `safe` admin-managed settings still apply
+  too, and a hook can add
   content, so say so. `implicit_context` on `amicus_backends(detail="full")` states that
   residue for each mode; where a deployment's report omits it, this rule holds against that
   report. Under the limit, pass only the text the user approved, in one field:

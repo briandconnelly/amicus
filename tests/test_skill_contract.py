@@ -1134,7 +1134,7 @@ def test_a_limit_to_the_supplied_text_needs_a_route_without_read_tools():
     assert "`codex` and `pi` always carry read tools, so neither is offered" in rules
     # Copilot's second review of #763: `--safe-mode` and `--bare` both leave admin-managed
     # settings and managed plugins' hooks in force (docs/claude-help/2.1.346).
-    assert "admin-managed settings and the hooks of managed plugins still apply" in rules
+    assert "the hooks of managed plugins still run, under `safe` admin-managed settings" in rules
     # #764 corrected `implicit_context` to state that residue; the rule cites it and holds
     # against a deployment whose report still omits it.
     assert "where a deployment's report omits it, this rule holds against that" in rules

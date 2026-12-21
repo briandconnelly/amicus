@@ -134,11 +134,11 @@ IMPLICIT_CONTEXT_DISCLOSURE = (
     "tool allowlist (workspace hook files are reported on meta.security_warnings). safe asks "
     "the CLI to disable customizations (CLAUDE.md, skills, installed plugins, user and project "
     "hooks) and keeps the login, but admin-managed (policy) settings still apply. bare skips "
-    "CLAUDE.md discovery and settings-defined hooks, and amicus runs it only on "
-    "ANTHROPIC_API_KEY. Under both safe and bare the hooks of the organization's managed "
-    "plugins still run, outside the tool allowlist, and can add context; amicus does not "
-    "detect them. Every mode passes an empty strict MCP config, dropping the user's MCP "
-    "servers."
+    "CLAUDE.md discovery and settings-defined hooks, and amicus refuses it unless "
+    "ANTHROPIC_API_KEY is set. In every mode, safe and bare included, the hooks of the "
+    "organization's managed plugins still run, outside the tool allowlist, and can add "
+    "context; amicus does not detect them. Every mode passes an empty strict MCP config, "
+    "dropping the user's MCP servers."
 )
 # Wire prose that would teach a mechanism claude lacks or a sibling's vocabulary. The
 # Keep foreign CLI syntax out of Claude's published surface.

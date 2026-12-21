@@ -34,7 +34,7 @@ per-change, as its own lead says.
   replay needs matching effective arguments, sync `detail` and `timeout_seconds` aside; the `timeout_seconds` summary says a
   keyed call's value bounds only the wait. The server instructions open by routing each task
   to its tool. No behavior changed; `tools/list` grows by 2,340 bytes and the fingerprint
-  moves to `amicus/0.1/schema-104`.
+  moves to `amicus/0.1/schema-105`.
 - The `collaborating-with-amicus` skill's route order no longer contradicts its worked
   example: a route that needs a model the host picks has no resolved model, so a listed `pi`
   `provider/id` does not establish a different family for a request that names no route. A
@@ -53,10 +53,8 @@ per-change, as its own lead says.
 - **Surface:** claude's `implicit_context` on `amicus_backends(detail="full")` no longer says
   that `safe` disables all hooks and that `bare` loads nothing (#764). It now says, per the
   CLI's help, that admin-managed settings still apply under `safe`, that the hooks of an
-  organization's managed plugins still run, outside the tool allowlist, under both `safe` and
-  `bare`, and that the `ANTHROPIC_API_KEY` requirement for `bare` is amicus's. The skill's
-  supplied-text rule now cites that report rather than overriding it. The fingerprint moves
-  to `amicus/0.1/schema-105`.
+  organization's managed plugins still run, outside the tool allowlist, in every mode, and that the `ANTHROPIC_API_KEY` requirement for `bare` is amicus's. The skill's
+  supplied-text rule now cites that report rather than overriding it.
 - **pi:** a provider's spent budget is no longer reported as a temporary rate limit (#759).
   A spending cap or `insufficient_quota` can arrive as a 429, which amicus classed
   `pi_rate_limited` with a 60 s retry that a caller would repeat until the cap reset; it is
