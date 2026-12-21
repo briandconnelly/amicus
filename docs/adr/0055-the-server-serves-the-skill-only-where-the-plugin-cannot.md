@@ -55,3 +55,22 @@ The skill becomes a second copy inside the wheel, held to the plugin's copy by a
 The host-capture evidence behind ADRs 0016, 0048 and 0049 covers the plugin skill only; the served skill's triggering is unmeasured until it is captured.
 A user who opts in under manual approval re-approves the skill after every release that changes it.
 Replacing the plugin's copy with the served one is not decided here; it is revisited when the extension leaves beta on Claude Code and Codex supports it.
+
+## Addendum (2026-12-21): MCP skills left beta on Claude Code (issue #773)
+
+Claude Code 2.1.353 made skills from MCP servers generally available, and [its documentation](https://code.claude.com/docs/en/mcp#use-skills-from-mcp-servers), read on 2026-12-21, moves several of the limits in the Context above.
+Where the two differ, this addendum is the current one.
+It covers a skill from a server the user adds, which is how amicus serves its own; claude.ai connectors have rules of their own.
+
+- **On by default** with `/login` on a Pro, Max or Ultra plan, and with an API key, a Console login or a long-lived token.
+  With those last three, skills are off where the organization uses zero data retention or customer-managed encryption keys, or has product feedback turned off.
+- **Team and Enterprise with `/login`:** off until an administrator sets `disableDirectMcpSkills` to `false` in managed settings.
+  On January 21, 2027 the default becomes on, for sessions on v2.1.347 or later, except in organizations with a compliance setting such as HIPAA, zero data retention or customer-managed encryption keys; setting it to `true` keeps skills off.
+- **Cloud providers** such as Amazon Bedrock and Microsoft Foundry: supported from v2.1.347, and off until an administrator sets the same key to `false`.
+- **Cloud sessions:** supported when started at claude.ai/code or in the Desktop or mobile app, and not when started with `claude --cloud` or from Slack, nor in scheduled tasks, claude.ai project threads or self-hosted environments.
+- **Still unsupported:** `claude -p`, GitHub Actions, the Agent SDK, and a connection through a custom `ANTHROPIC_BASE_URL`, `apiKeyHelper` or `ANTHROPIC_AUTH_TOKEN`.
+- **Models:** a Fable model, or Claude Opus 4.8, Sonnet 5, Haiku 5.5 or later.
+
+The decision stands.
+The Consequences revisit it when the extension leaves beta on Claude Code and Codex supports it; the first has happened, and a code search of `openai/codex` on 2026-12-21 found no mention of the extension.
+This records what the documentation says: amicus's served skill was not tested on 2.1.353 or later.

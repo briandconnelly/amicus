@@ -71,9 +71,9 @@ If your client doesn't pass a working directory, your first calls look like this
    its `next_step` says what to do next.
 
 Without the plugin you don't get its skill automatically. Set `AMICUS_SERVE_SKILL=1` (from
-0.17.0) and the server offers the same skill over MCP. Claude Code loads MCP skills in public
-beta from v2.1.331, though not in every setup ([ADR 0055](docs/adr/0055-the-server-serves-the-skill-only-where-the-plugin-cannot.md)
-lists the exceptions); Codex can't load them yet.
+0.17.0) and the server offers the same skill over MCP. Claude Code loads MCP skills from
+v2.1.331, though not in every setup ([ADR 0055](docs/adr/0055-the-server-serves-the-skill-only-where-the-plugin-cannot.md)
+and its addendum list the exceptions); Codex can't load them yet.
 
 ## Try it
 
