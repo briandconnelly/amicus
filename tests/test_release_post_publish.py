@@ -62,11 +62,13 @@ class Published:
         return self.repo / release.MARKETPLACE_PATH
 
 
-@pytest.fixture
-def pub(tmp_path) -> Published:
-    repo, origin = tmp_path / "amicus", tmp_path / "origin.git"
+PUB_SEED = ("post_publish", PREVIOUS, NEXT)
+
+
+def _build_pub(root: Path) -> tuple[str, str]:
+    repo, origin = root / "amicus", root / "origin.git"
     build_released_repo(repo, release)
-    _git(tmp_path, "init", "-q", "--bare", "-b", "main", str(origin))
+    _git(root, "init", "-q", "--bare", "-b", "main", str(origin))
     _git(repo, "remote", "add", "origin", str(origin))
 
     _git(repo, "switch", "-q", "-c", f"chore/release-{NEXT}")
@@ -84,7 +86,53 @@ def pub(tmp_path) -> Published:
     # The pointer PR's checkout: a fresh branch off main that has not fetched the new tag.
     _git(repo, "tag", "-d", TAG)
     _git(repo, "switch", "-q", "-c", "chore/pointer")
-    return Published(repo, origin, sha, tag_object)
+    return sha, tag_object
+
+
+@pytest.fixture
+def pub(tmp_path, release_seeds) -> Published:
+    """A private copy of the post-publish layout, built once per worker (SeedCache)."""
+    root = tmp_path / "seeded"
+    sha, tag_object = release_seeds.copy_to(
+        root, PUB_SEED, _build_pub, origin_consumers=("amicus",)
+    )
+    return Published(root / "amicus", root / "origin.git", sha, tag_object)
+
+
+def test_each_pub_copy_is_its_own_repository(tmp_path, release_seeds):
+    """A copy's remote and git directory stay inside it, and changing one copy's origin
+    and refs leaves another copy and the seed untouched."""
+    first, second = tmp_path / "first", tmp_path / "second"
+    for root in (first, second):
+        release_seeds.copy_to(root, PUB_SEED, _build_pub, origin_consumers=("amicus",))
+        repo = root / "amicus"
+        for args in (("remote", "get-url", "origin"), ("remote", "get-url", "--push", "origin")):
+            assert Path(_git(repo, *args)).resolve() == (root / "origin.git").resolve()
+        common = _git(repo, "rev-parse", "--path-format=absolute", "--git-common-dir")
+        assert Path(common).resolve().is_relative_to(root.resolve())
+        assert not (repo / ".git" / "objects" / "info" / "alternates").exists()
+
+    _git(first / "origin.git", "tag", "-d", TAG)
+    _git(first / "amicus", "branch", "scratch")
+    assert TAG not in _git(first / "amicus", "ls-remote", "--tags", "origin")
+    for root in (second, release_seeds.seed_path(PUB_SEED)):
+        assert _git(root / "origin.git", "tag", "--list", TAG) == TAG
+        assert _git(root / "amicus", "branch", "--list", "scratch") == ""
+
+
+def test_a_failed_seed_build_does_not_block_the_next_one(tmp_path):
+    """A build that raises registers nothing, and a later build in the same cache succeeds."""
+    from tests.support.releasefixture import SeedCache
+
+    cache = SeedCache(tmp_path / "seeds")
+    (tmp_path / "seeds").mkdir()
+
+    def broken(root: Path) -> None:
+        raise RuntimeError("build failed")
+
+    with pytest.raises(RuntimeError):
+        cache.copy_to(tmp_path / "a", "k", broken)
+    assert cache.copy_to(tmp_path / "b", "k", lambda root: "built") == "built"
 
 
 class FakePyPI:
