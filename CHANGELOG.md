@@ -22,6 +22,8 @@ per-change, as its own lead says.
 
 ### Changed
 
+- amicus now requires `mcp>=2.4,<2.5`, up from `mcp>=2.3,<2.4`; an environment that pins `mcp`
+  to 2.3 beside amicus has to lift that pin (#755).
 - **Surface:** a tool definition read on its own now says what the tool is for and what to
   read first. Each `_async` tool leads with its task instead of "Async twin of ...", every
   paid tool names `amicus_backends(detail=full)` as the read before a first paid call, and

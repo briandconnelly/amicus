@@ -29,7 +29,7 @@ dependencies = [
     # The fastmcp floor is 4.2.2: 4.2.0 and 4.2.1 list no served skill (ADR 0055); it
     # also carries the advisory fixes that once set the floor at 4.1.4 (#394).
     "fastmcp>=4.2.2,<4.3",
-    "mcp>=2.3,<2.4",
+    "mcp>=2.4,<2.5",
     "pydantic>=2",
 ]
 
