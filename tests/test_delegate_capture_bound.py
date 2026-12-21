@@ -318,13 +318,15 @@ def test_a_non_utf8_omitted_path_serializes_on_both_paths():
 
 def test_many_small_files_do_not_grow_capture_memory_with_their_number(repo):
     count = 8000
-
-    def edit(root):
-        (root / "d").mkdir()
+    with isolation.WorktreeSite(str(repo), git_timeout=120, max_diff_bytes=_MIB) as site:
+        # Written before the peak is read: pathlib interns every file name, and the
+        # process-wide intern table is reallocated whole when it fills, a multi-MB block
+        # whose timing depends on what ran earlier in the process (#771).
+        root = Path(site.cwd) / "d"
+        root.mkdir()
         for i in range(count):
-            (root / "d" / f"file-with-a-longish-name-{i:05d}.bin").write_bytes(b"\x00" + b"%d" % i)
-
-    captured, peak = _peak_of(lambda: _capture(repo, edit, cap=_MIB))
+            (root / f"file-with-a-longish-name-{i:05d}.bin").write_bytes(b"\x00" + b"%d" % i)
+        captured, peak = _peak_of(site.capture_diff)
     print(f"tracemalloc peak: {peak}")
     assert captured.stat is not None and captured.stat.files_changed == count
     assert len(captured.omitted_paths) <= 100 and captured.omitted_count == count
