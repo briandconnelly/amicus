@@ -50,6 +50,12 @@ per-change, as its own lead says.
 - The skill's server-down fallback now says first that its direct codex route needs this
   session's `amicus_backends` report of the operator's model policy, so a server that was
   never reachable in the session leaves only restoring it.
+- codex-cli 0.179 is a supported version, so `amicus_backends` no longer warns on it (#772).
+  Its `--json` stream labels warnings with `severity: "warning"` on the item type they already
+  used, and amicus still reads none of them as a failure. 0.179 also tells the model that
+  command output is returned up to policy limits when it names no token budget, where 0.177
+  defaulted to 10,000 tokens, so a run with noisy commands can use more input tokens. 0.178 was
+  not checked and stays outside the set.
 
 ### Fixed
 
