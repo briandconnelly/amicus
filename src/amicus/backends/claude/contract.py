@@ -7,7 +7,8 @@ re-verified against 2.1.263 by the captures in docs/claude-help/2.1.263/.
 1. Errors ride a ZERO-EXIT JSON envelope (`is_error`, `subtype`): the adapter is an
    OutcomeInspector and every completed process is inspected before it counts as a result.
 2. Read-only is a tool allowlist (`--tools ""` / `--tools Read,Grep,Glob`), not a sandbox,
-   and hooks in the workspace's .claude/settings*.json run outside it under inherit/scoped;
+   and hooks in the workspace's .claude/settings.json run outside it under inherit/scoped
+   (.claude/settings.local.json under inherit only);
    managed plugins' hooks run outside it under every mode, safe and bare included.
 3. The prompt rides stdin; argv carries only constant text (the guardrails) and flags.
 """
@@ -90,7 +91,14 @@ REVIEW_DEFAULT_ACCESS = "readonly"
 # READONLY_TOOLS to a write or shell tool.
 READONLY_TOOLS = "Read,Grep,Glob"
 READONLY_DISALLOWED_TOOLS = "Edit,Write,NotebookEdit,Bash"
+# The workspace settings files each mode loads. scoped passes `--setting-sources project`,
+# which of the two workspace files selects .claude/settings.json only; settings.local.json
+# is the `local` source. Managed settings and managed plugins' hooks apply either way (#765).
 HOOK_SETTINGS_FILES = (".claude/settings.json", ".claude/settings.local.json")
+HOOK_SETTINGS_FILES_BY_MODE: dict[str, tuple[str, ...]] = {
+    "inherit": HOOK_SETTINGS_FILES,
+    "scoped": (".claude/settings.json",),
+}
 
 # --- Reasoning effort, budget, versions -----------------------------------------------------
 VALID_EFFORTS = ("low", "medium", "high", "xhigh", "max")

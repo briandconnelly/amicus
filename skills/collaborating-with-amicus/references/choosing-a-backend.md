@@ -313,8 +313,9 @@ so read the resolved value on `amicus_backends` (`default` or `default_by_verb`)
 assuming a review can read the repository.
 
 `toolless` is not isolation. It removes the model's tools; it does not stop the CLI loading
-context on its own. Under the default `config_mode="inherit"` (and under `scoped`) claude still
-reads the workspace's `CLAUDE.md` and `.claude/settings*.json`, hooks included — and hooks run
+context on its own. Under the default `config_mode="inherit"` claude still
+reads the workspace's `CLAUDE.md`, `.claude/settings.json` and `.claude/settings.local.json`,
+hooks included (`scoped` reads `.claude/settings.json` but not the local file) — and hooks run
 outside the tool allowlist. What the backend receives is therefore your prompt *plus* whatever
 that mode loads, which `implicit_context` states per backend. `safe` and `bare` drop the
 workspace's hooks but not the hooks of an organization's managed plugins, and `safe` keeps
