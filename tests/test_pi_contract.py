@@ -56,8 +56,11 @@ def test_the_captures_are_the_ones_the_contract_claims():
         "1.7.0",
         "1.8.0",
         "1.10.0",
+        "1.11.0",
     ]
-    assert frozenset({(1, 5), (1, 6), (1, 7), (1, 8), (1, 10)}) == contract.SUPPORTED_VERSIONS
+    assert (
+        frozenset({(1, 5), (1, 6), (1, 7), (1, 8), (1, 10), (1, 11)}) == contract.SUPPORTED_VERSIONS
+    )
 
 
 @pytest.mark.parametrize("capture", CAPTURES, ids=lambda p: p.name)
