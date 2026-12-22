@@ -203,8 +203,10 @@ The `amicus://backends/{backend}` resource is always the full entry.
 The fingerprint moves to `amicus/0.1/schema-105`, so a fingerprint-aware client re-reads the catalog.
 claude's `implicit_context` on `amicus_backends(detail="full")` no longer says that `safe` disables all hooks and that `bare` loads nothing (#764): managed plugins' hooks run in every mode, and admin-managed settings still apply under `safe`.
 `amicus_capabilities.annotations_reading` now gives claude's destructive reason as "its config modes may run workspace or managed hooks".
-Only prose changed: tool descriptions, the `idempotency_key` and `timeout_seconds` parameter descriptions, the server instructions and, on `amicus_capabilities`, the `tool_details` rows and one added `prerequisites` entry naming `amicus_backends(detail=full)`; no tool, parameter, result schema or error changed.
+In the catalog, only prose changed: tool descriptions, the `idempotency_key` and `timeout_seconds` parameter descriptions, the server instructions and, on `amicus_capabilities`, the `tool_details` rows and one added `prerequisites` entry naming `amicus_backends(detail=full)`; no tool, parameter, result schema or error changed.
 Each `_async` tool's description now opens with its task rather than "Async twin of ...", and every paid tool's description names `amicus_backends(detail=full)` as the read before a first paid call, so a client that matched on the old opening words must match on the tool name instead.
+A pi run the provider refuses because a spending cap or quota is used up now fails as a non-temporary `nonzero_exit` whose repair names the cap or credit to raise, where it used to be a temporary `pi_rate_limited` with a 60 s retry (#759); a client that waits out `pi_rate_limited` should not retry this one.
+amicus now requires `fastmcp>=4.2.10,<4.3` and `mcp>=2.4,<2.5`, so an environment that pins either lower beside amicus has to lift that pin (#755).
 
 ## Upgrading from 0.20.0
 
