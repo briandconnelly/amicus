@@ -10,8 +10,8 @@
       "source": {
         "source": "url",
         "url": "https://github.com/briandconnelly/amicus.git",
-        "ref": "v0.21.0",
-        "sha": "0092f9c6600587e240cd9a9982299462905995c6"
+        "ref": "v0.22.0",
+        "sha": "ab87a9598281804bd3582d18e3c7f3af29509d34"
       },
       "description": "One MCP server for every second-opinion model: consult, review, and delegate with the backend as a parameter."
     }
