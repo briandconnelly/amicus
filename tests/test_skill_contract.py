@@ -1191,3 +1191,20 @@ def test_the_verification_table_names_no_instruction_file():
     table = _RESULTS_REF.partition("| Claim | What verifying it means |")[2]
     assert table, "control: the verification table is still there"
     assert "AGENTS.md" not in table.split("\n\n", 1)[0]
+
+
+def test_the_generation_content_route_ban_is_a_rule():
+    rules = _flat(_reference_rules("choosing-a-backend.md"))
+    assert "**Never use the content route of OpenRouter's `openrouter-generations` skill" in rules
+    prose = _flat(_pi_model_section())
+    assert "`openrouter-generations` skill" in prose, "control: the section still names the skill"
+    assert "never its content route" not in prose
+
+
+def test_the_verdict_words_rule_is_a_rule():
+    rules = _flat(_reference_rules("reviewing-a-returned-diff.md"))
+    assert '**Never write "apply", "applied", "not applied", "accept", "reject" or' in rules
+    assert "before the `Checks:` label" in rules
+    contract = _DIFF_REF.partition("\n## Response contract\n")[2].split("\n## ", 1)[0]
+    assert "Prose may follow the `Action:` line freely." in _flat(contract), "control"
+    assert "belong on the labelled" not in _flat(contract)

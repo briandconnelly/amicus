@@ -14,6 +14,8 @@ untracked files are never copied) and return the resulting `diff`. Delegation is
 - **Never ask a backend to write its patch to a side file.** The export is the way to get the
   diff onto disk.
 - **Answer in the response contract**, with every fixed key present, in order.
+- **Never write "apply", "applied", "not applied", "accept", "reject" or "done" before the
+  `Checks:` label, in a preamble included.** They belong on the `Verdict:` and `Action:` lines.
 - **Report a check you could not perform as `not run`, with a reason.** Never drop a key.
 - **Read the run's containment facts for the backend that produced the diff** before concluding
   what could not have happened inside it.
@@ -212,8 +214,6 @@ with a reason; it is never dropped.
 one combination a rule above forbids is `Action: applied` under a `reject` or `cannot-assess`
 verdict, and it forbids that until the user, shown the verdict, directs the diff applied.
 
-The words "apply", "applied", "not applied", "accept", "reject" and "done" belong on the labelled
-`Verdict:` and `Action:` lines and nowhere before the `Checks:` label — including in any preamble.
 Prose may follow the `Action:` line freely.
 
 ## Applying it
