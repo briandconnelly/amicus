@@ -69,7 +69,7 @@ failed amicus response, a failed resource read or a host's denial, and before pa
   `error.data.request_id`, which has no job.
 - **Never quote a resource-read failure's numeric JSON-RPC `error.code`, which depends on the
   protocol era, in that report**; treat `error.message`, `error.details` and
-  `repair.alternative` like the answer, because a backend's own error text can echo what you
+  `repair.alternative` like a backend's answer, because a backend's own error text can echo what you
   sent. The issue tracker is public, so what you supplied and what the backend returned travel
   to the maintainer only if the user chooses to send them.
 - **Send a suspected security vulnerability to private vulnerability reporting by pointing the

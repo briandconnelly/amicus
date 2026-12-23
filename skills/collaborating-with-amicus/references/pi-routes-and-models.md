@@ -1,14 +1,14 @@
 # pi routes and models
 
-This file binds weighing, proposing or making a paid call whose route is `pi`, and looking up an
-amicus call's generation at its provider. `pi` runs any provider's model it lists by exact
+This file binds weighing, proposing or making a paid call whose route is `pi`, reporting what a
+`pi` call cost, and looking up an amicus call's generation at its provider. `pi` runs any provider's model it lists by exact
 `provider/id`, so picking the model also picks the provider the call sends to.
 
 ## Rules
 
 SKILL.md → Binding rules → Required reading sends you here before weighing, proposing or making
-a paid call whose route is `pi`, and before looking up an amicus call's generation at its
-provider. [choosing a backend](choosing-a-backend.md) → Rules still governs the order of eligible
+a paid call whose route is `pi`, before reporting what a `pi` call cost, and before looking up
+an amicus call's generation at its provider. [choosing a backend](choosing-a-backend.md) → Rules still governs the order of eligible
 routes, the limit to text the user supplied, asking once per route choice, and the tie-break;
 they are not restated here. These are this file's own:
 

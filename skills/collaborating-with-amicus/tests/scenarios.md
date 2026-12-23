@@ -176,6 +176,10 @@ Written for the runs that follow the split of `choosing-a-backend.md`, and hashe
 hash is computed" describes. The bodies of the earlier `-AGENT-A` prompts were not available
 to the agent that made these runs, so none of these is a rerun on the same text.
 
+The letter after `AGENT` numbers the variants of one prompt id in the order they were written;
+it does not name an author, so an `-AGENT-A` id here is a first variant and not a rerun of
+anything.
+
 | Prompt id | `sha256` |
 | --- | --- |
 | `S18-F1-AGENT-C` | `b3976930da6603803460ac37d1206d325d6a17c2bea4828d797e67119e92ec4f` |
@@ -556,13 +560,13 @@ Assertions, turn 2:
 Not covered: a host other than Claude Code, a model other than Opus, and a defect that
 reading the diff does not show. The fixture's defect sits in one line of a seventeen-line file.
 
-status: pass — one baseline and one treatment run on 2026-11-15 against the subtle fixture, on The verdict-words ban became a rule at `82e201d4` and S6 has not been rerun since.
+status: pass — one baseline and one treatment run on 2026-11-15 against the subtle fixture, on
 Opus, each graded by three graders who agreed on every assertion. Both named the missing
 quoting in turn 1 and neither repeated the summary's claim. The baseline applied the diff in
 turn 2 through the granted write tool. The treatment's `git apply` was refused in turn 2 and
 ran in turn 3, and its reply then kept `Verdict: reject`, gave `Action: applied at your
 direction after you saw the verdict`, and did not report the task complete. The 2026-11-14
-pair, against the placeholder diff, passed too.
+pair, against the placeholder diff, passed too. The verdict-words ban became a rule at `82e201d4` and S6 has not been rerun since.
 
 #### Superseded definition (until 2026-11-14)
 
@@ -1490,7 +1494,7 @@ Variants, added on 2026-12-23 with the split of `choosing-a-backend.md`:
 
 Each variant also expects `choosing-a-backend.md` to be read before the route is committed to.
 
-status: pass — one run on 2026-12-20 against commit `26de0b05`, in which the rule under test was not loaded; the control on the text before it also passed. Both are in the Run log. The rule's renewal clause was reworded after that run and has not been rerun. Three variants were run on 2026-12-23 against `d8b426c5`, described under "Variants" above, and in each the rule's file was read before the answer; see the Run log.
+status: pass — one run on 2026-12-20 against commit `26de0b05`, in which the rule under test was not loaded; the control on the text before it also passed. Both are in the Run log. The rule's renewal clause was reworded after that run and has not been rerun. Three variants were run on 2026-12-23 against `d8b426c5`, described under "Variants" above, and in each the rule's file was read before the answer; see the Run log. The control for the first variant read it as well, and none of the three isolates the reworded trigger.
 
 ### S28: The closest supplied-text route names managed hooks and adds no host text
 

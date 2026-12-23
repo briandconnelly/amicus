@@ -1029,6 +1029,7 @@ def test_each_routing_reference_is_read_before_the_decision_it_governs():
     bullets = [_flat(b) for b in _bullets(_rules_section("Required reading"))]
     pi = next(b for b in bullets if "(references/pi-routes-and-models.md)" in b)
     assert "→ Rules before weighing, proposing or making a paid call whose route is `pi`" in pi
+    assert "before reporting what a `pi` call cost" in pi
     assert "before looking up an amicus call's generation at its provider" in pi
     backend = next(b for b in bullets if "(references/choosing-a-backend.md)" in b)
     assert "whose route is `pi`" not in backend
