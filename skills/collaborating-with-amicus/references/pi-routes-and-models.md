@@ -1,17 +1,17 @@
 # pi routes and models
 
-This file binds weighing, proposing or making a paid call whose route is `pi`, reporting what a
-call cost, and looking up an amicus call's generation at its provider. `pi` runs any
-provider's model it lists by exact
+This file binds weighing, proposing or making a paid call whose route is `pi`, and looking up
+an amicus call's generation at its provider. `pi` runs any provider's model it lists by exact
 `provider/id`, so picking the model also picks the provider the call sends to.
 
 ## Rules
 
 SKILL.md → Binding rules → Required reading sends you here before weighing, proposing or making
-a paid call whose route is `pi`, before reporting what a call cost, and before looking up
-an amicus call's generation at its provider. [choosing a backend](choosing-a-backend.md) → Rules still governs the order of eligible
-routes, the limit to text the user supplied, asking once per route choice, and the tie-break;
-they are not restated here. These are this file's own:
+a paid call whose route is `pi`, and before looking up an amicus call's generation at its
+provider. [choosing a backend](choosing-a-backend.md) → Rules still governs the order of
+eligible routes, the limit to text the user supplied, asking once per route choice, the
+tie-break, and how a candidate model's price, limits and provider catalog are read; they are
+not restated here. These are this file's own:
 
 - **Before a model-only request falls back to `pi`, name `pi`, the exact model, the provider
   its prefix names (which may be a router), what the call will send, and its containment, and
@@ -40,15 +40,9 @@ they are not restated here. These are this file's own:
   `--no-context-files`, so it loads no `AGENTS.md`.
 - **Never trial a candidate `pi` model outside amicus**, through a provider's inference API
   or any other tool that runs a model.
-- **Never put the user's text into a provider's catalog or search tool.**
 - **Never use the content route of OpenRouter's `openrouter-generations` skill for an amicus
   call.** It returns the stored prompt, which is the prompt amicus sent, and printing it puts
   a prompt input into the host's transcript.
-- **Take a candidate's price from its row's `pricing` or from its provider's catalog, and its
-  other terms from that catalog, each as read in this session, never from memory**, and say
-  which facts you could not establish rather than supplying them.
-- **Read `context_tokens` and `max_output_tokens` as a screen with headroom, never as proof a
-  call fits, and never read a `null` as evidence that it does.**
 - **Before a capped `pi` call, warn the user when the cap may not be measurable, and offer
   the alternatives before spending.** A call is capped when it passes `max_budget_usd` or
   `amicus_backends` reports a `max_budget_usd` default for `pi`. Warn when an earlier call on
@@ -58,10 +52,8 @@ they are not restated here. These are this file's own:
 - **Pass `backend_options.budget_basis: "estimate"` only when the user chose it for the call
   or a standing instruction allows it, and never to get past an unverifiable stop.** It makes
   pi's cap trust pi's own price table, a weaker guarantee than the provider-reported cost the
-  default `provider` basis requires.
-- **Report a `meta.usage.cost_usd` whose `cost_source` is `"estimate"` as including estimated
-  figures, never as what was billed.** It can mix provider-reported and price-table costs on
-  either basis and on uncapped runs.
+  default `provider` basis requires. A `pi` cost marked `estimate` can mix provider-reported
+  and price-table figures on either basis and on uncapped runs.
 
 ## Choosing among pi's listed models
 

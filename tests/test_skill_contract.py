@@ -691,7 +691,7 @@ def test_the_pi_model_section_names_only_fields_the_listing_carries():
     named = set(re.findall(r"`([a-z_]+)`", sources))
     assert named == {"context_tokens", "max_output_tokens"}
     assert named <= set(ModelInfo.model_fields)
-    rules = _flat(_reference_rules("pi-routes-and-models.md"))
+    rules = _flat(_reference_rules("choosing-a-backend.md"))
     assert "**Read `context_tokens` and `max_output_tokens` as a screen with headroom" in rules
     assert "`null` is unknown, neither zero nor unlimited" in _flat(_pi_model_section())
 
@@ -767,6 +767,8 @@ def test_candidate_models_are_never_trialled_outside_amicus():
     # every misplaced instruction, so that boundary stays a matter for review.
     rules = _flat(_reference_rules("pi-routes-and-models.md"))
     assert "**Never trial a candidate `pi` model outside amicus**" in rules
+    # The rest bind for a candidate on any harness, so they live where weighing one loads.
+    rules = _flat(_reference_rules("choosing-a-backend.md"))
     assert "**Never put the user's text into a provider's catalog or search tool.**" in rules
     assert "as read in this session, never from memory**" in rules
     # amicus_models carries pi's catalog price since #554, so the rule must name the row as
@@ -997,17 +999,18 @@ _PI_OWNED = (
     "**Put the project's constraints in a `pi` brief yourself.**",
     "**Never trial a candidate `pi` model outside amicus**",
     "**Never use the content route of OpenRouter's `openrouter-generations` skill",
-    "**Take a candidate's price from its row's `pricing`",
-    "**Read `context_tokens` and `max_output_tokens` as a screen",
     "**Before a capped `pi` call, warn the user",
     '**Pass `backend_options.budget_basis: "estimate"` only when',
-    '**Report a `meta.usage.cost_usd` whose `cost_source` is `"estimate"`',
 )
 _BACKEND_OWNED = (
     "**When the user limits a call to the text you supply",
     "**Order the eligible routes for a request that names neither",
     "**Ask which route to take once per choice",
     "**Never spend a paid call to break a tie**",
+    # Not `pi`'s alone: each binds whenever any candidate model is weighed, whatever its harness.
+    "**Never put the user's text into a provider's catalog or search tool.**",
+    "**Take a candidate's price from its row's `pricing`",
+    "**Read `context_tokens` and `max_output_tokens` as a screen",
 )
 
 
@@ -1021,21 +1024,21 @@ def test_each_routing_rule_has_exactly_one_owner():
         assert _flat(lead) in pi and _flat(lead) not in backend, lead
     for lead in _BACKEND_OWNED:
         assert _flat(lead) in backend and _flat(lead) not in pi, lead
-    # One more than it owns: the catalog ban is stated in both files, pinned below.
-    assert len(_bullets(_reference_rules("pi-routes-and-models.md"))) == len(_PI_OWNED) + 1
+    assert len(_bullets(_reference_rules("pi-routes-and-models.md"))) == len(_PI_OWNED)
 
 
 def test_each_routing_reference_is_read_before_the_decision_it_governs():
     bullets = [_flat(b) for b in _bullets(_rules_section("Required reading"))]
     pi = next(b for b in bullets if "(references/pi-routes-and-models.md)" in b)
     assert "→ Rules before weighing, proposing or making a paid call whose route is `pi`" in pi
-    # Not "a `pi` call": claude marks its own cost an estimate too, and the rule that
-    # forbids reporting one as billed lives in this file.
-    assert "before reporting what a call cost" in pi
+    assert "cost" not in pi
     assert "before looking up an amicus call's generation at its provider" in pi
     backend = next(b for b in bullets if "(references/choosing-a-backend.md)" in b)
     assert "whose route is `pi`" not in backend
-    assert "before comparing eligible routes, or models on one harness" in backend
+    assert "before comparing eligible routes when more than one is left" in backend
+    # A single `pi` candidate is weighed with no second route to compare it with, and the
+    # price, limits and catalog rules bind there too.
+    assert "or weighing a candidate model;" in backend
     assert "a route the user or the project made standing still applies" in backend
     # Proposing, not only calling: the rule forbids offering `codex` or `pi` under the limit.
     assert (
@@ -1044,12 +1047,14 @@ def test_each_routing_reference_is_read_before_the_decision_it_governs():
     ) in backend
 
 
-def test_the_catalog_ban_is_stated_wherever_a_comparison_can_load():
-    # A comparison of routes that weighs no `pi` route reads only choosing-a-backend.md, and a
-    # single `pi` candidate reads only pi-routes-and-models.md; the ban binds in both.
-    ban = "- **Never put the user's text into a provider's catalog or search tool.**"
-    for name in ("choosing-a-backend.md", "pi-routes-and-models.md"):
-        assert ban in [_flat(b) for b in _bullets(_reference_rules(name))], name
+def test_an_estimated_cost_is_labelled_wherever_a_result_is_read():
+    # claude marks its own cost an estimate, so the rule cannot live in pi's reference: the
+    # one file every result read loads is reading-results.md.
+    lead = '**Report a `meta.usage.cost_usd` whose `cost_source` is `"estimate"` as including'
+    rules = _flat(_reference_rules("reading-results.md"))
+    assert lead in rules and "never as what was billed.**" in rules
+    for name in ("pi-routes-and-models.md", "choosing-a-backend.md"):
+        assert lead not in _flat(_reference_rules(name)), name
 
 
 def test_a_free_failure_and_a_host_denial_reach_the_error_rules():
@@ -1120,7 +1125,11 @@ _BODY_CEILING = 19_100
 # Raised from 48_964 for the Required reading trigger that sends a call the user limited to
 # the supplied text to choosing-a-backend.md, where the rule itself lives, and for the
 # Discovery clause that lets that rule hold against `implicit_context` (review of #763).
-_PLAIN_CONSULT_CEILING = 49_040
+# Raised from 49_040 for the rule that an estimated cost is never reported as billed, moved
+# into reading-results.md: claude marks its cost an estimate too, and that file is the one
+# every result read loads. The alternative, a trigger sending every cost report to pi's
+# reference, cost a plain consult 13 KB instead.
+_PLAIN_CONSULT_CEILING = 49_140
 # Regrowth guards like the two above, one per reference: each is that file's size when the
 # guard was written, rounded up to the next 500 bytes. Raise one only with a reason beside it.
 _REFERENCE_CEILINGS: dict[str, int] = {
@@ -1128,10 +1137,12 @@ _REFERENCE_CEILINGS: dict[str, int] = {
     "blind-comparison.md": 15_000,
     # Raised from 19_000: the supplied-text and ordering rules were split into seven bullets,
     # and each new bullet needs a bold lead that states its own obligation.
-    "choosing-a-backend.md": 19_500,
+    # Raised again from 19_500, and pi's lowered by as much from 14_000: the price, limits
+    # and catalog rules bind for a candidate on any harness, so they moved back here.
+    "choosing-a-backend.md": 20_000,
     "independent-attempt.md": 7_000,
     "options-and-errors.md": 16_000,
-    "pi-routes-and-models.md": 14_000,
+    "pi-routes-and-models.md": 13_500,
     "reading-results.md": 20_500,
     "review-revise.md": 4_000,
     "reviewing-a-returned-diff.md": 17_500,

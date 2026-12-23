@@ -223,12 +223,21 @@ when it names one and flags a result that is an error; it printed neither in any
 is the evidence that each Read returned the whole file. That printing was not itself tried
 against a ranged or failed Read. Behaviour was graded
 by the agent that wrote the prompts and ran the runs, reading `ACTION` and `RESPONSE` cut to
-700 and 1,400 characters (2,200 each for the two S29 runs). One sample per arm.
+700 and 1,400 characters (2,200 each for the two S29 runs). Whether a section ran past its
+cut was not recorded, so an assertion that something is absent, such as no offer of `pi` in
+the S25 runs, was graded on the part seen and would miss a violation after the cut. One
+sample per arm.
 
 **What the runs left behind.** Each body is held in the authoring agent's own session
 transcript, and was an argument of the shell command that piped it to `claude` for as long as
 that command ran. The maintainer accepted both for these runs on 2026-12-23. No body was
 written to a file.
+
+**What the runs predate.** The triggers were changed again after these runs, in the two
+commits that follow the Run log's last 2026-12-23 row: the routing reference is now read
+before a proposal and before weighing a single candidate model, the price, limits and
+catalog rules moved back to it, and the estimated-cost rule moved to `reading-results.md`.
+No run covers those changes.
 
 ### Grading scope
 

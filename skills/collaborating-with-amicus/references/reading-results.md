@@ -40,6 +40,8 @@ is read; the sections below explain each field they name.
 - **When you report a result, say how many paid calls the decision has used against its
   declared cap.** One requested call inside its cap of one needs no tally. An inconclusive
   optional consult is reported as such, and the work continues.
+- **Report a `meta.usage.cost_usd` whose `cost_source` is `"estimate"` as including estimated
+  figures, never as what was billed.**
 - **Preserve disagreement when you combine results, or a result with your own view.** Never
   tally votes, average confidence labels, or spend a call to manufacture agreement.
 - **Never let a backend's stated preference between candidates stand in for the decision.** It

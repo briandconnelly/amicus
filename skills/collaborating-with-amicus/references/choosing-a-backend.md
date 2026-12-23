@@ -8,8 +8,8 @@ actually see the evidence the task needs**.
 
 ## Rules
 
-SKILL.md → Binding rules → Required reading sends you here before comparing eligible routes, or models on
-one harness, when more than one is left; before deciding whether a standing route still applies;
+SKILL.md → Binding rules → Required reading sends you here before comparing eligible routes
+when more than one is left, or weighing a candidate model; before deciding whether a standing route still applies;
 and before proposing or making a call that needs the backend to read files, sets `backend_options`, or that the user
 limited to the text you supply. Eligibility, the routing procedure and model-diversity claims
 are governed by SKILL.md → Binding rules → Discovery, Routing and Composed workflows, the
@@ -70,6 +70,11 @@ exposure; they are not restated here. These are this file's own:
 - **Never spend a paid call to break a tie** between backends, or between models on one
   backend, that are equally suitable.
 - **Never put the user's text into a provider's catalog or search tool.**
+- **Take a candidate's price from its row's `pricing` or from its provider's catalog, and its
+  other terms from that catalog, each as read in this session, never from memory**, and say
+  which facts you could not establish rather than supplying them.
+- **Read `context_tokens` and `max_output_tokens` as a screen with headroom, never as proof a
+  call fits, and never read a `null` as evidence that it does.**
 
 ## Worked routes
 
