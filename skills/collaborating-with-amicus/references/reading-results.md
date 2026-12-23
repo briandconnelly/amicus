@@ -247,6 +247,8 @@ run they name, and the run's warnings arrive on its own result.
   the tool allowlist, so a "read-only" Claude run can still execute them.
 - `meta.compat_warnings` — the backend CLI drifted from the version amicus was verified against.
   Findings are still returned; their reliability is not vouched for.
+- `meta.usage.cost_usd` — the run's cost; null is unknown, not zero. `cost_source` is `provider`
+  when the provider reported all of it, `estimate` when the harness priced any part itself.
 - `meta.context_summary` — files changed and lines added/removed for the gathered input.
 
 ## Semantics: why `diffstat` is not a checksum

@@ -233,9 +233,10 @@ transcript, and was an argument of the shell command that piped it to `claude` f
 that command ran. The maintainer accepted both for these runs on 2026-12-23. No body was
 written to a file.
 
-**What the runs predate.** The triggers were changed again after these runs, in the two
+**What the runs predate.** The triggers were changed again after these runs, in the
 commits that follow the Run log's last 2026-12-23 row: the routing reference is now read
-before a proposal and before weighing a single candidate model, the price, limits and
+before a proposal, before weighing a single candidate model and before a provider catalog
+lookup, `pi`'s is read before a dry run that sets `backend_options`, the price, limits and
 catalog rules moved back to it, and the estimated-cost rule moved to `reading-results.md`.
 No run covers those changes.
 

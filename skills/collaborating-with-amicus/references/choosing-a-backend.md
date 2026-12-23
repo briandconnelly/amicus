@@ -9,7 +9,8 @@ actually see the evidence the task needs**.
 ## Rules
 
 SKILL.md → Binding rules → Required reading sends you here before comparing eligible routes
-when more than one is left, or weighing a candidate model; before deciding whether a standing route still applies;
+when more than one is left, or weighing a candidate model; before using a provider's catalog or
+search tool; before deciding whether a standing route still applies;
 and before proposing or making a call that needs the backend to read files, sets `backend_options`, or that the user
 limited to the text you supply. Eligibility, the routing procedure and model-diversity claims
 are governed by SKILL.md → Binding rules → Discovery, Routing and Composed workflows, the
@@ -20,8 +21,8 @@ exposure; they are not restated here. These are this file's own:
   one that comes closest, name what it still loads, and call only once the user accepts
   that; otherwise make no call.** A provider can receive four things: the free-text fields
   you pass, the diff or files amicus gathers (a review's scope, a consult's `context_paths`),
-  what the backend reads with its own tools, and what its CLI loads unasked. Where that route
-  is not ready, say that no route is, and let the user widen the limit or drop the call.
+  what the backend reads with its own tools, and what its CLI loads unasked. Where the closest
+  route is not ready, say that no route is, and let the user widen the limit or drop the call.
 - **Under that limit, never offer `codex` or `pi`.** `codex` and `pi` always carry read
   tools, so neither is offered under that limit, whatever the user approved.
 - **Under that limit, offer `claude` only with `access: "toolless"` and `config_mode`

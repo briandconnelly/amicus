@@ -1,14 +1,15 @@
 # pi routes and models
 
-This file binds weighing, proposing or making a paid call whose route is `pi`, and looking up
-an amicus call's generation at its provider. `pi` runs any provider's model it lists by exact
-`provider/id`, so picking the model also picks the provider the call sends to.
+This file binds `pi` routes, paid or previewed, and looking up an amicus call's generation at
+its provider. `pi` runs any provider's model it lists by exact `provider/id`, so picking the
+model also picks the provider the call sends to, unless pi's `models.json` overrides that
+provider's `baseUrl`.
 
 ## Rules
 
 SKILL.md → Binding rules → Required reading sends you here before weighing, proposing or making
-a paid call whose route is `pi`, and before looking up an amicus call's generation at its
-provider. [choosing a backend](choosing-a-backend.md) → Rules still governs the order of
+a paid call whose route is `pi`, before a dry run of one that sets `backend_options`, and
+before looking up an amicus call's generation at its provider. [choosing a backend](choosing-a-backend.md) → Rules still governs the order of
 eligible routes, the limit to text the user supplied, asking once per route choice, the
 tie-break, and how a candidate model's price, limits and provider catalog are read; they are
 not restated here. These are this file's own:
@@ -136,8 +137,8 @@ What the listing establishes, and what it does not:
   `openrouter-benchmarks`, which ranks models from third-party benchmark scores, and
   `openrouter-models`, which adds provider latency, uptime and supported parameters; both read
   catalog data and send no prompt. A ranking proposes candidates only: keep one only where
-  `amicus_models(backend="pi")` lists its id as `openrouter/<id>`, and quote prices from this
-  session's output, never from memory. Prefer a candidate that supports tool calls, since pi
+  `amicus_models(backend="pi")` lists its id as `openrouter/<id>`; prices follow
+  choosing-a-backend.md → Rules. Prefer a candidate that supports tool calls, since pi
   gives the model read tools, and write tools on a delegate.
 - **What a call cost is `meta.usage.cost_usd` first.** `null` there is unknown, not zero, and
   `cost_source: "estimate"` marks a price-table figure, not a billed one. On pi,
