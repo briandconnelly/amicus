@@ -933,6 +933,14 @@ def test_the_validation_recipe_carries_the_hardening_amicus_applies():
             "--no-replace-objects -c core.hooksPath=/dev/null -c core.fsmonitor=false" in invocation
         ), invocation
     assert "--no-ext-diff --no-textconv" in recipe
+    # The digest is taken with whichever of the two tools is installed, from the file on
+    # stdin, so a path cannot break the check and a missing tool is not read as a mismatch.
+    assert "sha256_of()" in recipe and "shasum -a 256;" in recipe and "sha256sum;" in recipe
+    assert 'sha256_of < "$RETURNED_DIFF"' in recipe
+    assert '[ "$ACTUAL_SHA256" = "$EXPECTED_SHA256" ] &&' in recipe
+    # The prose names "the first `test`" and "the second `test`": the digest lines add none.
+    assert len(re.findall(r"^\s*test ", recipe, re.M)) == 2
+    assert "neither `shasum` nor `sha256sum`" in _flat(_DIFF_REF)
     rules = _flat(_DIFF_REF.partition("\n## Rules\n")[2].split("\n## ", 1)[0])
     assert "**Run every git command that builds that worktree with repository hooks" in rules
 

@@ -116,11 +116,13 @@ bold after its number; the response contract below is written in those keys.
    the export directory, with `EXPECTED_SHA256` set to `meta.diff_export.sha256` and
    `SOURCE_COMMIT`, `SEED` and `BASELINE_TREE` set to the envelope's `baseline.source_commit`,
    `baseline.seed` and `baseline.tree` (`partial.baseline` on a stopped run's export). The
-   `shasum` line stops the recipe before anything is built from a file whose digest differs, and
+   digest lines stop the recipe before anything is built from a file whose digest differs, and
    the second `test` line stops it before the diff is applied to a baseline that differs:
 
    ```sh
-   printf '%s  %s\n' "$EXPECTED_SHA256" "$RETURNED_DIFF" | shasum -a 256 -c - &&
+   sha256_of() { if command -v shasum >/dev/null 2>&1; then shasum -a 256; elif command -v sha256sum >/dev/null 2>&1; then sha256sum; else echo "no sha256 tool" >&2; return 127; fi; } &&
+   ACTUAL_SHA256="$(sha256_of < "$RETURNED_DIFF" | cut -d' ' -f1)" &&
+   [ -n "$ACTUAL_SHA256" ] && [ "$ACTUAL_SHA256" = "$EXPECTED_SHA256" ] &&
    git --no-replace-objects -c core.hooksPath=/dev/null -c core.fsmonitor=false worktree add --no-checkout --detach "$SCRATCH" "$SOURCE_COMMIT" &&
    git -C "$SCRATCH" --no-replace-objects -c core.hooksPath=/dev/null -c core.fsmonitor=false read-tree HEAD &&
    FILTERED="$(git -C "$SCRATCH" --no-replace-objects -c core.hooksPath=/dev/null -c core.fsmonitor=false ls-files -- ':(top)' ':(top,exclude,attr:!filter)')" &&
@@ -137,8 +139,10 @@ bold after its number; the response contract below is written in those keys.
 
    The block is one `&&` chain, so it stops at the first command that fails, pasted into an
    interactive shell or run as a script, and the last command runs only when every check before
-   it passed. A `shasum` failure means the file
-   is not what amicus wrote: do not apply it, and report this check as `not run`. The worktree is
+   it passed. A digest that differs means the file is not what amicus wrote: do not apply it,
+   and report this check as `not run`. Where the file cannot be read, or neither `shasum` nor
+   `sha256sum` is installed, the chain stops the same way: report the check as `not run` and
+   name that as the reason, never a mismatch. The worktree is
    created without a checkout and its index read from `source_commit`, so the first `test` reads
    the attributes `source_commit` carries, not your checkout's, before any file is written. It
    fails when any tracked file there has a `filter` attribute, even one that unsets it: amicus
