@@ -10,7 +10,7 @@ actually see the evidence the task needs**.
 
 SKILL.md → Binding rules → Required reading sends you here before comparing eligible routes, or models on
 one harness, when more than one is left; before deciding whether a standing route still applies;
-and before a call that needs the backend to read files, sets `backend_options`, or that the user
+and before proposing or making a call that needs the backend to read files, sets `backend_options`, or that the user
 limited to the text you supply. Eligibility, the routing procedure and model-diversity claims
 are governed by SKILL.md → Binding rules → Discovery, Routing and Composed workflows, the
 `access` and `config_mode` decision by Scope and inputs, and data exposure by Data
@@ -69,6 +69,7 @@ exposure; they are not restated here. These are this file's own:
   call the user did not ask for, which SKILL.md → Binding rules → Spend governs.
 - **Never spend a paid call to break a tie** between backends, or between models on one
   backend, that are equally suitable.
+- **Never put the user's text into a provider's catalog or search tool.**
 
 ## Worked routes
 

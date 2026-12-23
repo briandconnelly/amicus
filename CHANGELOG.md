@@ -24,11 +24,14 @@ per-change, as its own lead says.
 
 - The `collaborating-with-amicus` skill's rules for `pi` routes and models have their own
   reference, `pi-routes-and-models.md`, read before weighing, proposing or making a call
-  whose route is `pi`, before reporting what a `pi` call cost, and before looking up an amicus
+  whose route is `pi`, before reporting what a call cost, and before looking up an amicus
   call's generation at its provider.
   `choosing-a-backend.md` keeps route order, the supplied-text limit, the ask-once rule and
-  the tie-break, and is now also read before deciding whether a standing route still applies
-  and before comparing models on one harness.
+  the tie-break, and is now also read before deciding whether a standing route still applies,
+  before comparing models on one harness, and before proposing, not only making, a call the
+  user limited to the supplied text.
+  The ban on putting the user's text into a provider's catalog or search tool is stated in
+  both files.
 - Three long rules in that skill are split so each obligation has its own lead: the
   supplied-text limit (five rules), route ordering (two) and where a defect is reported
   (three). No obligation was added or removed.

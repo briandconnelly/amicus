@@ -188,11 +188,11 @@ read in this session need not be read again.
   keyed sync call or job-lifecycle call.**
 - **Read [choosing a backend](references/choosing-a-backend.md) → Rules before comparing
   eligible routes, or models on one harness, when more than one is left; before deciding whether
-  a route the user or the project made standing still applies; and before a call that needs the
-  backend to read files itself, that sets `backend_options`, or that the user limited to the text
-  you supply.**
+  a route the user or the project made standing still applies; and before proposing or making a
+  call that needs the backend to read files itself, that sets `backend_options`, or that the
+  user limited to the text you supply.**
 - **Read [pi routes and models](references/pi-routes-and-models.md) → Rules before weighing,
-  proposing or making a paid call whose route is `pi`, before reporting what a `pi` call cost,
+  proposing or making a paid call whose route is `pi`, before reporting what a call cost,
   and before looking up an amicus call's generation at its provider.**
 - **Read [reviewing a returned diff](references/reviewing-a-returned-diff.md) → Rules before
   fetching, acting on or reporting a delegate's result.**

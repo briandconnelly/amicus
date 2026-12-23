@@ -996,7 +996,6 @@ _PI_OWNED = (
     "**For a `pi` model whose row lists only `off`",
     "**Put the project's constraints in a `pi` brief yourself.**",
     "**Never trial a candidate `pi` model outside amicus**",
-    "**Never put the user's text into a provider's catalog or search tool.**",
     "**Never use the content route of OpenRouter's `openrouter-generations` skill",
     "**Take a candidate's price from its row's `pricing`",
     "**Read `context_tokens` and `max_output_tokens` as a screen",
@@ -1022,20 +1021,35 @@ def test_each_routing_rule_has_exactly_one_owner():
         assert _flat(lead) in pi and _flat(lead) not in backend, lead
     for lead in _BACKEND_OWNED:
         assert _flat(lead) in backend and _flat(lead) not in pi, lead
-    assert len(_bullets(_reference_rules("pi-routes-and-models.md"))) == len(_PI_OWNED)
+    # One more than it owns: the catalog ban is stated in both files, pinned below.
+    assert len(_bullets(_reference_rules("pi-routes-and-models.md"))) == len(_PI_OWNED) + 1
 
 
 def test_each_routing_reference_is_read_before_the_decision_it_governs():
     bullets = [_flat(b) for b in _bullets(_rules_section("Required reading"))]
     pi = next(b for b in bullets if "(references/pi-routes-and-models.md)" in b)
     assert "→ Rules before weighing, proposing or making a paid call whose route is `pi`" in pi
-    assert "before reporting what a `pi` call cost" in pi
+    # Not "a `pi` call": claude marks its own cost an estimate too, and the rule that
+    # forbids reporting one as billed lives in this file.
+    assert "before reporting what a call cost" in pi
     assert "before looking up an amicus call's generation at its provider" in pi
     backend = next(b for b in bullets if "(references/choosing-a-backend.md)" in b)
     assert "whose route is `pi`" not in backend
     assert "before comparing eligible routes, or models on one harness" in backend
     assert "a route the user or the project made standing still applies" in backend
-    assert "or that the user limited to the text you supply" in backend
+    # Proposing, not only calling: the rule forbids offering `codex` or `pi` under the limit.
+    assert (
+        "before proposing or making a call that needs the backend to read files itself, "
+        "that sets `backend_options`, or that the user limited to the text you supply"
+    ) in backend
+
+
+def test_the_catalog_ban_is_stated_wherever_a_comparison_can_load():
+    # A comparison of routes that weighs no `pi` route reads only choosing-a-backend.md, and a
+    # single `pi` candidate reads only pi-routes-and-models.md; the ban binds in both.
+    ban = "- **Never put the user's text into a provider's catalog or search tool.**"
+    for name in ("choosing-a-backend.md", "pi-routes-and-models.md"):
+        assert ban in [_flat(b) for b in _bullets(_reference_rules(name))], name
 
 
 def test_a_free_failure_and_a_host_denial_reach_the_error_rules():
