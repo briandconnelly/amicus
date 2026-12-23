@@ -89,6 +89,9 @@ exposure; they are not restated here. These are this file's own:
 - **Never trial a candidate `pi` model outside amicus**, through a provider's inference API
   or any other tool that runs a model.
 - **Never put the user's text into a provider's catalog or search tool.**
+- **Never use the content route of OpenRouter's `openrouter-generations` skill for an amicus
+  call.** It returns the stored prompt, which is the prompt amicus sent, and printing it puts
+  a prompt input into the host's transcript.
 - **Take a candidate's price from its row's `pricing` or from its provider's catalog, and its
   other terms from that catalog, each as read in this session, never from memory**, and say
   which facts you could not establish rather than supplying them.
@@ -220,9 +223,7 @@ What the listing establishes, and what it does not:
   key, which a regular key cannot use; a total covers whatever the chosen filters select, which
   includes other traffic on the same account or key, so attribute it to amicus calls only where
   a filter isolates them. For one generation's cost, latency or routing, use the metadata route
-  of OpenRouter's `openrouter-generations` skill, never its content route: that returns the
-  stored prompt, which for an amicus call is the prompt amicus sent, and printing it puts a
-  prompt input into the host's transcript.
+  of OpenRouter's `openrouter-generations` skill.
 - **Trialling a candidate is not a free comparison.** A call to a provider's own inference
   API or tool spends outside the cap declared for the decision, and sends text to a
   destination no `amicus_backends` disclosure covers.

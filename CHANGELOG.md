@@ -20,6 +20,18 @@ per-change, as its own lead says.
 
 ## [Unreleased]
 
+### Fixed
+
+- The `collaborating-with-amicus` skill's recipe for validating a delegate's diff takes the
+  digest with `shasum` or `sha256sum`, whichever is installed, and no longer reports a missing
+  tool or an unreadable file as a digest mismatch.
+- Two obligations the skill stated only in prose are now rules: never use the content route of
+  OpenRouter's `openrouter-generations` skill for an amicus call, and never write the verdict
+  or action words before the `Checks:` label of a diff review.
+- The skill's blind-comparison reference names the same `config_mode` choices and the same
+  residue as its supplied-text rule, and its references no longer point at source paths or
+  an `AGENTS.md` that an installed plugin's reader does not have.
+
 ## [0.22.0] - 2026-12-22
 
 This release supports codex 0.179 and pi 1.11; stops reporting a spent provider budget on pi as

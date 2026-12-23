@@ -2192,7 +2192,8 @@ async def test_the_review_recipe_runs_end_to_end_on_a_large_exported_diff(
     # Negative control: a wrong digest stops the block before anything is built.
     # Every run uses `-c`, not `-ec`: the block's own `&&` chain must stop it (#616 review).
     bad = subprocess.run(["bash", "-c", first], check=False, cwd=repo, env=env, capture_output=True)
-    assert bad.returncode != 0 and b"FAILED" in bad.stdout
+    # It stops as a mismatch, not as the missing-tool branch, which says so on stderr.
+    assert bad.returncode != 0 and b"no sha256 tool" not in bad.stderr
     assert not (scratch / "wt").exists()
     env["EXPECTED_SHA256"] = export["sha256"]
     # Negative control: a tracked edit since the delegate started, to a file the diff does

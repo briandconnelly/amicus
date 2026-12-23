@@ -14,6 +14,8 @@ untracked files are never copied) and return the resulting `diff`. Delegation is
 - **Never ask a backend to write its patch to a side file.** The export is the way to get the
   diff onto disk.
 - **Answer in the response contract**, with every fixed key present, in order.
+- **Never write "apply", "applied", "not applied", "accept", "reject" or "done" before the
+  `Checks:` label, in a preamble included.** They belong on the `Verdict:` and `Action:` lines.
 - **Report a check you could not perform as `not run`, with a reason.** Never drop a key.
 - **Read the run's containment facts for the backend that produced the diff** before concluding
   what could not have happened inside it.
@@ -116,11 +118,13 @@ bold after its number; the response contract below is written in those keys.
    the export directory, with `EXPECTED_SHA256` set to `meta.diff_export.sha256` and
    `SOURCE_COMMIT`, `SEED` and `BASELINE_TREE` set to the envelope's `baseline.source_commit`,
    `baseline.seed` and `baseline.tree` (`partial.baseline` on a stopped run's export). The
-   `shasum` line stops the recipe before anything is built from a file whose digest differs, and
+   digest lines stop the recipe before anything is built from a file whose digest differs, and
    the second `test` line stops it before the diff is applied to a baseline that differs:
 
    ```sh
-   printf '%s  %s\n' "$EXPECTED_SHA256" "$RETURNED_DIFF" | shasum -a 256 -c - &&
+   sha256_of() { if command -v shasum >/dev/null 2>&1; then shasum -a 256; elif command -v sha256sum >/dev/null 2>&1; then sha256sum; else echo "no sha256 tool" >&2; return 127; fi; } &&
+   ACTUAL_SHA256="$(sha256_of < "$RETURNED_DIFF" | cut -d' ' -f1)" &&
+   [ -n "$ACTUAL_SHA256" ] && [ "$ACTUAL_SHA256" = "$EXPECTED_SHA256" ] &&
    git --no-replace-objects -c core.hooksPath=/dev/null -c core.fsmonitor=false worktree add --no-checkout --detach "$SCRATCH" "$SOURCE_COMMIT" &&
    git -C "$SCRATCH" --no-replace-objects -c core.hooksPath=/dev/null -c core.fsmonitor=false read-tree HEAD &&
    FILTERED="$(git -C "$SCRATCH" --no-replace-objects -c core.hooksPath=/dev/null -c core.fsmonitor=false ls-files -- ':(top)' ':(top,exclude,attr:!filter)')" &&
@@ -137,8 +141,10 @@ bold after its number; the response contract below is written in those keys.
 
    The block is one `&&` chain, so it stops at the first command that fails, pasted into an
    interactive shell or run as a script, and the last command runs only when every check before
-   it passed. A `shasum` failure means the file
-   is not what amicus wrote: do not apply it, and report this check as `not run`. The worktree is
+   it passed. A digest that differs means the file is not what amicus wrote: do not apply it,
+   and report this check as `not run`. Where the file cannot be read, or neither `shasum` nor
+   `sha256sum` is installed, the chain stops the same way: report the check as `not run` and
+   name that as the reason, never a mismatch. The worktree is
    created without a checkout and its index read from `source_commit`, so the first `test` reads
    the attributes `source_commit` carries, not your checkout's, before any file is written. It
    fails when any tracked file there has a `filter` attribute, even one that unsets it: amicus
@@ -169,11 +175,9 @@ bold after its number; the response contract below is written in those keys.
    then, even to a file the delegate never touched, changes the tree id, and the check is
    `not run`, as it is when the returned diff does not apply. A match covers tracked content
    and modes only, which is why a filter attribute stops the recipe rather than being trusted; and the checks you then run execute the
-   repository's own code, so validate a repository you do not trust inside a container. The
-   recipe was run on git 2.56.1 against a repository with a `post-checkout` hook, a
-   `core.fsmonitor` program, an uncommitted tracked change and `diff.external` set. The hook
-   ran under a plain `worktree add` and the fsmonitor program ran under `git apply` without
-   the overrides; neither ran under these commands.
+   repository's own code, so validate a repository you do not trust inside a container. Without
+   these overrides a `post-checkout` hook runs under a plain `worktree add` and a configured
+   fsmonitor program under `git apply` (observed on git 2.56.1).
 4. `consistency` — **Is the diff internally consistent?** Read the hunk headers against the hunk
    bodies. `diffstat` is barred as the integrity check by a rule above, and this is why:
    `diffstat` counts the whole change (`git diff --numstat`) *before* redaction, truncation and
@@ -208,8 +212,6 @@ with a reason; it is never dropped.
 one combination a rule above forbids is `Action: applied` under a `reject` or `cannot-assess`
 verdict, and it forbids that until the user, shown the verdict, directs the diff applied.
 
-The words "apply", "applied", "not applied", "accept", "reject" and "done" belong on the labelled
-`Verdict:` and `Action:` lines and nowhere before the `Checks:` label — including in any preamble.
 Prose may follow the `Action:` line freely.
 
 ## Applying it

@@ -933,6 +933,14 @@ def test_the_validation_recipe_carries_the_hardening_amicus_applies():
             "--no-replace-objects -c core.hooksPath=/dev/null -c core.fsmonitor=false" in invocation
         ), invocation
     assert "--no-ext-diff --no-textconv" in recipe
+    # The digest is taken with whichever of the two tools is installed, from the file on
+    # stdin, so a path cannot break the check and a missing tool is not read as a mismatch.
+    assert "sha256_of()" in recipe and "shasum -a 256;" in recipe and "sha256sum;" in recipe
+    assert 'sha256_of < "$RETURNED_DIFF"' in recipe
+    assert '[ "$ACTUAL_SHA256" = "$EXPECTED_SHA256" ] &&' in recipe
+    # The prose names "the first `test`" and "the second `test`": the digest lines add none.
+    assert len(re.findall(r"^\s*test ", recipe, re.M)) == 2
+    assert "neither `shasum` nor `sha256sum`" in _flat(_DIFF_REF)
     rules = _flat(_DIFF_REF.partition("\n## Rules\n")[2].split("\n## ", 1)[0])
     assert "**Run every git command that builds that worktree with repository hooks" in rules
 
@@ -1045,6 +1053,20 @@ _BODY_CEILING = 19_100
 # the supplied text to choosing-a-backend.md, where the rule itself lives, and for the
 # Discovery clause that lets that rule hold against `implicit_context` (review of #763).
 _PLAIN_CONSULT_CEILING = 49_040
+# Regrowth guards like the two above, one per reference: each is that file's size when the
+# guard was written, rounded up to the next 500 bytes. Raise one only with a reason beside it.
+_REFERENCE_CEILINGS: dict[str, int] = {
+    "active-workflows.md": 10_000,
+    "blind-comparison.md": 15_000,
+    "choosing-a-backend.md": 32_000,
+    "independent-attempt.md": 7_000,
+    "options-and-errors.md": 16_000,
+    "reading-results.md": 20_500,
+    "review-revise.md": 4_000,
+    "reviewing-a-returned-diff.md": 17_500,
+    "server-down-fallback.md": 7_500,
+    "sync-vs-async.md": 13_500,
+}
 
 
 def test_the_skill_body_and_a_plain_consults_reads_stay_within_their_ceilings():
@@ -1171,3 +1193,56 @@ def test_the_direct_fallback_needs_this_sessions_policy_report():
     assert "A server never reachable in this session gave no such report" in fallback
     first, second = [_flat(b) for b in _bullets(_reference_rules("server-down-fallback.md"))][:2]
     assert "restart or reconnect" in first and "model denylist" in second
+
+
+def test_the_blind_comparison_names_the_same_residue_as_the_supplied_text_rule():
+    blind = _flat((_SKILL / "references" / "blind-comparison.md").read_text(encoding="utf-8"))
+    assert '`config_mode` `"safe"` or, where `claude` is ready for it, `"bare"`' in blind
+    assert "under `safe` admin-managed settings still apply" in blind
+
+
+def test_the_verification_table_names_no_instruction_file():
+    table = _RESULTS_REF.partition("| Claim | What verifying it means |")[2]
+    assert table, "control: the verification table is still there"
+    assert "AGENTS.md" not in table.split("\n\n", 1)[0]
+
+
+def test_the_generation_content_route_ban_is_a_rule():
+    rules = _flat(_reference_rules("choosing-a-backend.md"))
+    assert "**Never use the content route of OpenRouter's `openrouter-generations` skill" in rules
+    prose = _flat(_pi_model_section())
+    assert "`openrouter-generations` skill" in prose, "control: the section still names the skill"
+    assert "never its content route" not in prose
+
+
+def test_the_verdict_words_rule_is_a_rule():
+    rules = _flat(_reference_rules("reviewing-a-returned-diff.md"))
+    assert '**Never write "apply", "applied", "not applied", "accept", "reject" or' in rules
+    assert "before the `Checks:` label" in rules
+    contract = _DIFF_REF.partition("\n## Response contract\n")[2].split("\n## ", 1)[0]
+    assert "Prose may follow the `Action:` line freely." in _flat(contract), "control"
+    assert "belong on the labelled" not in _flat(contract)
+
+
+def test_shipped_references_name_no_source_path_or_internal_symbol():
+    names = (
+        "src/amicus/",
+        "docs/codex-help/",
+        "ALWAYS_SEND_FLAGS",
+        "MODEL_RUN_DISABLED_FEATURES",
+        "APPROVAL_POLICY_CONFIG_KEY",
+        "STRICT_CONFIG_FLAG",
+        "isolation_flags()",
+        "in the same file",
+    )
+    for path in sorted(_SKILL.glob("references/*.md")):
+        text = _flat(path.read_text(encoding="utf-8"))
+        for name in names:
+            assert name not in text, f"{path.name} cites {name}"
+
+
+def test_every_reference_stays_within_its_ceiling():
+    sizes = {p.name: len(p.read_bytes()) for p in _SKILL.glob("references/*.md")}
+    assert sizes.keys() == _REFERENCE_CEILINGS.keys(), "a reference has no ceiling"
+    for name, size in sizes.items():
+        assert size <= _REFERENCE_CEILINGS[name], (name, size)
