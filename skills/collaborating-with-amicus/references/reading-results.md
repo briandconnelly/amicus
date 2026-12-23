@@ -266,7 +266,7 @@ A gate that could not have failed for this change is not evidence.
 | A design critique, an architectural objection, a missing requirement | Inspect the code or document the claim is about. A test run neither confirms nor refutes it. |
 | A specific bug, with a file and line | Read that location. Reproduce it if a cheap targeted reproduction exists. |
 | A proposed diff | Apply it to a disposable worktree and run the checks the change actually touches — see [reviewing a returned diff](reviewing-a-returned-diff.md). |
-| Implementation work you are about to call complete | This project's full gate, per `AGENTS.md`. Nothing less closes out implementation. |
+| Implementation work you are about to call complete | Every check this project's own instructions require. Nothing less closes out implementation. |
 
 Verifying a claim in the working tree and applying a change to the working tree are different
 acts. Do the first freely; the second is governed by the delegate rules.

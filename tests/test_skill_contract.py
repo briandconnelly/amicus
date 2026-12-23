@@ -1171,3 +1171,15 @@ def test_the_direct_fallback_needs_this_sessions_policy_report():
     assert "A server never reachable in this session gave no such report" in fallback
     first, second = [_flat(b) for b in _bullets(_reference_rules("server-down-fallback.md"))][:2]
     assert "restart or reconnect" in first and "model denylist" in second
+
+
+def test_the_blind_comparison_names_the_same_residue_as_the_supplied_text_rule():
+    blind = _flat((_SKILL / "references" / "blind-comparison.md").read_text(encoding="utf-8"))
+    assert '`config_mode` `"safe"` or, where `claude` is ready for it, `"bare"`' in blind
+    assert "under `safe` admin-managed settings still apply" in blind
+
+
+def test_the_verification_table_names_no_instruction_file():
+    table = _RESULTS_REF.partition("| Claim | What verifying it means |")[2]
+    assert table, "control: the verification table is still there"
+    assert "AGENTS.md" not in table.split("\n\n", 1)[0]

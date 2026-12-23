@@ -11,7 +11,7 @@ not committed" under the Harness protocol for why, for what it costs, and for ho
 
 `collaborating-with-amicus` is a new skill: there is no prior version of it to diff against, and no
 git blob predates it the way the sibling `collaborating-with-codex` scenarios cite one. The baseline
-for every scenario here is **"no amicus skill installed"** — the model has amicus's 18 MCP tools
+for every scenario here is **"no amicus skill installed"** — the model has amicus's MCP tools
 available (their own descriptions are always visible in the tool catalog, independent of any skill)
 but neither `SKILL.md` nor its references are loaded.
 
