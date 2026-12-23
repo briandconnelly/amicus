@@ -66,13 +66,14 @@ failed amicus response, a failed resource read or a host's denial, and before pa
   amicus reports correctly, is not an amicus defect. Quote that code, `fingerprint`,
   `server_version` and the failure's correlation id: a tool result's `meta.job_id` when it
   carries one, else its `error.request_id`, and a resource-read failure's
-  `error.data.request_id`, which has no job. Never quote a resource-read failure's numeric
-  JSON-RPC `error.code`, which depends on the protocol era; treat `error.message`,
-  `error.details` and `repair.alternative` like the answer, because a backend's own error text
-  can echo what you sent. The issue tracker is public, so what you supplied and what the
-  backend returned travel to the maintainer only if the user chooses to send them. A suspected
-  security vulnerability is not offered for that tracker at all: point the user to private
-  vulnerability reporting, as the repository's `SECURITY.md` describes.
+  `error.data.request_id`, which has no job.
+- **Never quote a resource-read failure's numeric JSON-RPC `error.code`, which depends on the
+  protocol era, in that report.**
+- **Treat `error.message`, `error.details` and `repair.alternative` on any failure like a
+  backend's answer in that report**: a backend's own error text can echo what you sent. The issue tracker is public, so what you supplied and what the backend returned travel
+  to the maintainer only if the user chooses to send them.
+- **Point the user to private vulnerability reporting, as the repository's `SECURITY.md`
+  describes, for a suspected security vulnerability; never offer the public tracker for one.**
 
 ## The error envelope
 
@@ -94,7 +95,8 @@ database, while `scope=branch` and `working_tree` read the rooted checkout's own
 tree. `scope=commit` shows one commit's change set, so for several commits either review each, or
 print an unreferenced commit holding them all, `git commit-tree '<tip>^{tree}' -p <base> -m <msg>`
 run in the worktree, and pass its sha. Uncommitted worktree changes are unreachable from the
-rooted checkout, which is why the last two rules above put committing them to the user. A consult
+rooted checkout, which is why the rules above "Never commit a worktree's uncommitted changes" and
+"When a confirmed worktree's changes are uncommitted" put committing them to the user. A consult
 with the diff pasted in instead loses the structured review.
 
 `repair.next_step` is symbolic and closed. The ones you will meet most:
@@ -201,8 +203,8 @@ stop, never as a ceiling. pi has no cap unless one is passed or `AMICUS_PI_MAX_B
 set, and a capped pi run is also stopped when a call's cost was not reported by the provider:
 by default the cap never runs on pi's own estimate, so such a stop can report an estimated
 `cost_usd` below the cap. Passing `backend_options.budget_basis: "estimate"` lets the cap count
-pi's own price for such a call, a weaker measure because the price table can be wrong; [choosing a
-backend](choosing-a-backend.md) → Rules says who may choose it. The stop's message names the basis it measured on, and
+pi's own price for such a call, a weaker measure because the price table can be wrong; [pi routes
+and models](pi-routes-and-models.md) → Rules says who may choose it. The stop's message names the basis it measured on, and
 `meta.backend_details.budget_basis` carries it. An unverifiable stop is not an overspend:
 raising `max_budget_usd` cannot help it. `cost_source` describes the figures reported and the
 basis what the cap trusted, so the two can differ.

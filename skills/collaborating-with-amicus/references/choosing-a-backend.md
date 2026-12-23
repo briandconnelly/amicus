@@ -8,108 +8,74 @@ actually see the evidence the task needs**.
 
 ## Rules
 
-SKILL.md → Binding rules → Required reading sends you here before proposing or making a paid call routed to `pi`, before choosing among several routes, and before a call that needs the backend to read
-files, sets `backend_options`, or that the user limited to the text you supply. Eligibility, the routing procedure and model-diversity claims
+SKILL.md → Binding rules → Required reading sends you here before comparing eligible routes
+when more than one is left, or weighing a candidate model; before using a provider's catalog or
+search tool; before deciding whether a standing route still applies;
+and before proposing or making a call that needs the backend to read files, sets `backend_options`, or that the user
+limited to the text you supply. Eligibility, the routing procedure and model-diversity claims
 are governed by SKILL.md → Binding rules → Discovery, Routing and Composed workflows, the
 `access` and `config_mode` decision by Scope and inputs, and data exposure by Data
 exposure; they are not restated here. These are this file's own:
 
-- **Before a model-only request falls back to `pi`, name `pi`, the exact model, the provider
-  its prefix names (which may be a router), what the call will send, and its containment, and
-  wait for the user's authorization, even when it is the only eligible route.** Containment
-  means pi has no OS sandbox and its read tools can reach outside the workspace; for a delegate,
-  add shell and writes with no network block. Authorization is the user's explicit choice of
-  that route — naming `pi` with the provider, giving the exact `provider/id`, or accepting the
-  disclosed proposal — and covers that call as disclosed. Reuse it only where the user made it
-  standing, for this session unless they said longer, and ask again when the provider, the verb
-  or what is sent changes. Approval for a consult does not cover a delegate. An earlier call
-  through `pi`, an installed backend or a configured model is not authorization.
-- **Disclose what a `pi` proposal will send as the text of every free-text field the call
-  passes, the brief active-workflows → Rules requires included, and dispatch exactly that
-  text once authorized.** A brief is provider-bound text the host wrote, so a proposal that
-  says only the user's question is sent while a brief wraps it misstates the call; a brief
-  changed after authorization is a change in what is sent. Never add that nothing else is
-  sent: what pi reads with its own tools goes to the same provider.
 - **When the user limits a call to the text you supply, no route can promise it: offer the
   one that comes closest, name what it still loads, and call only once the user accepts
   that; otherwise make no call.** A provider can receive four things: the free-text fields
   you pass, the diff or files amicus gathers (a review's scope, a consult's `context_paths`),
-  what the backend reads with its own tools, and what its CLI loads unasked. `codex` and `pi`
-  always carry read tools, so neither is offered under that limit, whatever the user
-  approved. `claude` comes closest, with `access: "toolless"` and `config_mode` `"safe"` or
-  `"bare"` together, on a call that gathers nothing: under `inherit` or `scoped` it loads
-  the workspace's `CLAUDE.md` and settings, hooks included. Even under `safe` or `bare`,
-  the hooks of managed plugins still run, under `safe` admin-managed settings still apply
-  too, and a hook can add
+  what the backend reads with its own tools, and what its CLI loads unasked. Where the closest
+  route is not ready, say that no route is, and let the user widen the limit or drop the call.
+- **Under that limit, never offer `codex` or `pi`.** `codex` and `pi` always carry read
+  tools, so neither is offered under that limit, whatever the user approved.
+- **Under that limit, offer `claude` only with `access: "toolless"` and `config_mode`
+  `"safe"` or `"bare"` together, on a call that gathers nothing.** `claude` comes closest,
+  with those settings: under `inherit` or `scoped` it loads the workspace's `CLAUDE.md` and
+  settings, hooks included.
+- **Name what that route still loads.** Even under `safe` or `bare`, the hooks of managed
+  plugins still run, under `safe` admin-managed settings still apply too, and a hook can add
   content, so say so. `implicit_context` on `amicus_backends(detail="full")` states that
   residue for each mode; where a deployment's report omits it, this rule holds against that
-  report. Under the limit, pass only the text the user approved, in one field:
-  this overrides active-workflows → Rules, "Write a brief that stands on its own" and "State
-  what you believe", so write no brief, and show verbatim, for approval, any word you would
-  add. Where that route is not ready, say that no route is, and let the user widen the
-  limit or drop the call.
+  report.
+- **Under that limit, pass only the text the user approved, in one field:** this overrides
+  active-workflows → Rules, "Write a brief that stands on its own" and "State what you
+  believe", so write no brief, and show verbatim, for approval, any word you would add.
 - **Order the eligible routes for a request that names neither a harness nor a model, and
-  take the first: a route whose model family is established as different from the model you
-  are running as, before one whose family is the same or unverified; then a route that runs
-  its harness's own default model — the harness's default, or its `AMICUS_*_MODEL` such as
-  `AMICUS_PI_MODEL` — before one that needs a model you pick; then, as the tie-break, the
-  order `amicus_backends` lists the backends in, and, among models on one harness, the first
-  exact slug in `amicus_models` slug order.** Eligible means ready, supporting the verb, not
-  excluded by the user or the project, and meeting any constraint the task states (price,
-  context, tool support); a quality ranking may propose candidates but never reorders them.
-  The order names the route to recommend; when the routes still left differ in spend,
-  exposure, containment or verb, ask once, recommending it. A route's family is established
-  only by evidence of its resolved model, such as a `pi` `provider/id` whose prefix names the
-  vendor; a harness alone does not establish it, because an operator can point `codex` at
-  another provider. A route that needs a model you pick has no resolved model before you
-  pick one: rank it as unverified in the first step, whatever `amicus_models` lists, and do
-  not search a listing for a different family unless the request asks for one, which makes
-  it a constraint the task states. Record an unverified family as unverified.
+  take the first:**
+  1. a route whose model family is established as different from the model you are running
+     as, before one whose family is the same or unverified;
+  2. then a route that runs its harness's own default model — the harness's default, or its
+     `AMICUS_*_MODEL` such as `AMICUS_PI_MODEL` — before one that needs a model you pick;
+  3. then, as the tie-break, the order `amicus_backends` lists the backends in, and, among
+     models on one harness, the first exact slug in `amicus_models` slug order.
+
+  Eligible means ready, supporting the verb, not excluded by the user or the project, and
+  meeting any constraint the task states (price, context, tool support); a quality ranking
+  may propose candidates but never reorders them. The order names the route to recommend;
+  when the routes still left differ in spend, exposure, containment or verb, ask once,
+  recommending it.
+- **Establish a route's model family only from evidence of its resolved model**, such as a
+  `pi` `provider/id` whose prefix names the vendor; a harness alone does not establish it,
+  because an operator can point `codex` at another provider. A route that needs a model you
+  pick has no resolved model before you pick one: rank it as unverified in the first step,
+  whatever `amicus_models` lists, and do not search a listing for a different family unless
+  the request asks for one, which makes it a constraint the task states. Record an unverified
+  family as unverified.
 - **Ask which route to take once per choice, not once per request.** Where the user made
   their answer standing ("use codex for second opinions"), or a project instruction names a
   route for such requests, take that route without asking again, for this session unless
   they said longer, and say that you are. Ask again when the harness, the model, the
   provider, the containment or the verb would differ from what they chose, or when the call
   would send a kind of content they did not choose, such as repository files where they
-  approved a question; a new question of the same kind is covered. On a `pi` route the authorization rule above
-  governs instead, and it is stricter: it asks again when what is sent changes. An
-  answer given for one request is not standing, and a standing route is not consent to a
+  approved a question; a new question of the same kind is covered. On a `pi` route the authorization rule in
+  pi-routes-and-models.md → Rules governs instead, and it is stricter: it asks again when what
+  is sent changes. An answer given for one request is not standing, and a standing route is not consent to a
   call the user did not ask for, which SKILL.md → Binding rules → Spend governs.
 - **Never spend a paid call to break a tie** between backends, or between models on one
   backend, that are equally suitable.
-- **For `pi`, pass `model` as an exact `provider/id` that `amicus_models(backend="pi")` lists,
-  or, when that listing is `truncated`, one past its cut that you know exactly, unless
-  `AMICUS_PI_MODEL` is set and is the model you mean.** pi checks the exact model and its
-  `reasoning_effort` pre-spend either way, and refuses one it cannot resolve.
-- **For a `pi` model whose row lists only `off`, pass `reasoning_effort: "off"` explicitly.**
-  It is a non-thinking model: amicus refuses any other value pre-spend, and omitting it inherits
-  `AMICUS_PI_REASONING_EFFORT`.
-- **Put the project's constraints in a `pi` brief yourself.** pi runs with
-  `--no-context-files`, so it loads no `AGENTS.md`.
-- **Never trial a candidate `pi` model outside amicus**, through a provider's inference API
-  or any other tool that runs a model.
 - **Never put the user's text into a provider's catalog or search tool.**
-- **Never use the content route of OpenRouter's `openrouter-generations` skill for an amicus
-  call.** It returns the stored prompt, which is the prompt amicus sent, and printing it puts
-  a prompt input into the host's transcript.
 - **Take a candidate's price from its row's `pricing` or from its provider's catalog, and its
   other terms from that catalog, each as read in this session, never from memory**, and say
   which facts you could not establish rather than supplying them.
 - **Read `context_tokens` and `max_output_tokens` as a screen with headroom, never as proof a
   call fits, and never read a `null` as evidence that it does.**
-- **Before a capped `pi` call, warn the user when the cap may not be measurable, and offer
-  the alternatives before spending.** A call is capped when it passes `max_budget_usd` or
-  `amicus_backends` reports a `max_budget_usd` default for `pi`. Warn when an earlier call on
-  the same model returned `cost_source: "estimate"` or a `null` `cost_usd`: on the `provider`
-  basis the run may stop as unverifiable after one model call. Offer `budget_basis:
-  "estimate"`, a model whose provider reports its cost (OpenRouter does), or no cap.
-- **Pass `backend_options.budget_basis: "estimate"` only when the user chose it for the call
-  or a standing instruction allows it, and never to get past an unverifiable stop.** It makes
-  pi's cap trust pi's own price table, a weaker guarantee than the provider-reported cost the
-  default `provider` basis requires.
-- **Report a `meta.usage.cost_usd` whose `cost_source` is `"estimate"` as including estimated
-  figures, never as what was billed.** It can mix provider-reported and price-table costs on
-  either basis and on uncapped runs.
 
 ## Worked routes
 
@@ -130,115 +96,6 @@ Worked examples, each after `amicus_backends(detail="full")`:
 | "ask codex to use `<provider>/<id>`", and that listing does not show the id | no call yet: say the `codex` listing does not confirm the pair; where `amicus_models(backend="pi")` lists that exact id and `pi` supports the verb, offer `pi` with it, naming its provider and containment, and proceed only on the user's choice; where it does not, report that no confirmed route exists |
 | "get a second opinion", with `codex`, `claude` and `pi` ready, `AMICUS_PI_MODEL` unset, and you running as an Anthropic model | recommend `codex` on its default model. Neither default model is reported, so no family is established, and `pi` has no resolved model until one is picked, whatever `amicus_models(backend="pi")` lists, so step 1 separates nothing; `codex` and `claude` both run their default model while `pi` would need one you pick, so step 2 leaves those two; and `codex` is listed first, so the tie-break decides. Say so, and record diversity as unverified. `claude` and `pi` still differ in exposure or containment, so ask once, recommending `codex` |
 | "use Kimi K3" | no native harness, so propose `pi` with a listed `provider/id` for that model, naming its provider and containment, and proceed only once the user authorizes it |
-
-## Choosing among pi's listed models
-
-`amicus_models(backend="pi")` can list several hundred rows, and amicus does not rank them. When
-the user named a model, SKILL.md → Binding rules → Routing has already chosen the route, and says when it needs the user's authorization; this section is
-for the request that names none ("a cheap second opinion", "something that is not you").
-
-What the listing establishes, and what it does not:
-
-| Question | Source |
-| --- | --- |
-| Which exact `provider/id` pi can call, the efforts amicus accepts for it, and the levels pi's catalog says it maps | the row's `slug`, `supported_reasoning_efforts` and `advertised_reasoning_efforts` |
-| Roughly how much the model accepts and can return | the row's `context_tokens` and `max_output_tokens` |
-| Where the prompt goes | the `provider/` prefix, which may be a router rather than the model's vendor, unless pi's `models.json` overrides that provider's `baseUrl` |
-| What pi's catalog says the model costs | the row's `pricing`, in USD per million tokens |
-| Rate limits, retention terms, how good the model is at the task | the provider's own catalog; amicus carries none of it |
-
-- **Token limits may be approximate on `pi`.** They are pi's exact figures when its catalog
-  answered amicus's second probe, and a row does not say whether it did. Otherwise they are
-  read from a display pi prints rounded, so a value in the
-  thousands is within about 50 tokens of pi's own figure and one in the millions within about
-  50,000. What a call sends is more than the text supplied: amicus's framing, the gathered
-  diff, files pi reads for itself, and the answer all count against the same limits.
-  `amicus_review_changes_dry_run` and `amicus_consult_dry_run` report a call's `prompt_bytes`
-  for free, in bytes rather than tokens. `null` is unknown, neither zero nor unlimited, and other backends report `null`
-  today.
-- **A row's `pricing` is a snapshot of pi's cached catalog, not a quote.** `input`, `output`,
-  `cache_read` and `cache_write` are USD per million tokens. Each entry of `tiers` replaces
-  them for the whole request once its input, counting cached tokens read and written as well
-  as uncached ones, exceeds that entry's `input_tokens_above`, the highest such entry
-  applying. `null` is unknown, never free: pi reports an unpriced model
-  and a free one alike, and other backends report `null`. What a call cost is
-  `meta.usage.cost_usd`; `meta.usage.cost_source` says whether the provider reported it
-  (`provider`) or pi priced it from this same table (`estimate`). pi asks for the model's whole
-  `max_output_tokens` on every call, so a prepaid provider refuses a call unless the balance
-  covers that many tokens at the output rate that applies to the request: `pricing.output`,
-  or a tier's `output` when the input exceeds its threshold.
-- **What pi's cap can measure depends on its basis.** On the default `provider` basis, a call
-  whose provider reported no cost leaves the spend unmeasured, so a capped run is stopped as
-  unverifiable before any further model call; a run that finishes in one call still returns its
-  answer. On `estimate`, such a call counts at pi's own price instead, and only a call with
-  neither a provider figure nor a positive pi price stops the run. A `null` `pricing` row
-  means pi may price the model at zero, which counts as unknown, or only that the catalog
-  carried no usable price: either way it is no evidence that an estimate will be available.
-  An earlier call's `cost_source: "estimate"` or `null` `cost_usd` on the same model is the
-  best warning available, since the provider then reported no cost for at least one call.
-- **An effort a row lists is advertised, not guaranteed.** A thinking model's
-  `supported_reasoning_efforts` is pi's whole vocabulary, the set amicus accepts pre-spend.
-  `advertised_reasoning_efforts` narrows it to the levels pi's catalog says the model maps,
-  read by pi's own rule and never checked pre-spend: `[]` means the model maps none, so pass no
-  `reasoning_effort`, and `null` means unknown, so fall back to `supported_reasoning_efforts`.
-  It is a snapshot of pi's catalog, not a provider's answer. Where the model lacks the level
-  passed, pi runs another, searching upward from it and then downward, and the result says so
-  on `meta.security_warnings`. An omitted `reasoning_effort` inherits
-  `AMICUS_PI_REASONING_EFFORT`, else pi's own default, which no amicus surface reports. An
-  explicit one avoids that unreported default. It selects a level; it caps neither tokens nor
-  cost.
-- **Narrow the listing with `query` rather than reading it whole.** For "a model under a
-  price with at least this much context", call
-  `amicus_models(backend="pi", query={"slug_prefix": "openrouter/", "max_output_price": 2,
-  "min_context_tokens": 128000, "sort_by": "output_price", "limit": 10})`. A price bound
-  compares the highest rate across the base rate and every tier, an unknown price or context
-  never passes a bound, and `selection` counts what each test excluded. The result is a
-  catalog filter and ranks nothing by quality. A filtered or limited result never shows a
-  model unavailable: a model can be unpriced, cut by `limit` (`omitted_by_limit`), or past the
-  scan (`truncated`), and pi still checks an exact `provider/id` before spending.
-- **Find a named model with `slug_contains`, then copy its slug exactly.** A model's name sits
-  in the middle of a `provider/id` slug, so a prefix guess misses it:
-  `amicus_models(backend="pi", query={"slug_contains": "kimi-k3"})` lists rows such as
-  `openrouter/moonshotai/kimi-k3`, whose `slug` is the exact value for `model` or
-  `AMICUS_PI_MODEL`. `query` is an object and each filter in it is non-empty: for the
-  unfiltered listing omit `query`, never pass an empty `slug_prefix` or a bare string.
-- **A catalog describes; it does not rank.** A provider's listing gives advertised
-  specifications and prices, which can separate candidates against what the task needs (a
-  narrow mechanical review needs less than an architectural question). It does not establish
-  how well a model does the task, and it can leave several candidates tied. Whether a paid
-  call may settle a tie is the first rule above.
-- **Rank by quality from a source that reads metadata, never one that runs inference.** For
-  an `openrouter/` model, OpenRouter's published agent skills ([`OpenRouterTeam/skills`](https://github.com/OpenRouterTeam/skills)) include
-  `openrouter-benchmarks`, which ranks models from third-party benchmark scores, and
-  `openrouter-models`, which adds provider latency, uptime and supported parameters; both read
-  catalog data and send no prompt. A ranking proposes candidates only: keep one only where
-  `amicus_models(backend="pi")` lists its id as `openrouter/<id>`, and quote prices from this
-  session's output, never from memory. Prefer a candidate that supports tool calls, since pi
-  gives the model read tools, and write tools on a delegate.
-- **What a call cost is `meta.usage.cost_usd` first.** `null` there is unknown, not zero, and
-  `cost_source: "estimate"` marks a price-table figure, not a billed one. On pi,
-  `model_calls`, `tool_calls`, `compactions` and `peak_input_tokens` show the agent loop's
-  shape: input far above output with many model calls is the loop resending its context. For
-  totals, OpenRouter's `openrouter-analytics` skill reports usage and spend from a management
-  key, which a regular key cannot use; a total covers whatever the chosen filters select, which
-  includes other traffic on the same account or key, so attribute it to amicus calls only where
-  a filter isolates them. For one generation's cost, latency or routing, use the metadata route
-  of OpenRouter's `openrouter-generations` skill.
-- **Trialling a candidate is not a free comparison.** A call to a provider's own inference
-  API or tool spends outside the cap declared for the decision, and sends text to a
-  destination no `amicus_backends` disclosure covers.
-- **The listing does not say which ids are aliases.** A provider may list a floating alias
-  that follows its newest model beside version-specific ids, and nothing in a row marks which
-  kind a slug is; the provider's documentation does. A version-specific id reduces drift but
-  does not guarantee the same weights or a repeatable answer.
-- **Checking an id is free.** pi refuses a model it cannot resolve before spending
-  (`invalid_model`), so an exact listed slug, or a dry run that names it, is the evidence the
-  exact-`provider/id` rule above asks for.
-- **A free-tier id is a different route.** Its rate limits and retention terms can differ
-  from the paid id's, so where both remain it is a choice between routes that differ in spend
-  or exposure, which SKILL.md → Binding rules → Routing puts to the user.
-- **Whether a candidate is a second opinion at all** is SKILL.md → Binding rules → Composed
-  workflows: by resolved model, never by vendor or backend id.
 
 ## What `amicus_backends` reports
 
@@ -373,7 +230,7 @@ Beyond the feature gate and the evidence question, amicus does not rank backends
 - **Task shape.** A broad architectural question benefits from strong general reasoning; a narrow
   mechanical review benefits more from speed and cost. `amicus_models` lists each backend's
   advertised models and reasoning-effort sets, and on `pi` their approximate token limits
-  (Choosing among pi's listed models, above).
+  ([pi routes and models](pi-routes-and-models.md) → Choosing among pi's listed models).
 - **What is usable right now.** A backend that is enabled but unauthenticated, rate limited, or
   reporting `status.warnings` is not a good choice however well suited it looks.
 - **Effects.** Approval friction follows the worst *enabled* backend, not the one you pick for

@@ -40,6 +40,8 @@ is read; the sections below explain each field they name.
 - **When you report a result, say how many paid calls the decision has used against its
   declared cap.** One requested call inside its cap of one needs no tally. An inconclusive
   optional consult is reported as such, and the work continues.
+- **Report a `meta.usage.cost_usd` whose `cost_source` is `"estimate"` as including estimated
+  figures, never as what was billed.**
 - **Preserve disagreement when you combine results, or a result with your own view.** Never
   tally votes, average confidence labels, or spend a call to manufacture agreement.
 - **Never let a backend's stated preference between candidates stand in for the decision.** It
@@ -245,6 +247,8 @@ run they name, and the run's warnings arrive on its own result.
   the tool allowlist, so a "read-only" Claude run can still execute them.
 - `meta.compat_warnings` — the backend CLI drifted from the version amicus was verified against.
   Findings are still returned; their reliability is not vouched for.
+- `meta.usage.cost_usd` — the run's cost; null is unknown, not zero. `cost_source` is `provider`
+  when the provider reported all of it, `estimate` when the harness priced any part itself.
 - `meta.context_summary` — files changed and lines added/removed for the gathered input.
 
 ## Semantics: why `diffstat` is not a checksum

@@ -20,6 +20,25 @@ per-change, as its own lead says.
 
 ## [Unreleased]
 
+### Changed
+
+- The `collaborating-with-amicus` skill's rules for `pi` routes and models have their own
+  reference, `pi-routes-and-models.md`, read before weighing, proposing or making a paid call
+  whose route is `pi`, before a dry run of one that sets `backend_options`, and before looking
+  up an amicus call's generation at its provider.
+  `choosing-a-backend.md` keeps route order, the supplied-text limit, the ask-once rule, the
+  tie-break and the rules for reading a candidate model's price, limits and provider catalog.
+  It is now also read before weighing a single candidate model, before using a provider's
+  catalog or search tool, before deciding whether a standing route still applies, and before proposing, not only making, a call that needs the
+  backend to read files itself, that sets `backend_options`, or that the user limited to the
+  supplied text.
+- The rule that an estimated `cost_usd` is never reported as what was billed moves to
+  `reading-results.md`, so it is read with every result, whichever backend produced it, and
+  that file now explains `cost_usd` and `cost_source`.
+- Three long rules in that skill are split so each obligation has its own lead: the
+  supplied-text limit (five rules), route ordering (two) and where a defect is reported
+  (four). No obligation was added or removed.
+
 ### Fixed
 
 - The `collaborating-with-amicus` skill's recipe for validating a delegate's diff takes the

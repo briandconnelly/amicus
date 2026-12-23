@@ -618,7 +618,7 @@ def test_the_routing_rule_binds_before_the_verb_is_chosen():
             next(r for r in _BACKENDS_REF.splitlines() if r.startswith("| " + example))
         ), example
     assert "named before the call" not in procedure
-    pi_rules = _reference_rules("choosing-a-backend.md")
+    pi_rules = _reference_rules("pi-routes-and-models.md")
     for obligation in (
         "wait for the user's authorization, even when it is the only eligible route.**",
         "Approval for a consult does not cover a delegate.",
@@ -674,8 +674,9 @@ def test_pi_eligibility_is_model_aware():
 
 
 def _pi_model_section() -> str:
-    section = _BACKENDS_REF.partition("\n## Choosing among pi's listed models\n")[2]
-    assert section, "choosing-a-backend.md has no `## Choosing among pi's listed models`"
+    text = (_SKILL / "references" / "pi-routes-and-models.md").read_text(encoding="utf-8")
+    section = text.partition("\n## Choosing among pi's listed models\n")[2]
+    assert section, "pi-routes-and-models.md has no `## Choosing among pi's listed models`"
     return section.split("\n## ", 1)[0]
 
 
@@ -764,8 +765,10 @@ def test_candidate_models_are_never_trialled_outside_amicus():
     # Each obligation is asserted inside the Rules block, which Required reading makes a pi
     # route read. The section below it explains and binds nothing; no test can recognize
     # every misplaced instruction, so that boundary stays a matter for review.
-    rules = _flat(_reference_rules("choosing-a-backend.md"))
+    rules = _flat(_reference_rules("pi-routes-and-models.md"))
     assert "**Never trial a candidate `pi` model outside amicus**" in rules
+    # The rest bind for a candidate on any harness, so they live where weighing one loads.
+    rules = _flat(_reference_rules("choosing-a-backend.md"))
     assert "**Never put the user's text into a provider's catalog or search tool.**" in rules
     assert "as read in this session, never from memory**" in rules
     # amicus_models carries pi's catalog price since #554, so the rule must name the row as
@@ -782,8 +785,9 @@ def test_the_tie_break_rule_covers_models_on_one_backend():
         "**Never spend a paid call to break a tie** between backends, or between models on "
         "one backend, that are equally suitable." in rules
     )
-    assert "Whether a paid call may settle a tie is the first rule above." in _flat(
-        _pi_model_section()
+    assert (
+        "Whether a paid call may settle a tie is governed by choosing-a-backend.md → Rules, "
+        "which forbids it." in _flat(_pi_model_section())
     )
 
 
@@ -792,7 +796,8 @@ def test_the_pi_model_section_points_at_the_owners_it_does_not_restate():
     # A free-tier id is Routing's question, asked when routes differ; this file adds no rule.
     assert "differ in spend, exposure, containment or verb" in _flat(_rules_section("Routing"))
     assert "which SKILL.md → Binding rules → Routing puts to the user" in section
-    assert "free-tier" not in _reference_rules("choosing-a-backend.md")
+    for name in ("choosing-a-backend.md", "pi-routes-and-models.md"):
+        assert "free-tier" not in _reference_rules(name), name
     # Diversity keeps one owner: the section points at it and restates no vendor rule.
     assert "by resolved model, never by vendor or backend id" in section
 
@@ -971,7 +976,7 @@ def test_every_reference_rules_block_is_required_reading():
     owners = sorted(
         p.name for p in _SKILL.glob("references/*.md") if "\n## Rules\n" in p.read_text("utf-8")
     )
-    assert len(owners) == 10, f"control: every reference owns a Rules block, found {owners}"
+    assert len(owners) == 11, f"control: every reference owns a Rules block, found {owners}"
     for name in owners:
         if name in composed:
             continue
@@ -982,6 +987,110 @@ def test_every_reference_rules_block_is_required_reading():
     for name in composed:
         [row] = [line for line in _SKILL_MD.splitlines() if f"(references/{name})" in line]
         assert row.startswith("| "), f"{name} is not routed from the route table"
+
+
+# pi's route and model rules load on their own trigger,
+# so each rule has one owner and each owner's trigger names the decision it governs.
+_PI_OWNED = (
+    "**Before a model-only request falls back to `pi`",
+    "**Disclose what a `pi` proposal will send",
+    "**For `pi`, pass `model` as an exact `provider/id`",
+    "**For a `pi` model whose row lists only `off`",
+    "**Put the project's constraints in a `pi` brief yourself.**",
+    "**Never trial a candidate `pi` model outside amicus**",
+    "**Never use the content route of OpenRouter's `openrouter-generations` skill",
+    "**Before a capped `pi` call, warn the user",
+    '**Pass `backend_options.budget_basis: "estimate"` only when',
+)
+_BACKEND_OWNED = (
+    "**When the user limits a call to the text you supply",
+    "**Under that limit, never offer `codex` or `pi`",
+    "**Under that limit, offer `claude` only with",
+    "**Name what that route still loads",
+    "**Under that limit, pass only the text the user approved",
+    "**Order the eligible routes for a request that names neither",
+    "**Establish a route's model family only from evidence",
+    "**Ask which route to take once per choice",
+    "**Never spend a paid call to break a tie**",
+    # Not `pi`'s alone: each binds whenever any candidate model is weighed, whatever its harness.
+    "**Never put the user's text into a provider's catalog or search tool.**",
+    "**Take a candidate's price from its row's `pricing`",
+    "**Read `context_tokens` and `max_output_tokens` as a screen",
+)
+
+
+def test_each_routing_rule_has_exactly_one_owner():
+    # Every reference's Rules block, not the two routing ones alone: a copy anywhere else is a
+    # second authoritative statement that can drift.
+    blocks = {p.name: _flat(_reference_rules(p.name)) for p in _SKILL.glob("references/*.md")}
+    for owner, leads in (
+        ("pi-routes-and-models.md", _PI_OWNED),
+        ("choosing-a-backend.md", _BACKEND_OWNED),
+    ):
+        for lead in leads:
+            assert [n for n, rules in blocks.items() if _flat(lead) in rules] == [owner], lead
+        assert len(_bullets(_reference_rules(owner))) == len(leads), owner
+
+
+def test_each_routing_reference_is_read_before_the_decision_it_governs():
+    bullets = [_flat(b) for b in _bullets(_rules_section("Required reading"))]
+    pi = next(b for b in bullets if "(references/pi-routes-and-models.md)" in b)
+    assert "→ Rules before weighing, proposing or making a paid call whose route is `pi`" in pi
+    assert "cost" not in pi
+    # A free preview passes `budget_basis` too, and its rule needs the user's choice.
+    assert "before a dry run of one that sets `backend_options`" in pi
+    assert "before looking up an amicus call's generation at its provider" in pi
+    backend = next(b for b in bullets if "(references/choosing-a-backend.md)" in b)
+    assert "whose route is `pi`" not in backend
+    assert "before comparing eligible routes when more than one is left" in backend
+    # A single `pi` candidate is weighed with no second route to compare it with, and the
+    # price, limits and catalog rules bind there too.
+    # The catalog ban binds a terms lookup for a model already settled, too.
+    assert (
+        "or weighing a candidate model; before using a provider's catalog or search tool;"
+    ) in backend
+    assert "a route the user or the project made standing still applies" in backend
+    # Proposing, not only calling: the rule forbids offering `codex` or `pi` under the limit.
+    assert (
+        "before proposing or making a call that needs the backend to read files itself, "
+        "that sets `backend_options`, or that the user limited to the text you supply"
+    ) in backend
+
+
+def test_the_workflow_reads_the_routing_references_before_resolving_the_route():
+    # Step 4 alone put every read after the route was resolved, too late for the rules that
+    # decide the route.
+    workflow = _flat(_SKILL_MD.partition("\n## Shared workflow\n")[2].split("\n## ", 1)[0])
+    step = workflow.partition("2. ")[2].partition("3. ")[0]
+    assert "Routing" in step and "the routing references Required reading names" in step
+
+
+def test_the_pi_reference_does_not_call_the_slug_proof_of_the_destination():
+    # pi's models.json can point a provider at another endpoint, which no slug shows.
+    text = (_SKILL / "references" / "pi-routes-and-models.md").read_text(encoding="utf-8")
+    assert "unless pi's `models.json` overrides" in _flat(text.partition("\n## Rules\n")[0])
+
+
+def test_the_model_ranking_prose_links_the_price_rule_instead_of_restating_it():
+    section = _flat(_pi_model_section())
+    assert "prices follow choosing-a-backend.md → Rules" in section
+    assert "never from memory" not in section
+
+
+def test_the_cost_fields_are_explained_where_every_result_is_read():
+    section = _flat(_section("Meta fields that change"))
+    for fact in ("`meta.usage.cost_usd`", "`provider`", "`estimate`", "unknown, not zero"):
+        assert fact in section, fact
+
+
+def test_an_estimated_cost_is_labelled_wherever_a_result_is_read():
+    # claude marks its own cost an estimate, so the rule cannot live in pi's reference: the
+    # one file every result read loads is reading-results.md.
+    lead = '**Report a `meta.usage.cost_usd` whose `cost_source` is `"estimate"` as including'
+    rules = _flat(_reference_rules("reading-results.md"))
+    assert lead in rules and "never as what was billed.**" in rules
+    for name in ("pi-routes-and-models.md", "choosing-a-backend.md"):
+        assert lead not in _flat(_reference_rules(name)), name
 
 
 def test_a_free_failure_and_a_host_denial_reach_the_error_rules():
@@ -1052,15 +1161,26 @@ _BODY_CEILING = 19_100
 # Raised from 48_964 for the Required reading trigger that sends a call the user limited to
 # the supplied text to choosing-a-backend.md, where the rule itself lives, and for the
 # Discovery clause that lets that rule hold against `implicit_context` (review of #763).
-_PLAIN_CONSULT_CEILING = 49_040
+# Raised from 49_040 for the rule that an estimated cost is never reported as billed, moved
+# into reading-results.md: claude marks its cost an estimate too, and that file is the one
+# every result read loads. The alternative, a trigger sending every cost report to pi's
+# reference, cost a plain consult 13 KB instead.
+# Raised from 49_140 for the two lines in reading-results.md that explain `cost_usd` and
+# `cost_source`, which that rule names and a `claude` consult could read nowhere (#791 review).
+_PLAIN_CONSULT_CEILING = 49_400
 # Regrowth guards like the two above, one per reference: each is that file's size when the
 # guard was written, rounded up to the next 500 bytes. Raise one only with a reason beside it.
 _REFERENCE_CEILINGS: dict[str, int] = {
     "active-workflows.md": 10_000,
     "blind-comparison.md": 15_000,
-    "choosing-a-backend.md": 32_000,
+    # Raised from 19_000: the supplied-text and ordering rules were split into seven bullets,
+    # and each new bullet needs a bold lead that states its own obligation.
+    # Raised again from 19_500, and pi's lowered by as much from 14_000: the price, limits
+    # and catalog rules bind for a candidate on any harness, so they moved back here.
+    "choosing-a-backend.md": 20_000,
     "independent-attempt.md": 7_000,
     "options-and-errors.md": 16_000,
+    "pi-routes-and-models.md": 13_500,
     "reading-results.md": 20_500,
     "review-revise.md": 4_000,
     "reviewing-a-returned-diff.md": 17_500,
@@ -1112,18 +1232,20 @@ def test_an_unnamed_route_has_an_ordered_rule_with_a_tie_break():
     # differently. The body binds the order; the reference states it, each step pinned alone.
     routing = _flat(_rules_section("Routing"))
     for obligation in (
-        "**For a request naming neither harness nor model, take the first eligible route",
-        "and say which step chose it.**",
+        "**For a request naming neither harness nor model, take the only eligible route, or, of "
+        "several, the first in the order",
+        "and say which step, or that it was the only one, chose it.**",
         "Consent and the ask-once rule still apply.",
     ):
         assert _flat(obligation) in routing, obligation
     rules = _flat(_reference_rules("choosing-a-backend.md"))
     for step in (
         "**Order the eligible routes for a request that names neither a harness nor a model",
-        "established as different from the model you are running as",
-        "that runs its harness's own default model",
-        "the order `amicus_backends` lists the backends in, and,",
-        "among models on one harness, the first exact slug in `amicus_models` slug order.**",
+        "1. a route whose model family is established as different from the model you are "
+        "running as",
+        "2. then a route that runs its harness's own default model",
+        "3. then, as the tie-break, the order `amicus_backends` lists the backends in, and, "
+        "among models on one harness, the first exact slug in `amicus_models` slug order.",
         "a quality ranking may propose candidates but never reorders them",
         "a harness alone does not establish it",
         "ask once, recommending it.",
@@ -1132,6 +1254,36 @@ def test_an_unnamed_route_has_an_ordered_rule_with_a_tie_break():
         assert _flat(step) in rules, step
     assert "pick any ready, eligible one" not in _BACKENDS_REF
     assert '"get a second opinion"' in _BACKENDS_REF
+
+
+def test_the_split_rules_keep_each_obligation_in_a_named_bullet():
+    backend_bullets = [_flat(b) for b in _bullets(_reference_rules("choosing-a-backend.md"))]
+    options_bullets = [_flat(b) for b in _bullets(_OPTIONS_RULES)]
+    # The ask-once rule is deliberately left whole. It was 160 words until its pointer to the
+    # `pi` authorization rule had to name pi-routes-and-models.md, which made it 163.
+    ask_once = "- **Ask which route to take once per choice"
+    assert sum(b.startswith(ask_once) for b in backend_bullets) == 1
+    for bullet in backend_bullets + options_bullets:
+        cap = 163 if bullet.startswith(ask_once) else 160
+        assert len(bullet.split()) <= cap, bullet[:60]
+    [limit] = [b for b in backend_bullets if b.startswith("- **When the user limits a call")]
+    assert "call only once the user accepts that; otherwise make no call" in limit
+    assert "Where the closest route is not ready, say that no route is" in limit
+    for lead in (
+        "- **Under that limit, never offer `codex` or `pi`",
+        '- **Under that limit, offer `claude` only with `access: "toolless"`',
+        "- **Name what that route still loads",
+        "- **Under that limit, pass only the text the user approved, in one field",
+        "- **Order the eligible routes for a request that names neither a harness nor a model",
+        "- **Establish a route's model family only from evidence of its resolved model",
+    ):
+        assert any(b.startswith(_flat(lead)) for b in backend_bullets), lead
+    for lead in (
+        "- **Never quote a resource-read failure's numeric JSON-RPC `error.code`",
+        "- **Treat `error.message`, `error.details` and `repair.alternative` on any failure",
+        "- **Point the user to private vulnerability reporting",
+    ):
+        assert any(b.startswith(_flat(lead)) for b in options_bullets), lead
 
 
 def test_a_route_that_needs_a_picked_model_does_not_establish_a_family():
@@ -1167,7 +1319,8 @@ def test_a_limit_to_the_supplied_text_needs_a_route_without_read_tools():
     workflows = _flat(_reference_rules("active-workflows.md"))
     for overridden in ("Write a brief that stands on its own", "State what you believe"):
         assert overridden in rules and overridden in workflows, overridden
-    assert "Never add that nothing else is sent" in rules
+    pi_rules = _flat(_reference_rules("pi-routes-and-models.md"))
+    assert "Never add that nothing else is sent" in pi_rules
     # Copilot's review of #763: `inherit` and `scoped` load the workspace's CLAUDE.md and
     # hooks, so toolless alone does not keep the limit.
     assert '`access: "toolless"` and `config_mode` `"safe"` or `"bare"` together' in rules
@@ -1182,7 +1335,10 @@ def test_a_route_choice_is_reused_only_where_it_was_made_standing():
     assert "An answer given for one request is not standing" in rules
     # The same review: "what is sent" read literally renewed the question on every request.
     assert "a new question of the same kind is covered" in rules
-    assert "On a `pi` route the authorization rule above governs instead" in rules
+    assert (
+        "On a `pi` route the authorization rule in pi-routes-and-models.md → Rules governs instead"
+        in rules
+    )
     assert "a standing route is not consent to a call the user did not ask for" in rules
 
 
@@ -1208,7 +1364,7 @@ def test_the_verification_table_names_no_instruction_file():
 
 
 def test_the_generation_content_route_ban_is_a_rule():
-    rules = _flat(_reference_rules("choosing-a-backend.md"))
+    rules = _flat(_reference_rules("pi-routes-and-models.md"))
     assert "**Never use the content route of OpenRouter's `openrouter-generations` skill" in rules
     prose = _flat(_pi_model_section())
     assert "`openrouter-generations` skill" in prose, "control: the section still names the skill"
