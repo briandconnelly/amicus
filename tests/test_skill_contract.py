@@ -1111,7 +1111,9 @@ _PLAIN_CONSULT_CEILING = 49_040
 _REFERENCE_CEILINGS: dict[str, int] = {
     "active-workflows.md": 10_000,
     "blind-comparison.md": 15_000,
-    "choosing-a-backend.md": 19_000,
+    # Raised from 19_000: the supplied-text and ordering rules were split into seven bullets,
+    # and each new bullet needs a bold lead that states its own obligation.
+    "choosing-a-backend.md": 19_500,
     "independent-attempt.md": 7_000,
     "options-and-errors.md": 16_000,
     "pi-routes-and-models.md": 14_000,
@@ -1174,10 +1176,11 @@ def test_an_unnamed_route_has_an_ordered_rule_with_a_tie_break():
     rules = _flat(_reference_rules("choosing-a-backend.md"))
     for step in (
         "**Order the eligible routes for a request that names neither a harness nor a model",
-        "established as different from the model you are running as",
-        "that runs its harness's own default model",
-        "the order `amicus_backends` lists the backends in, and,",
-        "among models on one harness, the first exact slug in `amicus_models` slug order.**",
+        "1. a route whose model family is established as different from the model you are "
+        "running as",
+        "2. then a route that runs its harness's own default model",
+        "3. then, as the tie-break, the order `amicus_backends` lists the backends in, and, "
+        "among models on one harness, the first exact slug in `amicus_models` slug order.",
         "a quality ranking may propose candidates but never reorders them",
         "a harness alone does not establish it",
         "ask once, recommending it.",
@@ -1186,6 +1189,35 @@ def test_an_unnamed_route_has_an_ordered_rule_with_a_tie_break():
         assert _flat(step) in rules, step
     assert "pick any ready, eligible one" not in _BACKENDS_REF
     assert '"get a second opinion"' in _BACKENDS_REF
+
+
+def test_the_split_rules_keep_each_obligation_in_a_named_bullet():
+    backend_bullets = [_flat(b) for b in _bullets(_reference_rules("choosing-a-backend.md"))]
+    options_bullets = [_flat(b) for b in _bullets(_OPTIONS_RULES)]
+    # The ask-once rule is deliberately left whole. It was 160 words until its pointer to the
+    # `pi` authorization rule had to name pi-routes-and-models.md, which made it 163.
+    ask_once = "- **Ask which route to take once per choice"
+    assert sum(b.startswith(ask_once) for b in backend_bullets) == 1
+    for bullet in backend_bullets + options_bullets:
+        cap = 163 if bullet.startswith(ask_once) else 160
+        assert len(bullet.split()) <= cap, bullet[:60]
+    [limit] = [b for b in backend_bullets if b.startswith("- **When the user limits a call")]
+    assert "call only once the user accepts that; otherwise make no call" in limit
+    assert "Where that route is not ready, say that no route is" in limit
+    for lead in (
+        "- **Under that limit, never offer `codex` or `pi`",
+        '- **Under that limit, offer `claude` only with `access: "toolless"`',
+        "- **Name what that route still loads",
+        "- **Under that limit, pass only the text the user approved, in one field",
+        "- **Order the eligible routes for a request that names neither a harness nor a model",
+        "- **Establish a route's model family only from evidence of its resolved model",
+    ):
+        assert any(b.startswith(_flat(lead)) for b in backend_bullets), lead
+    for lead in (
+        "- **Never quote a resource-read failure's numeric JSON-RPC `error.code`",
+        "- **Send a suspected security vulnerability to private vulnerability reporting",
+    ):
+        assert any(b.startswith(_flat(lead)) for b in options_bullets), lead
 
 
 def test_a_route_that_needs_a_picked_model_does_not_establish_a_family():

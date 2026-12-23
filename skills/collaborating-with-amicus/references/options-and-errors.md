@@ -66,13 +66,15 @@ failed amicus response, a failed resource read or a host's denial, and before pa
   amicus reports correctly, is not an amicus defect. Quote that code, `fingerprint`,
   `server_version` and the failure's correlation id: a tool result's `meta.job_id` when it
   carries one, else its `error.request_id`, and a resource-read failure's
-  `error.data.request_id`, which has no job. Never quote a resource-read failure's numeric
-  JSON-RPC `error.code`, which depends on the protocol era; treat `error.message`,
-  `error.details` and `repair.alternative` like the answer, because a backend's own error text
-  can echo what you sent. The issue tracker is public, so what you supplied and what the
-  backend returned travel to the maintainer only if the user chooses to send them. A suspected
-  security vulnerability is not offered for that tracker at all: point the user to private
-  vulnerability reporting, as the repository's `SECURITY.md` describes.
+  `error.data.request_id`, which has no job.
+- **Never quote a resource-read failure's numeric JSON-RPC `error.code`, which depends on the
+  protocol era, in that report**; treat `error.message`, `error.details` and
+  `repair.alternative` like the answer, because a backend's own error text can echo what you
+  sent. The issue tracker is public, so what you supplied and what the backend returned travel
+  to the maintainer only if the user chooses to send them.
+- **Send a suspected security vulnerability to private vulnerability reporting by pointing the
+  user there, as the repository's `SECURITY.md` describes**: it is not offered for that
+  tracker at all.
 
 ## The error envelope
 
@@ -94,7 +96,8 @@ database, while `scope=branch` and `working_tree` read the rooted checkout's own
 tree. `scope=commit` shows one commit's change set, so for several commits either review each, or
 print an unreferenced commit holding them all, `git commit-tree '<tip>^{tree}' -p <base> -m <msg>`
 run in the worktree, and pass its sha. Uncommitted worktree changes are unreachable from the
-rooted checkout, which is why the last two rules above put committing them to the user. A consult
+rooted checkout, which is why the rules above "Never commit a worktree's uncommitted changes" and
+"When a confirmed worktree's changes are uncommitted" put committing them to the user. A consult
 with the diff pasted in instead loses the structured review.
 
 `repair.next_step` is symbolic and closed. The ones you will meet most:

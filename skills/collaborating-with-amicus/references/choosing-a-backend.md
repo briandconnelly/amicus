@@ -20,37 +20,43 @@ exposure; they are not restated here. These are this file's own:
   one that comes closest, name what it still loads, and call only once the user accepts
   that; otherwise make no call.** A provider can receive four things: the free-text fields
   you pass, the diff or files amicus gathers (a review's scope, a consult's `context_paths`),
-  what the backend reads with its own tools, and what its CLI loads unasked. `codex` and `pi`
-  always carry read tools, so neither is offered under that limit, whatever the user
-  approved. `claude` comes closest, with `access: "toolless"` and `config_mode` `"safe"` or
-  `"bare"` together, on a call that gathers nothing: under `inherit` or `scoped` it loads
-  the workspace's `CLAUDE.md` and settings, hooks included. Even under `safe` or `bare`,
-  the hooks of managed plugins still run, under `safe` admin-managed settings still apply
-  too, and a hook can add
+  what the backend reads with its own tools, and what its CLI loads unasked. Where that route
+  is not ready, say that no route is, and let the user widen the limit or drop the call.
+- **Under that limit, never offer `codex` or `pi`.** `codex` and `pi` always carry read
+  tools, so neither is offered under that limit, whatever the user approved.
+- **Under that limit, offer `claude` only with `access: "toolless"` and `config_mode`
+  `"safe"` or `"bare"` together, on a call that gathers nothing.** `claude` comes closest,
+  with those settings: under `inherit` or `scoped` it loads the workspace's `CLAUDE.md` and
+  settings, hooks included.
+- **Name what that route still loads.** Even under `safe` or `bare`, the hooks of managed
+  plugins still run, under `safe` admin-managed settings still apply too, and a hook can add
   content, so say so. `implicit_context` on `amicus_backends(detail="full")` states that
   residue for each mode; where a deployment's report omits it, this rule holds against that
-  report. Under the limit, pass only the text the user approved, in one field:
-  this overrides active-workflows → Rules, "Write a brief that stands on its own" and "State
-  what you believe", so write no brief, and show verbatim, for approval, any word you would
-  add. Where that route is not ready, say that no route is, and let the user widen the
-  limit or drop the call.
+  report.
+- **Under that limit, pass only the text the user approved, in one field:** this overrides
+  active-workflows → Rules, "Write a brief that stands on its own" and "State what you
+  believe", so write no brief, and show verbatim, for approval, any word you would add.
 - **Order the eligible routes for a request that names neither a harness nor a model, and
-  take the first: a route whose model family is established as different from the model you
-  are running as, before one whose family is the same or unverified; then a route that runs
-  its harness's own default model — the harness's default, or its `AMICUS_*_MODEL` such as
-  `AMICUS_PI_MODEL` — before one that needs a model you pick; then, as the tie-break, the
-  order `amicus_backends` lists the backends in, and, among models on one harness, the first
-  exact slug in `amicus_models` slug order.** Eligible means ready, supporting the verb, not
-  excluded by the user or the project, and meeting any constraint the task states (price,
-  context, tool support); a quality ranking may propose candidates but never reorders them.
-  The order names the route to recommend; when the routes still left differ in spend,
-  exposure, containment or verb, ask once, recommending it. A route's family is established
-  only by evidence of its resolved model, such as a `pi` `provider/id` whose prefix names the
-  vendor; a harness alone does not establish it, because an operator can point `codex` at
-  another provider. A route that needs a model you pick has no resolved model before you
-  pick one: rank it as unverified in the first step, whatever `amicus_models` lists, and do
-  not search a listing for a different family unless the request asks for one, which makes
-  it a constraint the task states. Record an unverified family as unverified.
+  take the first:**
+  1. a route whose model family is established as different from the model you are running
+     as, before one whose family is the same or unverified;
+  2. then a route that runs its harness's own default model — the harness's default, or its
+     `AMICUS_*_MODEL` such as `AMICUS_PI_MODEL` — before one that needs a model you pick;
+  3. then, as the tie-break, the order `amicus_backends` lists the backends in, and, among
+     models on one harness, the first exact slug in `amicus_models` slug order.
+
+  Eligible means ready, supporting the verb, not excluded by the user or the project, and
+  meeting any constraint the task states (price, context, tool support); a quality ranking
+  may propose candidates but never reorders them. The order names the route to recommend;
+  when the routes still left differ in spend, exposure, containment or verb, ask once,
+  recommending it.
+- **Establish a route's model family only from evidence of its resolved model**, such as a
+  `pi` `provider/id` whose prefix names the vendor; a harness alone does not establish it,
+  because an operator can point `codex` at another provider. A route that needs a model you
+  pick has no resolved model before you pick one: rank it as unverified in the first step,
+  whatever `amicus_models` lists, and do not search a listing for a different family unless
+  the request asks for one, which makes it a constraint the task states. Record an unverified
+  family as unverified.
 - **Ask which route to take once per choice, not once per request.** Where the user made
   their answer standing ("use codex for second opinions"), or a project instruction names a
   route for such requests, take that route without asking again, for this session unless
