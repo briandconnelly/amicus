@@ -175,11 +175,9 @@ bold after its number; the response contract below is written in those keys.
    then, even to a file the delegate never touched, changes the tree id, and the check is
    `not run`, as it is when the returned diff does not apply. A match covers tracked content
    and modes only, which is why a filter attribute stops the recipe rather than being trusted; and the checks you then run execute the
-   repository's own code, so validate a repository you do not trust inside a container. The
-   recipe was run on git 2.56.1 against a repository with a `post-checkout` hook, a
-   `core.fsmonitor` program, an uncommitted tracked change and `diff.external` set. The hook
-   ran under a plain `worktree add` and the fsmonitor program ran under `git apply` without
-   the overrides; neither ran under these commands.
+   repository's own code, so validate a repository you do not trust inside a container. Without
+   these overrides a `post-checkout` hook runs under a plain `worktree add` and a configured
+   fsmonitor program under `git apply` (observed on git 2.56.1).
 4. `consistency` — **Is the diff internally consistent?** Read the hunk headers against the hunk
    bodies. `diffstat` is barred as the integrity check by a rule above, and this is why:
    `diffstat` counts the whole change (`git diff --numstat`) *before* redaction, truncation and
