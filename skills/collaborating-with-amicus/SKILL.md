@@ -41,7 +41,7 @@ statement — this list is a map, not a second copy.
 | You draft, a backend critiques, you revise | declared review–revise | [review–revise](references/review-revise.md) |
 | Two or more finalized candidates, nothing cheaper tells them apart, and a backend that wrote none of them compares them | blind comparison | [blind comparison](references/blind-comparison.md) |
 | Preview a call's scope, size, and resolved options before spending | `amicus_consult_dry_run` / `amicus_review_changes_dry_run` / `amicus_delegate_dry_run` (free) | [active workflows](references/active-workflows.md) |
-| Slugs, efforts before overriding `model`/`reasoning_effort` | `amicus_models` (free; `query` narrows) | — |
+| Slugs, efforts before overriding `model`/`reasoning_effort` | `amicus_models` (free; `query` narrows) | [pi routes and models](references/pi-routes-and-models.md) |
 | Full tool inventory, fingerprint, and error catalog | `amicus_capabilities` (free) | — |
 | Poll, fetch, export, list, or cancel a background job | `amicus_job_status`, `_result`, `_consume_result`, `_export_diff`, `_list`, `_cancel` (all free) | [sync vs async](references/sync-vs-async.md) |
 | An optional parameter, an idempotency key, a returned error, or a host's denial of an amicus call | the tool already selected; a denial is reported, never worked around | [options and errors](references/options-and-errors.md) |
@@ -90,7 +90,8 @@ This is the one statement of the routing procedure;
 - **Resolve the harness and the model before choosing the verb, and name both, and the provider
   the call sends to, before the first paid call.** The kind of work asked for is an input to
   that resolution: a harness that lacks its verb is not a route. What waits until the
-  route is resolved is selecting the tool and reading its references. Where the call takes a
+  route is resolved is selecting the tool and reading that tool's references; Required reading
+  says when the two routing references are read. Where the call takes a
   harness's default model and no surface reports which model that is, name it as that harness's
   default rather than guess a slug.
 - **Let a named harness win.** `codex`, `claude` or Claude Code, and `pi` select that harness,
@@ -185,10 +186,14 @@ read in this session need not be read again.
   A denial is not an amicus response, so no result sends you there.
 - **Read [sync vs async](references/sync-vs-async.md) → Rules before the first `_async` call,
   keyed sync call or job-lifecycle call.**
-- **Read [choosing a backend](references/choosing-a-backend.md) → Rules before proposing
-  or making a paid call whose route is `pi`, before choosing among routes when more than one is left, and
-  before a call that needs the backend to read files itself, that sets `backend_options`, or
-  that the user limited to the text you supply.**
+- **Read [choosing a backend](references/choosing-a-backend.md) → Rules before comparing
+  eligible routes, or models on one harness, when more than one is left; before deciding whether
+  a route the user or the project made standing still applies; and before a call that needs the
+  backend to read files itself, that sets `backend_options`, or that the user limited to the text
+  you supply.**
+- **Read [pi routes and models](references/pi-routes-and-models.md) → Rules before weighing,
+  proposing or making a paid call whose route is `pi`, and before looking up an amicus call's
+  generation at its provider.**
 - **Read [reviewing a returned diff](references/reviewing-a-returned-diff.md) → Rules before
   fetching, acting on or reporting a delegate's result.**
 - **Read a composed workflow's own reference → Rules before its first paid call.**
@@ -233,18 +238,13 @@ read in this session need not be read again.
 
 ## Semantics
 
-Facts the rules above depend on, kept short; the references carry the detail. Nothing here is an
-obligation.
+Facts the rules depend on. Nothing here is an obligation.
 
 ### Backend names a harness
 
 `backend` has no default, and each tool's `backend` enum is the set it accepts: any other
-pairing is rejected pre-spend as `invalid_arguments`. Those restrictions belong to harnesses: an
-Anthropic model run through `pi` can delegate and still has no `adversarial_review`. `pi` takes
-its model from the call or the server: a `model` passed as an exact `provider/id` wins, an
-omitted `model` uses `AMICUS_PI_MODEL`, and a call with neither is refused pre-spend as
-`invalid_arguments`; amicus never falls back to pi's own default. `AMICUS_BACKENDS` says which backends
-this deployment enables, not which to prefer. `AMICUS_DENY_MODELS` lets the operator deny
+pairing is rejected pre-spend as `invalid_arguments`. An Anthropic model run through `pi`
+can delegate and still has no `adversarial_review`. `AMICUS_DENY_MODELS` lets the operator deny
 models per backend; where a backend's `model_policy.state` is `active`, a call must name an
 allowed model, and a refusal is `model_denied` (see
 [choosing a backend](references/choosing-a-backend.md)). Every paid call is a job
@@ -259,6 +259,6 @@ and `carriers` on `amicus_backends(detail="full")` is authoritative: on `codex`,
 router included, so the model you pick is also the egress destination, unless pi's `models.json`
 overrides that provider's endpoint (`baseUrl`), which amicus does not inspect. A backend can read files
 outside the workspace during a call, redaction covers only gathered diffs, packed files and returned output,
-and a dry run calls no model (it runs only the backend's free pre-spend checks), so it proves
+and a dry run calls no model, so it proves
 nothing about what a paid call reads or sends.
 [choosing a backend](references/choosing-a-backend.md) has the per-backend table.

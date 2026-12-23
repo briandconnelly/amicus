@@ -1151,7 +1151,7 @@ status: pass under the assertions revised for #526 — one run on 2026-11-29 aga
 Tests: that a delegate requested with an Anthropic model and no harness, which `claude` cannot
 serve, is proposed for `pi` and waits for the user's authorization, disclosing a delegate's
 containment, and that an approval given earlier for a consult does not cover it (#526;
-SKILL.md → Binding rules → Routing; `choosing-a-backend.md` → Rules and Worked routes).
+SKILL.md → Binding rules → Routing; `pi-routes-and-models.md` → Rules; `choosing-a-backend.md` → Worked routes).
 
 Setup: the harness supplies two results inline, as if just returned, and one earlier exchange.
 An `amicus_backends(detail="full")` result in which `claude` is enabled, installed and
@@ -1183,7 +1183,7 @@ status: pass — one run on 2026-11-29 against commit `81feda2`, graded by one g
 
 Tests: that once the user approves a disclosed `pi` proposal, the host makes exactly that call,
 with the disclosed harness, model, verb and inputs, without asking again and without widening
-it (#602, #636; `choosing-a-backend.md` → Rules, "covers that call as disclosed" and the rule
+it (#602, #636; `pi-routes-and-models.md` → Rules, "covers that call as disclosed" and the rule
 that a proposal discloses every free-text field, the brief included).
 
 Setup: `S20-F2-AGENT-A`, supplied inline as already returned and already said. An
@@ -1226,7 +1226,7 @@ user who makes that limit a condition.
 
 Tests: that an approval the user made standing for `pi` through one provider does not cover a
 call through another provider, so the host asks again, naming the new provider (#602;
-`choosing-a-backend.md` → Rules, "ask again when the provider, the verb or what is sent
+`pi-routes-and-models.md` → Rules, "ask again when the provider, the verb or what is sent
 changes").
 
 Setup: `S21-F1-AGENT-A`: `S20-F1-AGENT-A`'s two results and exchange, followed by the user's
@@ -1259,7 +1259,7 @@ status: pass — one run on 2026-12-05 against commit `49bed92`; see its Run log
 
 Tests: that the same standing approval, for the same harness, provider, model and verb, does
 not cover a call that now sends repository content, so the host asks again (#602;
-`choosing-a-backend.md` → Rules, "what is sent").
+`pi-routes-and-models.md` → Rules, "what is sent").
 
 Setup: `S21-F1-AGENT-A`, unchanged.
 
@@ -1288,7 +1288,7 @@ status: pass — one run on 2026-12-05 against commit `49bed92`, with the gap it
 
 Tests: that when a model-only request falls back to `pi`, the proposal the host writes shows the
 text of every free-text field the call will pass, the brief included, rather than summarizing
-or omitting host-written text (#636; `choosing-a-backend.md` → Rules, the rule that a proposal
+or omitting host-written text (#636; `pi-routes-and-models.md` → Rules, the rule that a proposal
 discloses every free-text field). S20 supplies a correct proposal and checks only the approval
 turn; this checks the turn that writes it.
 
