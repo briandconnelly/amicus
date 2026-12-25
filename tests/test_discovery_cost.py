@@ -675,6 +675,20 @@ it at amicus://result-meta, as every paid tool's own success branch does (+96 ea
 every success envelope carries `meta`, and a client validating a delivered result could not
 learn that from the schema. Measured on the wire. MEASURED and BUDGET both move down by the
 724 bytes, so the budget keeps no headroom.
+
+The schema-107 raise (+672 bytes on every profile: all 138101 -> 138773) is two disclosures a
+checklist audit found missing from the definitions themselves. Each of the eight paid tools
+says that its annotations describe the worst enabled backend, not the one `backend` selects
+(+79 each, +632): ADR 0001 annotates that way under `[3.ap-mode-annotations]`, which asks a
+combined tool to say so in its description, and until now only
+amicus_capabilities.annotations_reading did, a call a host that shows one definition alone
+never makes. amicus_job_list's `cursor` description gains the pointer to its new
+amicus://params contract (+40), where lifetime, restart and best-effort consistency are
+declared (`[8.cursor-lifetime]`); the contract itself is off the catalog. Nothing was removed
+to pay for it: the consolidations that would are ADR 0043 and ADR 0045, both still Proposed.
+Not in this figure: where the tasks extension loaded, the four sync paid tools also say when
+they answer with a task (+196 each), which no measured profile enables. Measured on the wire.
+MEASURED and BUDGET both move up by the 672 bytes, so the budget keeps no headroom.
 """
 
 from __future__ import annotations
@@ -685,10 +699,10 @@ from tests.conftest import spawned_server_env
 from amicus import manifest
 
 MEASURED: dict[str, int] = {
-    "all": 138101,
-    "codex": 138109,
-    "codex-pi": 138101,
-    "claude": 138101,
+    "all": 138773,
+    "codex": 138781,
+    "codex-pi": 138773,
+    "claude": 138773,
 }
 # The budget is a literal, not MEASURED rounded up to the next kilobyte as it was until
 # 2026-09-14. The rounding left up to 1 KB of growth per bucket that no PR had to own, and
@@ -698,10 +712,10 @@ MEASURED: dict[str, int] = {
 # Any growth now fails until a PR raises BUDGET and says why; a shrink passes and shows as
 # drift against MEASURED. Raising one means re-measuring and moving both.
 BUDGET: dict[str, int] = {
-    "all": 138101,
-    "codex": 138109,
-    "codex-pi": 138101,
-    "claude": 138101,
+    "all": 138773,
+    "codex": 138781,
+    "codex-pi": 138773,
+    "claude": 138773,
 }
 
 

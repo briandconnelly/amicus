@@ -846,7 +846,10 @@ def _destructive_sentence(reading: str) -> str:
 
 
 _CLAUDE_REASON = "Claude Code is enabled and its config modes may run workspace or managed hooks"
-_PI_REASON = "Pi is enabled and its delegate runs unsandboxed shell commands"
+_PI_REASON = (
+    "Pi is enabled and its delegate runs unsandboxed shell commands and any of its runs may "
+    "rename the workspace's .pi/commands/ at startup"
+)
 _CONFINED = "every enabled backend confines writes to a throwaway worktree"
 
 

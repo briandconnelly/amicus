@@ -475,14 +475,18 @@ def resource_not_found_code(context: object) -> int:
     return RESOURCE_NOT_FOUND_HANDSHAKE
 
 
-def resource_error(code: str, mcp_code: int, message: str, resource_uri: str | None) -> MCPError:
+def resource_error(
+    code: str, mcp_code: int, message: str, resource_uri: str | None, **repair: Any
+) -> MCPError:
     """Build the §6 JSON-RPC envelope for a resource-read failure, with code/message
     renamed machine_code/human_message ([6.rename]). Shared by ResourceErrorMiddleware
     (a read failure it observes) and any resource/template handler that needs to raise
     the same envelope itself — a handler-raised `MCPError` passes through both FastMCP's
     own read_resource and this middleware unmodified, unlike `NotFoundError` (which does
-    not subclass FastMCPError and gets masked into a generic ResourceError first)."""
-    info = make_error(code, message)
+    not subclass FastMCPError and gets masked into a generic ResourceError first). `repair`
+    is `make_error`'s repair_* keywords, for a handler whose failure has a better repair
+    than the code's table entry."""
+    info = make_error(code, message, **repair)
     info.resource_uri = resource_uri
     info.request_id = uuid4().hex
     data = serialize_error_info(info)

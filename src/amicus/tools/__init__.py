@@ -55,10 +55,10 @@ def register_all(
     from amicus.tools import consult, delegate, discovery, dry_run, jobs, review  # noqa: PLC0415
 
     registered: tuple[str, ...] = ()
-    registered += consult.register(app, settings, registry)
-    registered += review.register_review_changes(app, settings, registry)
-    registered += delegate.register(app, settings, registry)
-    registered += review.register_adversarial(app, settings, registry)
+    registered += consult.register(app, settings, registry, state.tasks_active)
+    registered += review.register_review_changes(app, settings, registry, state.tasks_active)
+    registered += delegate.register(app, settings, registry, state.tasks_active)
+    registered += review.register_adversarial(app, settings, registry, state.tasks_active)
     registered += dry_run.register(app, settings, registry)
     registered += discovery.register(app, settings, registry, state)
     registered += jobs.register(app, settings, registry)

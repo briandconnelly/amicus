@@ -103,20 +103,40 @@ def complete_backend(ref: Any, argument: Any, context: Any) -> list[str] | None:
     return [b for b in BACKEND_IDS if b.startswith(prefix)]
 
 
-def _resource_not_found(uri: str) -> MCPError:
+# A miss on a `{backend}` template lacks one value, a backend id, and resources/list
+# cannot supply it: it names the static URIs and no template instance. So the repair is the
+# lookup that returns the ids, as a complete call (`[6.repair-callable]`, ADR 0021), and the
+# native completion for the template variable beside it.
+_BACKEND_TEMPLATE_REPAIR: dict[str, Any] = {
+    "repair_next_step": "use_allowed_value",
+    "repair_tool": "amicus_backends",
+    "repair_arguments": {},
+    "repair_alternative": (
+        "Call amicus_backends for the known backend ids, or completion/complete on this "
+        "template's `backend` argument, then retry with one of them in the URI."
+    ),
+}
+
+
+def _resource_not_found(uri: str, *, backend_template: bool = False) -> MCPError:
     """A ready `resource_not_found` MCPError, raised directly rather than via
     `fastmcp.exceptions.NotFoundError`: that type does not subclass FastMCPError, so
     FastMCP's own read_resource masks a handler-raised instance into a generic
     ResourceError before ResourceErrorMiddleware ever sees it. An MCPError we build
     ourselves (via the same `middleware.resource_error` builder the middleware itself
-    uses) is passed through unmodified by both FastMCP and that middleware."""
+    uses) is passed through unmodified by both FastMCP and that middleware.
+    `backend_template` marks a miss on a `{backend}` template, which repairs to the backend
+    lookup rather than to the resource catalog."""
     try:
         from fastmcp.server.dependencies import get_context  # noqa: PLC0415
 
         code = middleware.resource_not_found_code(SimpleNamespace(fastmcp_context=get_context()))
     except RuntimeError:
         code = middleware.RESOURCE_NOT_FOUND_HANDSHAKE
-    return middleware.resource_error("resource_not_found", code, "Resource not found.", uri)
+    repair = _BACKEND_TEMPLATE_REPAIR if backend_template else {}
+    return middleware.resource_error(
+        "resource_not_found", code, "Resource not found.", uri, **repair
+    )
 
 
 def register_resources(
@@ -209,7 +229,7 @@ def register_resources(
             settings, registry, state.config_errors, backend, detail="full"
         )
         if not payload["backends"]:
-            raise _resource_not_found(f"amicus://backends/{backend}")
+            raise _resource_not_found(f"amicus://backends/{backend}", backend_template=True)
         return {**payload["backends"][0], "unavailable": payload["unavailable"]}
 
     @app.resource(
@@ -223,7 +243,7 @@ def register_resources(
     def models_resource(backend: str) -> dict[str, Any]:
         """See MODELS_TEMPLATE_DESC."""
         if backend not in BACKEND_IDS and registry.get(backend) is None:
-            raise _resource_not_found(f"amicus://models/{backend}")
+            raise _resource_not_found(f"amicus://models/{backend}", backend_template=True)
         return discovery.models_payload(registry, backend, settings)
 
     app.completion(complete_backend)
