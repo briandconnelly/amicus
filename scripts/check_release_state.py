@@ -5,10 +5,11 @@ This is the release predicate the publish workflow reads. It answers two differe
 question, and the difference matters more than the code:
 
 1. **Release-state coherence** (`check_tree`). Every version literal AGENTS.md rule 19 names
-   agrees with the version being released, `CHANGELOG.md` has exactly one dated section for
+   (plus the root Agent Plugins manifests `plugin.json` and `mcp.json`, ADR 0059) agrees with
+   the version being released, `CHANGELOG.md` has exactly one dated section for
    that version with `## [Unreleased]` above it and footer links that follow the roll,
-   `uv.lock` is current, `.mcp.json`'s pin
-   names this release's tag and that tag resolves IN THIS CHECKOUT, the marketplace pointer
+   `uv.lock` is current, `.mcp.json`'s and `mcp.json`'s pins
+   name this release's tag and that tag resolves IN THIS CHECKOUT, the marketplace pointer
    is well formed, older than this release and consistent at its tag, every tool
    and backend deprecation window (`DEPRECATED_TOOLS` in `src/amicus/tools/_meta.py`,
    `DEPRECATED_BACKENDS` in `src/amicus/backends/__init__.py`) contains this release, and no
@@ -23,12 +24,14 @@ question, and the difference matters more than the code:
    `verify` job checks out from GitHub with `fetch-depth: 0`, so the tags it sees are the
    remote's. Read a local pass as "my checkout has it", and the CI pass as "GitHub has it".
 
-   `.mcp.json`'s pin IS a version literal: it names the release being made, because a
-   plugin host installs the release tag and must launch that release's server (#117).
+   `.mcp.json`'s and `mcp.json`'s pins ARE version literals: each names the release being
+   made, because a plugin host installs the release tag and must launch that release's server
+   (#117, ADR 0059).
    Before its tag is pushed, the release tag exists only locally, which `docs/RELEASING.md`
    step 3 creates before running this. `check_marketplace` covers the marketplace pointer,
-   which names an EARLIER, internally consistent release: that pointer, not `.mcp.json`, is
-   what decides which snapshot a host installs, and it advances only after publishing.
+   which names an EARLIER, internally consistent release: for Claude Code and Codex marketplace
+   installs, that pointer—not `.mcp.json`—decides which snapshot a host installs, and it
+   advances only after publishing.
 
    `check_tree_pre_tag` runs every one of these checks except the pinned tag's existence,
    for `scripts/release.py prepare` to report on the release PR before step 3 may create
@@ -117,15 +120,20 @@ _DATED_HEADING_RE = re.compile(
 
 MARKETPLACE_PATH = ".claude-plugin/marketplace.json"
 MARKETPLACE_URL = "https://github.com/briandconnelly/amicus.git"
-PLUGIN_MANIFESTS: tuple[str, ...] = (
+_PRE_AGENT_PLUGINS_PLUGIN_MANIFESTS: tuple[str, ...] = (
     ".claude-plugin/plugin.json",
     ".codex-plugin/plugin.json",
+)
+PLUGIN_MANIFESTS: tuple[str, ...] = (
+    *_PRE_AGENT_PLUGINS_PLUGIN_MANIFESTS,
     "plugin.json",
 )
-# Agent Plugins root manifests (plugin.json, mcp.json) did not exist on releases before 0.23.0;
-# on a historical marketplace tag they are checked whenever that tag carries them.
-_OPTIONAL_ON_HISTORICAL_TAGS = frozenset({"plugin.json", "mcp.json"})
-MCP_MANIFESTS: tuple[str, ...] = (".mcp.json", "mcp.json")
+_PRE_AGENT_PLUGINS_MCP_MANIFESTS: tuple[str, ...] = (".mcp.json",)
+MCP_MANIFESTS: tuple[str, ...] = (*_PRE_AGENT_PLUGINS_MCP_MANIFESTS, "mcp.json")
+# Last published release cut before root plugin.json and mcp.json were added (ADR 0059).
+# Historical tags at or below this version are checked only for the pre-existing manifests;
+# every tag above it must carry and match all three plugin.json files and both MCP manifests.
+LAST_PRE_AGENT_PLUGINS_VERSION = "0.22.0"
 # Until a self-consistent release tag exists the entry must stay "./", so "./" is accepted up
 # to this version and never after it. Read from the tree, which a shallow checkout cannot fake.
 PRE_ACTIVATION_MAX = "0.4.0"
@@ -384,17 +392,22 @@ def check_marketplace_consistency(
         peeled = run("rev-parse", f"refs/tags/{ref}^{{commit}}").stdout.strip()
         if peeled != sha:
             return [f"{MARKETPLACE_PATH}'s `sha` {sha} is not {ref}'s commit ({peeled})"]
+        historical = _parts(ref_version) <= _parts(LAST_PRE_AGENT_PLUGINS_VERSION)
+        plugin_manifests = _PRE_AGENT_PLUGINS_PLUGIN_MANIFESTS if historical else PLUGIN_MANIFESTS
+        mcp_manifests = _PRE_AGENT_PLUGINS_MCP_MANIFESTS if historical else MCP_MANIFESTS
         problems: list[str] = []
-        for manifest in PLUGIN_MANIFESTS:
+        for manifest in plugin_manifests:
             shown = run("show", f"refs/tags/{ref}:{manifest}")
-            if shown.returncode != 0 and manifest in _OPTIONAL_ON_HISTORICAL_TAGS:
+            if shown.returncode != 0:
+                problems.append(f"{ref} is missing or could not read {manifest}")
                 continue
             found = json.loads(shown.stdout).get("version")
             if found != ref_version:
                 problems.append(f"{ref}'s {manifest} declares {found!r}, not {ref_version!r}")
-        for manifest in MCP_MANIFESTS:
+        for manifest in mcp_manifests:
             shown = run("show", f"refs/tags/{ref}:{manifest}")
-            if shown.returncode != 0 and manifest in _OPTIONAL_ON_HISTORICAL_TAGS:
+            if shown.returncode != 0:
+                problems.append(f"{ref} is missing or could not read {manifest}")
                 continue
             pinned, _ = _pin_from_text(shown.stdout, manifest=manifest)
             if pinned != ref_version:
@@ -1150,11 +1163,12 @@ def _write_summary(
         )
         lines.append("")
         lines.append(
-            "**Install manifest: PASSED.** `.mcp.json` pins this release's own tag, and the "
-            "marketplace pointer names an earlier tag whose manifests and `.mcp.json` all "
-            "agree. This checkout is GitHub's, fetched with full tags, so both tags really "
-            "are on the remote. Users do not receive this release until the pointer PR "
-            "advances the marketplace after publishing."
+            "**Install manifest: PASSED.** `.mcp.json` and `mcp.json` pin this release's own "
+            "tag, and the marketplace pointer names an earlier tag whose manifests and MCP "
+            "pin(s) all agree. This checkout is GitHub's, fetched with full tags, so both tags "
+            "really are on the remote. Marketplace users (Claude Code and Codex) do not receive "
+            "this release until the pointer PR advances the marketplace after publishing; Agent "
+            "Plugins clients loading the tag directly receive it as soon as the tag is pushed."
         )
         if tag:
             lines.append("")

@@ -3,8 +3,9 @@
 
 `prepare X.Y.Z` makes the edits of the rule-19 release PR (AGENTS.md rule 19, RELEASING step 2):
 
-- every version literal moves to X.Y.Z: `pyproject.toml`, `src/amicus/__init__.py`, both
-  `plugin.json` files, `.mcp.json`'s `--from` pin (to `vX.Y.Z`, ADR 0031) and README's
+- every version literal moves to X.Y.Z: `pyproject.toml`, `src/amicus/__init__.py`, all three
+  `plugin.json` files (`.claude-plugin/plugin.json`, `.codex-plugin/plugin.json`, `plugin.json`),
+  `.mcp.json`'s and `mcp.json`'s `--from` pins (to `vX.Y.Z`, ADR 0031, ADR 0059) and README's
   "Any other MCP client" example, which mirrors that pin;
 - `CHANGELOG.md`'s `## [Unreleased]` section becomes `## [X.Y.Z] - <UTC date>` under a fresh
   empty `## [Unreleased]`, and the footer follows the roll: `[Unreleased]` compares

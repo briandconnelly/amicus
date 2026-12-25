@@ -46,10 +46,21 @@ when and how to use it.
 
 This repository also ships root `plugin.json` and `mcp.json` manifests conforming to the
 [Agent Plugins 1.1.0 specification](https://agent-plugins.org/), sharing the same `skills/`
-directory. Clients that support Agent Plugins can load the repository (or a release tag) directly.
-Because the specification does not define an `env_vars` passthrough list, configure `AMICUS_*`
-variables and any provider API keys in your client's settings if your client does not inherit your
-shell environment.
+directory. Clients that support both Agent Plugins skills and MCP can install from any release tag
+after `v0.22.0` (`v0.22.0` and earlier tags do not carry the root manifests); prefer a release tag
+over `main`, because `main`'s `skills/` can run ahead of the server tag `mcp.json` pins.
+
+A few limits follow from the specification:
+
+- **MCP-only clients:** `mcp.json` passes `--no-serve-skill` so full plugin clients do not load a
+  duplicate skill. If your client implements only MCP (not plugin `skills/`) and supports
+  MCP-served skills, use the "Any other MCP client" configuration below with `AMICUS_SERVE_SKILL=1`.
+- **Environment variables:** The specification has no `env_vars` passthrough list, so configure
+  `AMICUS_*` variables and any provider API keys in your client's settings if it does not inherit
+  your shell environment.
+- **Working directory:** When `cwd` is omitted, an Agent Plugins client launches the server with
+  the plugin root as its working directory. Rely on your client's workspace roots or pass
+  `workspace_root` explicitly rather than setting `AMICUS_ALLOW_CWD_WORKSPACE`.
 
 ### Any other MCP client
 

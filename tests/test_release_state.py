@@ -409,6 +409,23 @@ def test_the_same_pin_passes_when_the_tag_exists(repo):
     assert release_state.check_mcp_pin_tag_exists(repo_root=repo, git=_tag_exists) == []
 
 
+def test_root_mcp_json_pin_tag_existence_is_checked_independently(repo):
+    """Even when `.mcp.json` pins an existing tag, a missing tag in `mcp.json` must fail."""
+    path = repo / "mcp.json"
+    data = json.loads(path.read_text(encoding="utf-8"))
+    args = data["mcpServers"]["amicus"]["args"]
+    args[args.index("--from") + 1] = "git+https://github.com/briandconnelly/amicus.git@v9.9.9"
+    path.write_text(json.dumps(data) + "\n", encoding="utf-8")
+
+    def only_version_tag_exists(cmd, *args, **kwargs):
+        if cmd[-1] == f"refs/tags/v{VERSION}":
+            return _tag_exists(cmd, *args, **kwargs)
+        return _tag_missing(cmd, *args, **kwargs)
+
+    problems = release_state.check_mcp_pin_tag_exists(repo_root=repo, git=only_version_tag_exists)
+    assert any("mcp.json" in problem and "v9.9.9" in problem for problem in problems), problems
+
+
 def test_a_tagless_checkout_fails_rather_than_being_treated_as_a_first_release(repo):
     """There is NO bootstrap exception, deliberately -- see the checker's docstring.
 
@@ -1501,16 +1518,34 @@ def test_a_real_consistent_pointer_is_accepted(git_repo):
 
 
 def test_a_historical_tag_without_agent_plugins_root_manifests_is_accepted(git_repo):
-    """Tags cut before Agent Plugins support lack root plugin.json and mcp.json."""
-    _git(git_repo, "tag", "-d", f"v{PREVIOUS}")
+    """Tags at or below LAST_PRE_AGENT_PLUGINS_VERSION predate root plugin.json and mcp.json."""
+    historical = release_state.LAST_PRE_AGENT_PLUGINS_VERSION
     _git(git_repo, "checkout", "-q", "-b", "historical", "HEAD~1")
+    _set_release(git_repo, historical)
     (git_repo / "plugin.json").unlink()
     (git_repo / "mcp.json").unlink()
     _git(git_repo, "commit", "-q", "-am", "historical release without agent-plugins root files")
-    _git(git_repo, "tag", "-a", f"v{PREVIOUS}", "-m", "historical")
+    _git(git_repo, "tag", "-a", f"v{historical}", "-m", "historical")
     sha = _git(git_repo, "rev-parse", "HEAD")
     _git(git_repo, "checkout", "-q", "main")
-    assert _check_pointer(git_repo, sha) == []
+    _write_marketplace(git_repo, _pointer(f"v{historical}", sha))
+    assert release_state.check_marketplace(VERSION, repo_root=git_repo) == []
+
+
+@pytest.mark.parametrize("missing", ["plugin.json", "mcp.json"])
+def test_a_post_adoption_tag_missing_a_root_manifest_is_rejected(git_repo, missing):
+    """Tags after LAST_PRE_AGENT_PLUGINS_VERSION must carry both root manifests unconditionally."""
+    _git(git_repo, "tag", "-d", f"v{PREVIOUS}")
+    _git(git_repo, "checkout", "-q", "-b", f"missing-{missing}", "HEAD~1")
+    (git_repo / missing).unlink()
+    _git(git_repo, "commit", "-q", "-am", f"drop {missing}")
+    _git(git_repo, "tag", "-a", f"v{PREVIOUS}", "-m", f"missing {missing}")
+    sha = _git(git_repo, "rev-parse", "HEAD")
+    _git(git_repo, "checkout", "-q", "main")
+    problems = _check_pointer(git_repo, sha)
+    assert any(
+        missing in problem and "missing or could not read" in problem for problem in problems
+    ), problems
 
 
 def test_a_pointer_at_a_skewed_tag_is_rejected(git_repo):

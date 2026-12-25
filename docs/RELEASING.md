@@ -205,8 +205,8 @@ Its summary lists the mode, the override and each backend's version, with any `l
 Rules 19 and 20 together shape this sequence, and a future maintainer should not "simplify" it back.
 Rule 20 requires the live-gate evidence to cover the exact commit being tagged.
 Rule 19 requires the tag push to be the only work that follows the PR C merge, so that `main`'s version literals and the published tag agree without a gap.
-Since ADR 0031, `.mcp.json` pins the release being made, and plugin users install the tag the marketplace pointer names rather than `main`, so promptness no longer protects plugin installs.
-It still matters for two readers of `main`: someone copying README's "Any other MCP client" command, whose pin names a tag that does not exist until it is pushed, and, for the 0.4.0 transition only, every plugin user, because until step 7 merges `main` is still the install source.
+Since ADR 0031, `.mcp.json` and `mcp.json` pin the release being made, and Claude Code and Codex marketplace users install the tag the marketplace pointer names rather than `main`, so promptness no longer protects marketplace installs.
+It still matters for three readers of `main`: someone copying README's "Any other MCP client" command, whose pin names a tag that does not exist until it is pushed, an Agent Plugins client pointed at `main`, whose root `mcp.json` pins that same tag, and, for the 0.4.0 transition only, every plugin user, because until step 7 merges `main` is still the install source.
 The tag does not have to point at `main`'s head; it has to point at the commit the evidence covers.
 An ordinary merge commit keeps the PR C branch tip in `main`'s history as one of the merge commit's two parents, so tagging that branch tip is legitimate, and it is exactly the commit the evidence names — no fast-forward or branch-protection change is required to satisfy both rules.
 The tag therefore deliberately points at a commit that is in `main`'s history but is not `main`'s head, and the checks in step 5 below prove the two commits' trees are identical.
@@ -420,7 +420,7 @@ The tag therefore deliberately points at a commit that is in `main`'s history bu
    - It sets `ref` to `vX.Y.Z` and `sha` to the peeled commit, `git rev-parse vX.Y.Z^{commit}`, not the tag object: a host serves `sha` over a disagreeing `ref` without complaint, so `sha` is what decides what users install.
      Every other byte of the file is left as it was.
    - It fetches `main` from `origin`, then runs the check CI runs on the PR, `scripts/check_release_state.py --base` against that fresh `origin/main`, and prints `marketplace pointer check holds against origin/main` when it passes.
-     That check requires the tag to exist, be annotated and peel to `sha`, requires the tag's own `plugin.json` files and `.mcp.json` pin to name its version, refuses a pointer newer than the version the tree declares, and refuses a pointer that moves backwards from `main`'s.
+     That check requires the tag to exist, be annotated and peel to `sha`, requires the tag's own `plugin.json` files and `.mcp.json` and `mcp.json` pins to name its version, refuses a pointer newer than the version the tree declares, and refuses a pointer that moves backwards from `main`'s.
      If it fails, the script puts `marketplace.json` back as it was and reports why.
 
    Replayed on the base of the 0.11.1 pointer PR (#364), it produced that PR's diff byte for byte.

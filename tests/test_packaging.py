@@ -275,21 +275,20 @@ def test_agent_plugins_manifests_conform_to_v1_1_0_schemas():
 
 def test_agent_plugins_manifests_stay_in_sync_with_host_manifests():
     """Root plugin.json and mcp.json carry the same identity and launch command as the dotfiles."""
-    claude = _read(".claude-plugin/plugin.json")
     portable = _read("plugin.json")
-    for field in (
-        "name",
-        "version",
-        "description",
-        "author",
-        "homepage",
-        "repository",
-        "license",
-        "keywords",
-    ):
-        assert portable[field] == claude[field], (
-            f"plugin.json {field!r} drifted from .claude-plugin/plugin.json"
-        )
+    for host_path in (".claude-plugin/plugin.json", ".codex-plugin/plugin.json"):
+        host = _read(host_path)
+        for field in (
+            "name",
+            "version",
+            "description",
+            "author",
+            "homepage",
+            "repository",
+            "license",
+            "keywords",
+        ):
+            assert portable[field] == host[field], f"plugin.json {field!r} drifted from {host_path}"
 
     dot_server = _read(".mcp.json")["mcpServers"]["amicus"]
     portable_server = _read("mcp.json")["mcpServers"]["amicus"]
