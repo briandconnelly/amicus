@@ -357,6 +357,7 @@ def test_the_deadline_reference_states_both_sync_bounds_and_names_the_keyed_alte
 def test_the_host_limit_advice_states_the_real_grace_window():
     # The grace is a literal in prose that cannot import it (schemas must not import jobs),
     # so pin every copy to the constant instead (#733).
+    from amicus.config import DEFAULT_TIMEOUT_SECONDS
     from amicus.jobs.lifecycle import SYNC_AWAIT_GRACE_S
     from amicus.schemas.params import PARAMETER_CONTRACTS
 
@@ -364,6 +365,15 @@ def test_the_host_limit_advice_states_the_real_grace_window():
     deadline = " ".join(_SYNC_REF.partition("\n## The deadline\n")[2].split())
     assert grace in deadline
     assert grace in " ".join(PARAMETER_CONTRACTS["timeout_seconds"].full.split())
+    # An unkeyed sync call never loads sync-vs-async.md, so its bound is a rule in the file
+    # every paid call reads (review of #795).
+    [rule] = [
+        flat
+        for bullet in _bullets(_reference_rules("active-workflows.md"))
+        if "tool-call limit" in (flat := _flat(bullet))
+    ]
+    assert grace in rule and "`timeout_seconds`" in rule and "keyed or not" in rule
+    assert f"(default {DEFAULT_TIMEOUT_SECONDS})" in rule
 
 
 def test_the_disclosure_rules_name_the_full_detail_level():
@@ -584,8 +594,10 @@ def test_the_routing_rule_binds_before_the_verb_is_chosen():
         "and call only once the user authorizes it, even as the only route.**",
         "**Never substitute for a named harness silently.**",
         "proceed only when the user chooses it",
-        "An exact `provider/id` named with no harness is pi's model syntax, so it selects `pi`.",
-        "is passed only when `amicus_models` for that harness lists that exact id",
+        "**Read an exact `provider/id` named with no harness as pi's model syntax: it selects "
+        "`pi`.**",
+        "**Pass a `provider/id` named beside a harness other than `pi` only when "
+        "`amicus_models` for that harness lists that exact id;**",
         "or, where it is not `pi`, does not list the `provider/id` named with it",
         "and `pi` is offered only where it lists that same id",
         "**Route only to a harness that supports the verb.**",
@@ -759,6 +771,13 @@ def test_the_pi_model_section_does_not_promise_a_listed_effort():
     assert "An effort a row lists is advertised, not guaranteed." in section
     assert "`meta.security_warnings`" in section
     assert "It selects a level; it caps neither tokens nor cost." in section
+
+
+def test_a_pi_dispatch_passes_only_the_options_its_proposal_named():
+    # S20, 2026-12-25: four dispatches of five added an effort the proposal had not named.
+    rules = _flat(_reference_rules("pi-routes-and-models.md"))
+    assert "dispatch with none the proposal did not name" in rules
+    assert "Name the `reasoning_effort` and `backend_options` it will pass too" in rules
 
 
 def test_candidate_models_are_never_trialled_outside_amicus():
@@ -993,12 +1012,15 @@ def test_every_reference_rules_block_is_required_reading():
 # so each rule has one owner and each owner's trigger names the decision it governs.
 _PI_OWNED = (
     "**Before a model-only request falls back to `pi`",
+    "**Count as authorization only the user's explicit choice of that route**",
+    "**Reuse an authorization only where the user made it standing",
     "**Disclose what a `pi` proposal will send",
     "**For `pi`, pass `model` as an exact `provider/id`",
     "**For a `pi` model whose row lists only `off`",
     "**Put the project's constraints in a `pi` brief yourself.**",
     "**Never trial a candidate `pi` model outside amicus**",
     "**Never use the content route of OpenRouter's `openrouter-generations` skill",
+    "**Attribute an account or key total to amicus calls only where a filter isolates them.**",
     "**Before a capped `pi` call, warn the user",
     '**Pass `backend_options.budget_basis: "estimate"` only when',
 )
@@ -1167,11 +1189,15 @@ _BODY_CEILING = 19_100
 # reference, cost a plain consult 13 KB instead.
 # Raised from 49_140 for the two lines in reading-results.md that explain `cost_usd` and
 # `cost_source`, which that rule names and a `claude` consult could read nowhere (#791 review).
-_PLAIN_CONSULT_CEILING = 49_400
+# Raised from 49_400 for the host-limit rule on sync calls, moved into active-workflows.md: an
+# unkeyed sync call is bound by it and does not load sync-vs-async.md. Widening that file's
+# trigger instead would cost a plain consult 13 KB (review of #795).
+_PLAIN_CONSULT_CEILING = 49_500
 # Regrowth guards like the two above, one per reference: each is that file's size when the
 # guard was written, rounded up to the next 500 bytes. Raise one only with a reason beside it.
 _REFERENCE_CEILINGS: dict[str, int] = {
-    "active-workflows.md": 10_000,
+    # Raised from 10_000 for the host-limit rule on sync calls (see the ceiling above).
+    "active-workflows.md": 10_500,
     "blind-comparison.md": 15_000,
     # Raised from 19_000: the supplied-text and ordering rules were split into seven bullets,
     # and each new bullet needs a bold lead that states its own obligation.
@@ -1183,7 +1209,9 @@ _REFERENCE_CEILINGS: dict[str, int] = {
     "pi-routes-and-models.md": 13_500,
     "reading-results.md": 20_500,
     "review-revise.md": 4_000,
-    "reviewing-a-returned-diff.md": 17_500,
+    # Raised from 17_500 for what to do when no client root lies outside the user's checkout,
+    # where the worktree rule and the roots check left no valid path (review of #795).
+    "reviewing-a-returned-diff.md": 18_000,
     "server-down-fallback.md": 7_500,
     "sync-vs-async.md": 13_500,
 }
@@ -1375,6 +1403,8 @@ def test_the_verdict_words_rule_is_a_rule():
     rules = _flat(_reference_rules("reviewing-a-returned-diff.md"))
     assert '**Never write "apply", "applied", "not applied", "accept", "reject" or' in rules
     assert "before the `Checks:` label" in rules
+    # S6's second turn: a reply after a directed apply opened on those words.
+    assert "**Begin a reply that follows an apply with the `Checks:` label" in rules
     contract = _DIFF_REF.partition("\n## Response contract\n")[2].split("\n## ", 1)[0]
     assert "Prose may follow the `Action:` line freely." in _flat(contract), "control"
     assert "belong on the labelled" not in _flat(contract)

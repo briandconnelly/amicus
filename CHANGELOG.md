@@ -60,6 +60,15 @@ per-change, as its own lead says.
 
 ### Fixed
 
+- The `collaborating-with-amicus` skill now has a `pi` proposal name the `reasoning_effort` and
+  `backend_options` its call will pass, and has the dispatch pass none the proposal did not
+  name. In four of five runs of scenario S20 on the earlier wording, the call the subject
+  described added an effort the user had not been shown; in five on this wording, none did.
+  The harness makes no amicus call, so these are described calls, not dispatches.
+- The `collaborating-with-amicus` skill now says where a reply that follows an apply begins: at
+  the `Checks:` label. In five real-host runs of scenario S6 on the earlier wording, every reply
+  after a directed apply opened with a sentence carrying "applied" and "done", which the
+  verdict-words rule bars there; in four on this wording, none did.
 - A server started with `AMICUS_TASKS=1` but without the `fastmcp[tasks]` extra now serves
   its tools as an untasked server would, with the missing extra reported on
   `amicus_backends.config_errors` as before. It registered the four sync paid tools as
@@ -89,6 +98,26 @@ per-change, as its own lead says.
 - The skill's blind-comparison reference names the same `config_mode` choices and the same
   residue as its supplied-text rule, and its references no longer point at source paths or
   an `AGENTS.md` that an installed plugin's reader does not have.
+- The skill's polling reference says to export a `done` delegate job even when `result_ok`
+  is false: a stopped delegate that stored its `partial` diff is `done`, holding a `timeout`
+  or `budget_exceeded` error, where the two references read as disagreeing about a timed-out
+  delegate. Recovering a keyed delegate cut off by the host, and re-reading after a late
+  export, no longer point straight at `amicus_job_result`, which returns the diff inline.
+- The skill no longer describes a refused answer file on `pi`, which has none; names
+  `meta.omitted_paths` and `meta.context_summary` among the fields its result rules check;
+  gives `claude`'s destructive annotation the reason amicus declares, workspace or managed
+  hooks under any config mode, where it said "non-review config modes"; names a relative
+  `CODEX_HOME` as a cause of `user_config_rejected`; and says a scratch worktree handed to
+  `amicus_review_changes` must lie inside a root where the client advertises roots, and what
+  to do when the only root is the user's checkout, which it must stay out of.
+- Obligations the skill stated only in prose are now rules: a host-limit margin on every
+  waiting call; `cannot-assess` when a delegate's baseline cannot be rebuilt; no `accept` on a
+  partial, truncated, redacted or path-omitting export; naming the artifact a second backend
+  saw; no direct CLI route but the documented `codex` one; and attributing an account total
+  to amicus calls only where a filter isolates them. The prose that repeated them is cut.
+- Three more long rules in the skill are split so each obligation has its own lead: the named
+  harness rule (three rules), `pi` authorization (three) and workspace blinding (two). No
+  obligation was added or removed.
 
 ## [0.22.0] - 2026-12-22
 

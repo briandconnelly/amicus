@@ -23,6 +23,8 @@ inputs, which is their authoritative statement. These are this file's own:
 - **Send selected excerpts, never the conversation.** Pass the error messages, tool outputs and
   decisions the question turns on, in `extra_context`, or in `task` on `amicus_delegate`; a
   pasted transcript costs tokens, sends more to the provider and buries the evidence.
+- **Keep a sync call's `timeout_seconds` (default 300) plus its 30 s grace inside your host's
+  tool-call limit, with a margin, keyed or not.** Where the work needs longer, use `_async`.
 - **Never ask a backend to invoke another agent** unless the user asked for that architecture.
 - **Keep the revision identical across complementary review lenses**, or their findings are not
   combinable.

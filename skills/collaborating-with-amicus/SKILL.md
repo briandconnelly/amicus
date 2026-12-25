@@ -94,11 +94,11 @@ This is the one statement of the routing procedure;
   harness's default model and no surface reports which model that is, name it as that harness's
   default rather than guess a slug.
 - **Let a named harness win.** `codex`, `claude` or Claude Code, and `pi` select that harness,
-  whatever the capitalization, and a model named alongside it is passed as that harness's
-  `model`. A `provider/id` named beside a harness other than `pi` is passed only when
-  `amicus_models` for that harness lists that exact id; otherwise the rule against silent
-  substitution, below, applies, and `pi` is offered only where it lists that same id. An exact
-  `provider/id` named with no harness is pi's model syntax, so it selects `pi`.
+  in any capitalization, and a model named alongside it is passed as that harness's `model`.
+- **Pass a `provider/id` named beside a harness other than `pi` only when `amicus_models` for
+  that harness lists that exact id;** otherwise the rule against silent substitution, below,
+  applies, and `pi` is offered only where it lists that same id.
+- **Read an exact `provider/id` named with no harness as pi's model syntax: it selects `pi`.**
 - **Send a model-only request to its native harness — `codex` for an OpenAI model, `claude` for
   an Anthropic model — when that harness is ready and supports the verb; otherwise propose `pi`
   with an exact model `amicus_models(backend="pi")` lists, and call only once the user

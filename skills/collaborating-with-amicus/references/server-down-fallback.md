@@ -16,6 +16,8 @@ in this session leaves only restoring it, because the denylist rule below cannot
   server never reachable in this session gave no such report, and an earlier session's does
   not count: restore the server instead.
 - **Never write prompt text to a file or onto a command line in a fallback you construct.**
+- **Take no direct CLI route but the `codex` command below, and never improvise one for
+  `claude` or `pi`.**
 - **Never construct a write-capable or delegate-tier fallback.** Restore the server instead.
 - **Keep every flag in a fallback command.** If the CLI rejects one, stop and report the drift —
   never drop a flag to make the command run.
@@ -95,8 +97,6 @@ the same kind of hygiene: it removes codex's goal tools, whose active goal can p
 another turn after the answer. `--ephemeral` already makes `create_goal` fail; the disable removes
 the tools rather than relying on that.
 
-The two rules above govern `WORKSPACE` and when this route may be used at all.
-
 **Verification status of this command.** Every flag was checked against `codex exec --help` on
 codex-cli 0.174.0 with a negative control, and the full command was run end to end once on that
 version with a one-line prompt on stdin. That establishes that the combination runs and answers
@@ -115,8 +115,8 @@ invocation is published here.
 Those flags are not interchangeable. `--tools` is the **primary** allowlist and
 `--disallowed-tools` is defense in depth, so losing them is not the same failure: omitting
 `--disallowed-tools` while `--tools Read,Grep,Glob` still stands leaves a read-only run with one
-layer gone, whereas getting `--tools` wrong leaves a write-capable one. Since an improvised command
-gives you no way to know which you built, do not improvise one.
+layer gone, whereas getting `--tools` wrong leaves a write-capable one. An improvised command
+gives you no way to know which you built.
 
 `pi` also takes its prompt on stdin, so the prompt-carrier rule is not what stops it either. It has no sandbox: its read-only tier is a `--tools` allowlist, a hand-rolled run needs an exact `provider/id` model and eight resource-suppression flags that keep a hostile workspace's extensions, context files and session path out, and no verified invocation is published here.
 

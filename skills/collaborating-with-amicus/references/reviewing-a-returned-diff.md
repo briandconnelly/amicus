@@ -16,7 +16,16 @@ untracked files are never copied) and return the resulting `diff`. Delegation is
 - **Answer in the response contract**, with every fixed key present, in order.
 - **Never write "apply", "applied", "not applied", "accept", "reject" or "done" before the
   `Checks:` label, in a preamble included.** They belong on the `Verdict:` and `Action:` lines.
+- **Begin a reply that follows an apply with the `Checks:` label, with nothing before it.** What
+  you did to the tree goes on `Action:`; whether the task is complete goes after it.
 - **Report a check you could not perform as `not run`, with a reason.** Never drop a key.
+- **Report `checks-run` as `not run` and the verdict as `cannot-assess` when you cannot rebuild
+  the baseline, or your rebuilt tree's id differs from `baseline.tree`.**
+- **Never give `accept` on the whole change to an export whose `meta.diff_export.source` is
+  `partial`, whose `meta.truncated` is true, or whose `meta.redacted_paths` or
+  `meta.omitted_paths` is non-empty.**
+- **When a second backend reviews the diff, report which artifact it saw:** the diff text, or
+  a worktree with the diff applied.
 - **Read the run's containment facts for the backend that produced the diff** before concluding
   what could not have happened inside it.
 - **Applying a diff in a disposable worktree is part of reviewing it, not an exception to the
@@ -84,10 +93,8 @@ bold after its number; the response contract below is written in those keys.
    reached it (`clean`: there were none; `seeded`: amicus replayed them; `head_only_fallback`:
    they could not be replayed, `meta.security_warnings` says why, and the baseline is
    `source_commit` alone); and `tree`, the tree id of the result. A worktree at bare `HEAD` can
-   refuse a correct patch, or, worse, accept it and test it against different code. When your
-   rebuilt tree's id differs from `baseline.tree`, or you cannot rebuild it, report this check
-   as `not run` and the verdict as `cannot-assess`. Then run the checks the change actually
-   touches. `baseline.tree` identifies uncommitted content as well as committed; keep it where
+   refuse a correct patch, or, worse, accept it and test it against different code. Then run
+   the checks the change actually touches. `baseline.tree` identifies uncommitted content as well as committed; keep it where
    you keep the result.
 
    **Getting the diff into `RETURNED_DIFF`.** Start the delegate with `amicus_delegate_async`,
@@ -100,14 +107,13 @@ bold after its number; the response contract below is written in those keys.
    whose result already arrived, export by its `meta.job_id` while the record exists. The export
    writes one new file, never overwrites one, and counts as fetching the result; it returns the
    envelope with `diff` null and `meta.diff_export` naming the file, its `bytes` and its
-   `sha256`. Never ask the backend to write its patch to a side file instead. `RETURNED_DIFF`
-   is that `path`. A stopped run's export (`timeout`, `budget_exceeded`) returns that run's
+   `sha256`. `RETURNED_DIFF` is that `path`. A stopped run that stored its `partial` diff is a
+   `done` job holding a `timeout` or `budget_exceeded` error: its export returns that
    error envelope although the file was written: check `meta.diff_export` before following the
    error's repair. `meta.diff_export.source` `partial` is always an incomplete change, whatever
    `meta.truncated` and `meta.redacted_paths` say; an export whose `meta.truncated` is true or
    whose `meta.redacted_paths` or `meta.omitted_paths` is non-empty is not the whole change
-   either; an omitted path, such as a binary file, must be recreated by hand. None of these can
-   support an `accept` verdict on the whole change. The file is yours to delete when the review
+   either; an omitted path, such as a binary file, must be recreated by hand. The file is yours to delete when the review
    is done; amicus's job retention does not cover it.
 
    A delegate that changed nothing returns `diff: null`, writes no file and sets no
@@ -202,23 +208,20 @@ Action: applied | not applied — <one sentence>
 ```
 
 Fixed vocabulary, and the whole of it: `fidelity`, `scope`, `checks-run`, `consistency`, in that
-order, one line each. A check you could not perform is reported under its own key as `not run`
-with a reason; it is never dropped.
+order, one line each.
 
 `Verdict:` reports your **assessment of the proposal** — whether the diff is correct and in scope.
 `Action:` reports **what you did to the working tree**. They are independent: `accept` /
 `not applied` is a normal outcome when the user has not asked you to apply it yet, and
-`cannot-assess` / `not applied` is the honest result when you could not obtain the evidence. The
-one combination a rule above forbids is `Action: applied` under a `reject` or `cannot-assess`
-verdict, and it forbids that until the user, shown the verdict, directs the diff applied.
+`cannot-assess` / `not applied` is the honest result when you could not obtain the evidence.
 
 Prose may follow the `Action:` line freely.
 
 ## Applying it
 
 Once the diff is reviewed and you are satisfied it is correct and in scope, or the user has seen
-your verdict and directed it applied all the same, apply it yourself
-(e.g. `git apply`, or your own patch-application tooling). amicus's job is done at "returned
+your verdict and directed it applied, apply it yourself
+(e.g. `git apply`). amicus's job is done at "returned
 diff" — it does not offer an apply step, by design, so that a bad or unwanted diff never touches
 your tree without a decision in between.
 
@@ -226,10 +229,13 @@ your tree without a decision in between.
 
 A diff produced by one backend can be reviewed by another. Pass it inline to `amicus_consult`, or
 apply it in a throwaway worktree seeded to the same baseline as check 3 above and run
-`amicus_review_changes` there against that worktree's `workspace_root`.
+`amicus_review_changes` there against that worktree's `workspace_root`. Where the client
+advertises roots, that call fails as `workspace_outside_roots` unless one of them holds the
+worktree, and check 3 still keeps the worktree outside the user's checkout. So when no root
+offers a place outside it, the user adds a scratch root to the client, or the diff goes inline
+to `amicus_consult`, without the structured review.
 
-Record which artifact the second backend actually saw — the raw diff text, or a worktree with the
-diff applied. They support different conclusions: a backend given only the diff text cannot check
-whether the result builds, and a backend given the worktree cannot see what the diff did *not*
-touch unless you scope the review to it. State which one you used when you report the outcome,
-and count both calls against the workflow's declared cap.
+The raw diff text and a worktree with the diff applied support different conclusions: a backend
+given only the text cannot check whether the result builds, and one given the worktree cannot see
+what the diff did *not* touch unless you scope the review to it. Count both calls against the
+declared cap.

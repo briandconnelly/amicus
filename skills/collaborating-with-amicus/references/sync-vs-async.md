@@ -24,6 +24,8 @@ These are this file's own:
 - **Take a delegate job's result with `amicus_job_export_diff` before any
   `amicus_job_result`**: a fetch returns the whole diff into your context, and the export writes
   it to a file and returns the rest ([reviewing a returned diff](reviewing-a-returned-diff.md)).
+- **Keep any positive `wait_seconds` inside your host's tool-call limit, with a margin.** The
+  same bound on a sync paid call is a rule in [active workflows](active-workflows.md).
 - **Prefer `amicus_job_result` over `amicus_job_consume_result`** whenever another step may still
   need the artifact.
 
@@ -46,15 +48,15 @@ a host whose own limit allows it.
 Your host's own tool-call limit bounds a sync call too, and it counts the whole call: setup,
 `timeout_seconds`, and the 30 s grace amicus waits after it. Codex 0.177.4 cancels a tool call
 at 300 s by default (docs/HOST-TOOL-TIMEOUTS.md in the amicus repository), so even the default
-deadline can outlast it, and raising `timeout_seconds` there does not help. Codex returns its own
-timeout error when it cuts off a call. In the amicus probe, the unkeyed job was cancelled and its
+deadline can outlast it, and raising `timeout_seconds` there does not help. In the amicus probe, the unkeyed job was cancelled and its
 result was unavailable, while the keyed job completed and was recoverable. On Codex, use
 `_async` or an `idempotency_key` for anything that may run past about four minutes. If you do
 make an unkeyed sync call there, keep `timeout_seconds` under about 240, so amicus's own
 `timeout` envelope, with its repair and a delegate's `partial` diff, arrives before the host
 cuts the call. A keyed call cut off by the host keeps running: recover it
-with `amicus_job_list` and `amicus_job_result`, or repeat the same keyed call. Do not switch to
-the `_async` twin then, which pays for a second run.
+with `amicus_job_list` and `amicus_job_result` (for a delegate, the export first), or, except
+for a delegate, whose replay returns its diff inline, repeat the same keyed call. Do not switch
+to the `_async` twin then: it pays twice.
 
 Prefer `_async`, or a sync call with an `idempotency_key`, for:
 
@@ -116,7 +118,9 @@ which case you are in.
    - `done` with `result_available: true` → fetch it. For a delegate, fetch it by exporting its
      diff with `amicus_job_export_diff` first, as
      [reviewing a returned diff](reviewing-a-returned-diff.md) describes: the export counts as the
-     fetch and keeps the diff out of your context.
+     fetch and keeps the diff out of your context. Export even when `result_ok` is false: a
+     stopped delegate that stored its `partial` diff is `done`, holding a `timeout` or
+     `budget_exceeded` error.
    - any other terminal status → there is no result to wait for. `amicus_job_result` returns the
      terminal error (`job_cancelled`, `job_failed`, …); read `error.code` and `error.repair`.
 5. Branch on the *fetched envelope's* own `ok`. A `done` job can hold a stored error
@@ -139,15 +143,12 @@ wait for a job and then fetch or export it; if the wait runs out first they retu
 `job_running`, which then means only that the job is still going: repeat the same call at once,
 ignoring that envelope's `retry_after_ms`. `amicus_job_consume_result` takes no wait, because a
 consume still holding when its client gave up would delete a result nobody received.
-A call with a positive `wait_seconds` is itself the wait, so call again at once if it returns
-`running`; with `wait_seconds` 0 or omitted, honor `poll_after_ms` as before.
 If your client's MCP request timeout is shorter than the wait, that one call fails at the client
 and the job keeps running; pass a smaller `wait_seconds`. For a status call nothing else changes.
 A fetch or export that finishes after its client gave up still counts as delivered, so the
 result becomes evictable by the per-workspace cap (re-read it promptly with `amicus_job_result`)
-and an export's file is still written.
-Never wait by reading or watching amicus's job store from a shell: its files skip the delivery
-checks `amicus_job_result` applies, and their layout is not a contract.
+and an export's file is still written: look for that file before any re-read, which would
+return a delegate's diff inline.
 
 `poll_after_ms` grows with elapsed time — roughly "wait as long as the job has already run" —
 up to `30 s`, amicus's ceiling. Once a job is older than that it is polled about every thirty

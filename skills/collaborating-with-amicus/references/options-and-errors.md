@@ -120,8 +120,8 @@ costs nothing. Reaching a backend is what spends.
 
 Tool annotations (e.g. `destructiveHint`) are static per tool, but `backend` is a per-call
 parameter, so amicus annotates each paid tool for the worst-behaved backend currently enabled. If
-an enabled backend can write outside a throwaway worktree (Claude, in its non-review config
-modes; pi, whose delegate runs shell commands with no sandbox), every paid tool carries
+an enabled backend's paid call can act outside a throwaway worktree (Claude, whose config
+modes may run workspace or managed hooks; pi, whose delegate runs shell commands with no sandbox), every paid tool carries
 that backend's approval annotations — including a call routed to `codex`. This is a deliberate
 consequence of one shared tool surface, not a bug.
 
@@ -188,7 +188,8 @@ job returns its terminal error, and `meta.consume` reports its discard too.
 
 Some codes belong to particular backends and are preserved verbatim rather than generalized:
 `user_config_rejected` (codex — the user's own CLI config carries something the installed CLI
-refuses at startup; pi — `PI_CODING_AGENT_DIR` is a relative path; zero spend on either, and
+refuses at startup, or `CODEX_HOME` is a relative path; pi — `PI_CODING_AGENT_DIR` is a
+relative path; zero spend on either, and
 the repair says which fix applies), `approval_pin_overridden` (codex 0.170 and later — the
 administrator's managed requirements disallow the `approval_policy=never` pin, or could not be
 read to confirm it; zero spend, and `details.reason` is `disallowed`, `probe_failed`,
@@ -211,7 +212,6 @@ basis what the cap trusted, so the two can differ.
 
 A backend a verb does not accept — a delegate routed to `claude`, for example, or any id outside
 the tool's `backend` enum, in-tree or not — is rejected at the boundary as `invalid_arguments` with
-`details.allowed_values`: the enum is the accepted set. `feature_unsupported` is only a defensive
-check, returned if the named backend's declared features lack the verb, which no backend a tool's
-enum accepts does today. `amicus_backends`' `features` list answers either for free, before the
-call.
+`details.allowed_values`: the enum is the accepted set, and `feature_unsupported` only a
+defensive check ([choosing a backend](choosing-a-backend.md)). `amicus_backends`' `features`
+list answers either for free, before the call.
