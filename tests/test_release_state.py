@@ -1548,6 +1548,37 @@ def test_a_post_adoption_tag_missing_a_root_manifest_is_rejected(git_repo, missi
     ), problems
 
 
+@pytest.mark.parametrize(
+    ("skewed", "mutate", "expected"),
+    [
+        (
+            "plugin.json",
+            lambda text: text.replace(PREVIOUS, "1.2.1"),
+            "declares '1.2.1'",
+        ),
+        (
+            "mcp.json",
+            lambda text: text.replace(f"@v{PREVIOUS}", "@v1.2.1"),
+            "pins v1.2.1",
+        ),
+    ],
+)
+def test_a_post_adoption_tag_with_a_skewed_root_manifest_is_rejected(
+    git_repo, skewed, mutate, expected
+):
+    """Presence alone is not enough: a skewed root plugin.json or mcp.json must be rejected."""
+    _git(git_repo, "tag", "-d", f"v{PREVIOUS}")
+    _git(git_repo, "checkout", "-q", "-b", f"skewed-{skewed}", "HEAD~1")
+    target = git_repo / skewed
+    target.write_text(mutate(target.read_text(encoding="utf-8")), encoding="utf-8")
+    _git(git_repo, "commit", "-q", "-am", f"skew {skewed}")
+    _git(git_repo, "tag", "-a", f"v{PREVIOUS}", "-m", f"skewed {skewed}")
+    sha = _git(git_repo, "rev-parse", "HEAD")
+    _git(git_repo, "checkout", "-q", "main")
+    problems = _check_pointer(git_repo, sha)
+    assert any(skewed in problem and expected in problem for problem in problems), problems
+
+
 def test_a_pointer_at_a_skewed_tag_is_rejected(git_repo):
     """A tag whose .mcp.json names an earlier release, as every tag from v0.2.0 to v0.3.0 does."""
     sha = _retag_previous(git_repo, mcp_version="1.2.1")

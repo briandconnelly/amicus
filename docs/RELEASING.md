@@ -420,7 +420,7 @@ The tag therefore deliberately points at a commit that is in `main`'s history bu
    - It sets `ref` to `vX.Y.Z` and `sha` to the peeled commit, `git rev-parse vX.Y.Z^{commit}`, not the tag object: a host serves `sha` over a disagreeing `ref` without complaint, so `sha` is what decides what users install.
      Every other byte of the file is left as it was.
    - It fetches `main` from `origin`, then runs the check CI runs on the PR, `scripts/check_release_state.py --base` against that fresh `origin/main`, and prints `marketplace pointer check holds against origin/main` when it passes.
-     That check requires the tag to exist, be annotated and peel to `sha`, requires the tag's own `plugin.json` files and `.mcp.json` and `mcp.json` pins to name its version, refuses a pointer newer than the version the tree declares, and refuses a pointer that moves backwards from `main`'s.
+     That check requires the tag to exist, be annotated and peel to `sha`, requires the tag's own `plugin.json` files and `.mcp.json` and `mcp.json` pins to name its version (with root `plugin.json` and `mcp.json` required for tags after `v0.22.0`), refuses a pointer newer than the version the tree declares, and refuses a pointer that moves backwards from `main`'s.
      If it fails, the script puts `marketplace.json` back as it was and reports why.
 
    Replayed on the base of the 0.11.1 pointer PR (#364), it produced that PR's diff byte for byte.
