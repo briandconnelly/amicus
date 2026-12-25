@@ -198,6 +198,14 @@ A `null` there means no loaded plugin declares one.
 The `amicus://backends/{backend}` resource is always the full entry.
 `amicus_capabilities(detail="contracts")` is removed: pass `include_tool_details=false` for the same rowless payload, and `detail` now selects only how much each `tool_details` row carries (`summary` is `name`, `cost`, `stability`, `backends`; `full` adds the rest, including `error_codes`).
 
+## Upgrading from 0.22.0
+
+The fingerprint moves to `amicus/0.1/schema-106`, so a fingerprint-aware client re-reads the catalog.
+Nothing a caller sends or reads has to change.
+The `outputSchema` of `amicus_job_result`, `amicus_job_consume_result` and `amicus_job_export_diff` now requires `meta` on a delivered success and points it at `amicus://result-meta`; every success already carried it.
+`context_too_large` leaves the `error_codes` rows of `amicus_review_changes_async`, `amicus_adversarial_review` and `amicus_adversarial_review_async` on `amicus_capabilities`: no tool ever returned it, and it stays in the error catalog's closed enum, so a client that branches on it keeps compiling against the same set.
+The `backend_options` parameter's schema no longer carries a second description on the object inside it; the parameter's own description is unchanged.
+
 ## Upgrading from 0.21.0
 
 The fingerprint moves to `amicus/0.1/schema-105`, so a fingerprint-aware client re-reads the catalog.

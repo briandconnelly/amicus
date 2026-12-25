@@ -31,10 +31,14 @@ class AnnotationEffects:
     commands); False when writes are confined to a throwaway worktree.
 
     ``job_reads_read_only``: True to advertise job status/result/list as
-    read-only even though polling performs lazy maintenance (deadline kill, TTL
-    deletion); False to advertise that maintenance as a mutation. Both positions
-    are defensible — the point is that each bridge PINS one and the conformance
-    check holds it to its declaration.
+    read-only even though a job read updates the bridge's own job state: polling
+    performs lazy maintenance (deadline kill, TTL deletion), and a bridge may
+    record that a result was returned (amicus stamps a ``done`` record on the
+    first ``amicus_job_result``, which lets its per-workspace cap evict that
+    record for a later paid call; ADR 0038). False to advertise those updates as
+    a mutation. Both positions are defensible — the point is that each bridge
+    PINS one, discloses what its reads change, and the conformance check holds
+    it to its declaration.
     """
 
     paid_calls_destructive: bool

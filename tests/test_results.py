@@ -7,8 +7,15 @@ import json
 import pytest
 from jsonschema import Draft202012Validator
 
+from amicus.schemas import publish
 from amicus.schemas import results as r
-from amicus.schemas.envelope import ContextSummary, DelegateBaseline, Meta, Repair
+from amicus.schemas.envelope import (
+    ContextSummary,
+    DelegateBaseline,
+    Meta,
+    Repair,
+    dump_success,
+)
 from amicus.schemas.fingerprint import JSON_SCHEMA_DIALECT
 
 ALL_SCHEMAS = {
@@ -191,6 +198,14 @@ def test_job_result_schema_is_an_opaque_union_over_the_paid_tools():
     branch = r.JOB_RESULT_SCHEMA["anyOf"][0]
     assert set(branch["properties"]["tool"]["enum"]) == set(r.PAID_TOOLS)
     assert r.JOB_RESULT_SCHEMA["$defs"] == {}
+    # Every success envelope carries meta (SuccessBase), so the opaque branch requires it
+    # and points at its schema, as every paid tool's own success branch does.
+    assert branch["required"] == ["ok", "tool", "meta"]
+    assert branch["properties"]["meta"] == publish.OPAQUE_META
+    validator = Draft202012Validator(r.JOB_RESULT_SCHEMA)
+    delivered = dump_success(r.ConsultResult(summary="s", meta=Meta(backend="codex")))
+    assert validator.is_valid(delivered)
+    assert not validator.is_valid({k: v for k, v in delivered.items() if k != "meta"})
 
 
 def test_success_payloads_validate_against_their_schemas():

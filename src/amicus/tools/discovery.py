@@ -135,7 +135,8 @@ _REVIEW_CODES = [
     # Only an empty answer: one that is not a readable object is delivered as
     # review_status unstructured (#139), so schema_violation is no longer a review outcome.
     "invalid_json",
-    "context_too_large",
+    # context_too_large is not here: no review path emits it (the diff path truncates and
+    # sets meta.truncated instead), so it is classified in RESERVED_CODES below.
 ]
 # Lifecycle codes a sync tool's amicus_job_result-shaped envelope can carry once
 # lifecycle.run_sync reaches jobs/delivery.py's STATE_TO_ERROR.
@@ -145,7 +146,6 @@ _SYNC_LIFECYCLE_CODES = [
     "job_timeout",
     "job_result_incompatible",
 ]
-_REVIEW_CODES_EMITTED = [c for c in _REVIEW_CODES if c != "context_too_large"]
 _IDEMPOTENCY_CODES = [
     "idempotency_conflict",
     "idempotency_in_progress",
@@ -218,7 +218,7 @@ TOOL_DETAILS: dict[str, dict[str, Any]] = {
             + _MODEL_VALIDATION_CODES
             + _EMPTY_RESPONSE_CODES
             + _ANSWER_UNAVAILABLE_CODES
-            + _REVIEW_CODES_EMITTED
+            + _REVIEW_CODES
             + _SYNC_LIFECYCLE_CODES
             + _IDEMPOTENCY_CODES
         ),
@@ -536,6 +536,11 @@ RESERVED_CODES: dict[str, str] = {
     "backend_auth_indeterminate": (
         "SDK taxonomy for an auth probe that could not answer; no in-tree backend reports "
         "it (pi lets an unanswered auth probe through and its catalog check decides)."
+    ),
+    "context_too_large": (
+        "SDK taxonomy for a context over the backend's limit; no in-tree path reports it: a "
+        "review truncates its diff and sets meta.truncated, and an oversized input is "
+        "refused pre-spend as input_too_large."
     ),
     "schema_violation": (
         "A parser classification (schemas/structured.py), never an envelope: a review "

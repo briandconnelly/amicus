@@ -22,6 +22,15 @@ per-change, as its own lead says.
 
 ### Changed
 
+- **Surface:** `amicus_job_result`, `amicus_job_consume_result` and `amicus_job_export_diff`
+  now publish `meta` as a required field of a delivered success, pointing at
+  `amicus://result-meta` as every paid tool's own schema does. Every success already carried
+  it, so no result changes. The `backend_options` parameter no longer repeats its description
+  on the object inside it, which takes 724 bytes net off `tools/list`. The fingerprint moves
+  to `amicus/0.1/schema-106`.
+- The README's Configuration section says that the enabled backends decide whether the paid
+  tools advertise `destructiveHint: true`, and that only `AMICUS_BACKENDS=codex` advertises
+  `false`.
 - The `collaborating-with-amicus` skill's rules for `pi` routes and models have their own
   reference, `pi-routes-and-models.md`, read before weighing, proposing or making a paid call
   whose route is `pi`, before a dry run of one that sets `backend_options`, and before looking
@@ -41,6 +50,10 @@ per-change, as its own lead says.
 
 ### Fixed
 
+- **Surface:** `amicus_capabilities` no longer lists `context_too_large` among the error
+  codes of `amicus_review_changes_async`, `amicus_adversarial_review` and
+  `amicus_adversarial_review_async`. No tool returns it: a review truncates an oversized diff
+  and sets `meta.truncated`. The code stays in the error catalog's closed enum, reserved.
 - The `collaborating-with-amicus` skill's recipe for validating a delegate's diff takes the
   digest with `shasum` or `sha256sum`, whichever is installed, and no longer reports a missing
   tool or an unreadable file as a digest mismatch.

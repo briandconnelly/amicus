@@ -664,6 +664,17 @@ tools, says a keyed call's value bounds only the wait and the job keeps its own 
 each). Nothing was removed to pay for it: `RECORD_RETENTION`, a quarter of the paid text, was
 cut to its ADR 0035 terms at schema-102 and is unchanged. Measured on the wire. MEASURED and
 BUDGET both move up by the 2340 bytes, so the budget keeps no headroom.
+
+The schema-106 cut (-724 bytes on every profile: all 138825 -> 138101) is two changes. The
+`backend_options` object carried the `BackendOptions` docstring as its own description, one
+sentence restating the parameter description that sits beside it, on each of the eleven tools
+that take the parameter (-92 each, -1012); it is a comment now, and the parameter description
+is unchanged. Against that, the opaque success branch amicus_job_result,
+amicus_job_consume_result and amicus_job_export_diff publish now requires `meta` and points
+it at amicus://result-meta, as every paid tool's own success branch does (+96 each, +288):
+every success envelope carries `meta`, and a client validating a delivered result could not
+learn that from the schema. Measured on the wire. MEASURED and BUDGET both move down by the
+724 bytes, so the budget keeps no headroom.
 """
 
 from __future__ import annotations
@@ -674,10 +685,10 @@ from tests.conftest import spawned_server_env
 from amicus import manifest
 
 MEASURED: dict[str, int] = {
-    "all": 138825,
-    "codex": 138833,
-    "codex-pi": 138825,
-    "claude": 138825,
+    "all": 138101,
+    "codex": 138109,
+    "codex-pi": 138101,
+    "claude": 138101,
 }
 # The budget is a literal, not MEASURED rounded up to the next kilobyte as it was until
 # 2026-09-14. The rounding left up to 1 KB of growth per bucket that no PR had to own, and
@@ -687,10 +698,10 @@ MEASURED: dict[str, int] = {
 # Any growth now fails until a PR raises BUDGET and says why; a shrink passes and shows as
 # drift against MEASURED. Raising one means re-measuring and moving both.
 BUDGET: dict[str, int] = {
-    "all": 138825,
-    "codex": 138833,
-    "codex-pi": 138825,
-    "claude": 138825,
+    "all": 138101,
+    "codex": 138109,
+    "codex-pi": 138101,
+    "claude": 138101,
 }
 
 

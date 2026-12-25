@@ -141,6 +141,13 @@ effort and binary path, and you can block requested model names with
 [`AMICUS_DENY_MODELS`](docs/CONFIGURATION.md#amicus_deny_models). Every setting and its
 default is in [`docs/CONFIGURATION.md`](docs/CONFIGURATION.md).
 
+The set you enable also decides how the paid tools are annotated. A client that asks for
+confirmation on `destructiveHint: true` asks on every paid call, a consult or review included,
+while `claude` or `pi` is enabled, because the annotation describes the worst enabled backend
+rather than the one a call selects
+([ADR 0001](docs/adr/0001-annotations-follow-the-worst-enabled-backend.md)). Only
+`AMICUS_BACKENDS=codex` advertises `destructiveHint: false`.
+
 Logs go to stderr, and `AMICUS_LOG_FILE` also writes amicus's own log to a file. To lower the
 risk of your prompts leaking into logs, the MCP libraries' messages are limited to warnings,
 stripped of message content, and never written to that file.

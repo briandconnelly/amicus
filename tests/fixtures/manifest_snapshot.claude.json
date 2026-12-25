@@ -428,7 +428,6 @@
           "not_a_git_repo",
           "git_unavailable",
           "invalid_json",
-          "context_too_large",
           "idempotency_conflict",
           "idempotency_in_progress",
           "idempotency_result_unavailable"
@@ -620,7 +619,6 @@
           "not_a_git_repo",
           "git_unavailable",
           "invalid_json",
-          "context_too_large",
           "idempotency_conflict",
           "idempotency_in_progress",
           "idempotency_result_unavailable"
@@ -692,7 +690,6 @@
           "not_a_git_repo",
           "git_unavailable",
           "invalid_json",
-          "context_too_large",
           "idempotency_conflict",
           "idempotency_in_progress",
           "idempotency_result_unavailable"
@@ -1009,7 +1006,6 @@
           "invalid_base",
           "invalid_commit",
           "invalid_json",
-          "context_too_large",
           "worktree_error"
         ],
         "key_optional_params": [
@@ -1078,7 +1074,6 @@
           "invalid_base",
           "invalid_commit",
           "invalid_json",
-          "context_too_large",
           "worktree_error"
         ],
         "key_optional_params": [
@@ -1906,7 +1901,7 @@
                 "type": "integer"
               },
               "fingerprint": {
-                "default": "amicus/0.1/schema-105",
+                "default": "amicus/0.1/schema-106",
                 "title": "Fingerprint",
                 "type": "string"
               },
@@ -4988,7 +4983,7 @@
             "type": "integer"
           },
           "fingerprint": {
-            "default": "amicus/0.1/schema-105",
+            "default": "amicus/0.1/schema-106",
             "title": "Fingerprint",
             "type": "string"
           },
@@ -5264,7 +5259,6 @@
             "anyOf": [
               {
                 "additionalProperties": false,
-                "description": "The union of every backend's options; applicability is validated pre-spend.",
                 "properties": {
                   "access": {
                     "anyOf": [
@@ -6092,7 +6086,6 @@
             "anyOf": [
               {
                 "additionalProperties": false,
-                "description": "The union of every backend's options; applicability is validated pre-spend.",
                 "properties": {
                   "access": {
                     "anyOf": [
@@ -7319,7 +7312,6 @@
             "anyOf": [
               {
                 "additionalProperties": false,
-                "description": "The union of every backend's options; applicability is validated pre-spend.",
                 "properties": {
                   "access": {
                     "anyOf": [
@@ -7921,7 +7913,6 @@
             "anyOf": [
               {
                 "additionalProperties": false,
-                "description": "The union of every backend's options; applicability is validated pre-spend.",
                 "properties": {
                   "access": {
                     "anyOf": [
@@ -8328,7 +8319,6 @@
             "anyOf": [
               {
                 "additionalProperties": false,
-                "description": "The union of every backend's options; applicability is validated pre-spend.",
                 "properties": {
                   "access": {
                     "anyOf": [
@@ -8757,7 +8747,6 @@
             "anyOf": [
               {
                 "additionalProperties": false,
-                "description": "The union of every backend's options; applicability is validated pre-spend.",
                 "properties": {
                   "access": {
                     "anyOf": [
@@ -9233,7 +9222,6 @@
             "anyOf": [
               {
                 "additionalProperties": false,
-                "description": "The union of every backend's options; applicability is validated pre-spend.",
                 "properties": {
                   "access": {
                     "anyOf": [
@@ -9599,7 +9587,6 @@
             "anyOf": [
               {
                 "additionalProperties": false,
-                "description": "The union of every backend's options; applicability is validated pre-spend.",
                 "properties": {
                   "access": {
                     "anyOf": [
@@ -10158,6 +10145,10 @@
         "anyOf": [
           {
             "properties": {
+              "meta": {
+                "description": "Result metadata; schema at amicus://result-meta",
+                "type": "object"
+              },
               "ok": {
                 "const": true
               },
@@ -10172,6 +10163,7 @@
               }
             },
             "required": [
+              "meta",
               "ok",
               "tool"
             ],
@@ -10271,6 +10263,10 @@
         "anyOf": [
           {
             "properties": {
+              "meta": {
+                "description": "Result metadata; schema at amicus://result-meta",
+                "type": "object"
+              },
               "ok": {
                 "const": true
               },
@@ -10285,6 +10281,7 @@
               }
             },
             "required": [
+              "meta",
               "ok",
               "tool"
             ],
@@ -10689,6 +10686,10 @@
         "anyOf": [
           {
             "properties": {
+              "meta": {
+                "description": "Result metadata; schema at amicus://result-meta",
+                "type": "object"
+              },
               "ok": {
                 "const": true
               },
@@ -10703,6 +10704,7 @@
               }
             },
             "required": [
+              "meta",
               "ok",
               "tool"
             ],
@@ -11426,7 +11428,6 @@
             "anyOf": [
               {
                 "additionalProperties": false,
-                "description": "The union of every backend's options; applicability is validated pre-spend.",
                 "properties": {
                   "access": {
                     "anyOf": [
@@ -12227,7 +12228,6 @@
             "anyOf": [
               {
                 "additionalProperties": false,
-                "description": "The union of every backend's options; applicability is validated pre-spend.",
                 "properties": {
                   "access": {
                     "anyOf": [
@@ -12683,7 +12683,6 @@
             "anyOf": [
               {
                 "additionalProperties": false,
-                "description": "The union of every backend's options; applicability is validated pre-spend.",
                 "properties": {
                   "access": {
                     "anyOf": [

@@ -24,7 +24,9 @@ OPTION_ALLOWED_VALUES: dict[str, dict[str, tuple[str, ...] | None]] = {
 
 
 class BackendOptions(BaseModel):
-    """The union of every backend's options; applicability is validated pre-spend."""
+    # The union of every backend's options; applicability is validated pre-spend. A comment,
+    # not a docstring: pydantic publishes a docstring as the object's description, which
+    # repeated the `backend_options` parameter description on every tool that takes one.
 
     model_config = ConfigDict(extra="forbid")
     isolation: Literal["inherit", "ignore-config", "ignore-rules"] | None = Field(
