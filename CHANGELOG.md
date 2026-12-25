@@ -26,8 +26,17 @@ per-change, as its own lead says.
   now publish `meta` as a required field of a delivered success, pointing at
   `amicus://result-meta` as every paid tool's own schema does. Every success already carried
   it, so no result changes. The `backend_options` parameter no longer repeats its description
-  on the object inside it, which takes 724 bytes net off `tools/list`. The fingerprint moves
-  to `amicus/0.1/schema-106`.
+  on the object inside it, which takes 724 bytes net off `tools/list`.
+- **Surface:** every paid tool's description says that its annotations describe the worst
+  enabled backend, not the one `backend` selects; until now only
+  `amicus_capabilities.annotations_reading` did. On a server started with `AMICUS_TASKS=1`,
+  the four sync paid tools also say that a client declaring the
+  `io.modelcontextprotocol/tasks` extension gets `resultType: task` in place of a direct
+  result. `tools/list` grows by 672 bytes. No annotation changes.
+- **Surface:** `amicus://params` gains a `cursor` contract for `amicus_job_list`: a cursor
+  never expires by itself, a walk is best-effort and not a snapshot, omitting `cursor`
+  restarts it, and the cursor is unsigned (ADR 0042). Paging itself is unchanged.
+- The fingerprint moves to `amicus/0.1/schema-107`.
 - The README's Configuration section says that the enabled backends decide whether the paid
   tools advertise `destructiveHint: true`, and that only `AMICUS_BACKENDS=codex` advertises
   `false`.
@@ -50,6 +59,18 @@ per-change, as its own lead says.
 
 ### Fixed
 
+- **Surface:** a read of `amicus://backends/{backend}` or `amicus://models/{backend}` with an
+  unknown backend id now repairs to `amicus_backends` with empty arguments
+  (`next_step: use_allowed_value`), and names `completion/complete` as the alternative. It
+  pointed at `resources/list`, which names no backend id. A URI no template matches keeps the
+  `list_resources` repair.
+- **Surface:** `error.backend` names the backend a paid call selected when the call is
+  refused before dispatch for a blank prompt input or a `backend_options` violation. It was
+  `null` there while `meta.backend` carried the id.
+- **Surface:** `amicus_capabilities.annotations_reading` gives pi's destructive reason in
+  full: its delegate runs unsandboxed shell commands, and any of its runs may rename the
+  workspace's `.pi/commands/` at startup. It named the delegate alone, though a pi consult or
+  review can make that rename too.
 - **Surface:** `amicus_capabilities` no longer lists `context_too_large` among the error
   codes of `amicus_review_changes_async`, `amicus_adversarial_review` and
   `amicus_adversarial_review_async`. No tool returns it: a review truncates an oversized diff

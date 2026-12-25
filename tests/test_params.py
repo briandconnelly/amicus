@@ -133,6 +133,7 @@ def test_parameter_contracts_have_summary_and_full_and_point_at_the_resource():
         "detail",
         "query",
         "path",
+        "cursor",
     }
     for c in p.PARAMETER_CONTRACTS.values():
         assert c.summary and c.full
@@ -180,6 +181,8 @@ SELECTION_TIME_FACTS: dict[str, tuple[str, ...]] = {
     "detail": ("raw_response", "Delivery only"),
     "query": ("filter", "omit for the plain listing"),
     "path": ("Absolute", "NEW file", "never overwritten"),
+    # How to use one and how to restart, which is all a caller needs before paging.
+    "cursor": ("next_cursor", "same filters", "Omit to start"),
 }
 
 
@@ -313,3 +316,23 @@ def test_a_tool_does_not_describe_a_case_it_cannot_reach():
         model = props[tool]["model"]["description"]
         assert "pi" not in model.split() and "provider/id" not in model, tool
     assert "provider/id" in props["amicus_consult"]["model"]["description"]
+
+
+def test_the_cursor_contract_declares_lifetime_consistency_and_its_unsigned_form():
+    """`[8.cursor-lifetime]`: how long a cursor stays valid, how to restart, and whether a
+    walk is a snapshot. ADR 0042 chose an unsigned keyset anchor; the contract says so
+    where a caller can read it, not only in the ADR."""
+    full = " ".join(p.PARAMETER_CONTRACTS["cursor"].full.split())
+    for fact in (
+        "never expires",
+        "no cursor_expired",
+        "omit cursor",
+        "best-effort",
+        "not a snapshot",
+        "AMICUS_JOB_TTL",
+        "AMICUS_JOB_MAX_COUNT",
+        "No job is returned twice",
+        "not signed",
+        "same workspace_root and filters",
+    ):
+        assert fact in full, fact

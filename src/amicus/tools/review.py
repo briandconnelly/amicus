@@ -83,6 +83,7 @@ DESCRIPTION_PARTS: dict[str, dict[str, str]] = {
     "amicus_review_changes": {
         "what": _REVIEW_WHAT,
         "first_use": _resolve.FIRST_USE,
+        "annotations": _resolve.ANNOTATIONS_SCOPE,
         "egress": _REVIEW_EGRESS,
         "empty_scope": _REVIEW_EMPTY_SCOPE,
         "job": "Recorded as a job (meta.job_id).",
@@ -97,6 +98,7 @@ DESCRIPTION_PARTS: dict[str, dict[str, str]] = {
         "what": _REVIEW_WHAT,
         "handle": _resolve.ASYNC_HANDLE,
         "first_use": _resolve.FIRST_USE,
+        "annotations": _resolve.ANNOTATIONS_SCOPE,
         "egress": _REVIEW_EGRESS,
         "spend": "Starting a job commits to spend.",
         "empty_scope": _REVIEW_EMPTY_SCOPE,
@@ -108,6 +110,7 @@ DESCRIPTION_PARTS: dict[str, dict[str, str]] = {
         "what": _ADV_WHAT,
         "feature_gate": _ADV_FEATURE_GATE,
         "first_use": _resolve.FIRST_USE,
+        "annotations": _resolve.ANNOTATIONS_SCOPE,
         "egress": _ADV_EGRESS,
         "empty_scope": _ADV_EMPTY_SCOPE,
         "job": "Recorded as a job (meta.job_id).",
@@ -122,6 +125,7 @@ DESCRIPTION_PARTS: dict[str, dict[str, str]] = {
         "handle": _resolve.ASYNC_HANDLE,
         "feature_gate": _ADV_FEATURE_GATE,
         "first_use": _resolve.FIRST_USE,
+        "annotations": _resolve.ANNOTATIONS_SCOPE,
         "egress": _ADV_EGRESS,
         "spend": "Starting a job commits to spend.",
         "empty_scope": _ADV_EMPTY_SCOPE,
@@ -144,7 +148,7 @@ def register_review_changes(
         output_schema=REVIEW_RESULT_SCHEMA,
         title="Review git changes (paid)",
         meta=lifecycle_meta("amicus_review_changes"),
-        description=_REVIEW_DESC,
+        description=_resolve.with_task_return(_REVIEW_DESC, settings),
         task=settings.tasks_enabled,
     )
     @guard("amicus_review_changes")
@@ -278,7 +282,7 @@ def register_adversarial(
         output_schema=ADVERSARIAL_RESULT_SCHEMA,
         title="Adversarial critique of a plan or claim (paid)",
         meta=lifecycle_meta("amicus_adversarial_review"),
-        description=_ADV_DESC,
+        description=_resolve.with_task_return(_ADV_DESC, settings),
         task=settings.tasks_enabled,
     )
     @guard("amicus_adversarial_review")

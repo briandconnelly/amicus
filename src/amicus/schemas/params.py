@@ -465,6 +465,29 @@ PARAMETER_CONTRACTS: dict[str, ParamContract] = {
             "ranks a model by quality."
         ),
     ),
+    "cursor": ParamContract(
+        name="cursor",
+        summary=(
+            "Opaque page cursor: a previous result's next_cursor, with the same filters. "
+            f"Omit to start from the newest job. Lifetime, consistency: {PARAMS_RESOURCE_URI}."
+        ),
+        full=(
+            "A keyset anchor: the sort position of the last job the previous page returned. "
+            "amicus_job_list lists newest first, and a page is the jobs that sort after the "
+            "anchor under the filters this call passes, so pass it with the same "
+            "workspace_root and filters; changed filters page a different listing from the "
+            "same position. A cursor never expires by itself and there is no cursor_expired "
+            "error: an anchor whose own job has since expired or been consumed or evicted "
+            "still resolves. To restart, omit cursor. A walk is best-effort, not a snapshot: "
+            "each page reads the listing as it is then, so a job that expires "
+            "(AMICUS_JOB_TTL), is consumed, or is evicted by the per-workspace cap "
+            "(AMICUS_JOB_MAX_COUNT) between pages is not on a later page, and a job started "
+            "during the walk sorts before the anchor and is seen only by restarting. No job "
+            "is returned twice. The cursor is not signed: only its form is checked, and a "
+            "well-formed one amicus did not issue is used as an anchor, which can select only "
+            "a page of the listing this call could read without it."
+        ),
+    ),
 }
 
 
@@ -750,10 +773,7 @@ JobLimitParam = Annotated[
 JobCursorParam = Annotated[
     str | None,
     Field(
-        description=(
-            "Opaque page cursor: a previous result's next_cursor, with the same filters. "
-            "Omit to start from the newest job."
-        ),
+        description=PARAMETER_CONTRACTS["cursor"].summary,
         max_length=80,
         pattern=CONTROL_CHAR_FREE_PATTERN,
     ),

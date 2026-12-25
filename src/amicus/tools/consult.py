@@ -60,6 +60,7 @@ DESCRIPTION_PARTS: dict[str, dict[str, str]] = {
         "what": _WHAT,
         "route": _ROUTE,
         "first_use": _resolve.FIRST_USE,
+        "annotations": _resolve.ANNOTATIONS_SCOPE,
         "access": _ACCESS,
         "pi_rename": _resolve.PI_COMMANDS_RENAME,
         "egress": _EGRESS,
@@ -75,6 +76,7 @@ DESCRIPTION_PARTS: dict[str, dict[str, str]] = {
         "handle": _resolve.ASYNC_HANDLE,
         "route": _ROUTE,
         "first_use": _resolve.FIRST_USE,
+        "annotations": _resolve.ANNOTATIONS_SCOPE,
         "access": _ACCESS,
         "pi_rename": _resolve.PI_COMMANDS_RENAME,
         "egress": _EGRESS,
@@ -94,7 +96,7 @@ def register(app: FastMCP, settings: Settings, registry: BackendRegistry) -> tup
         output_schema=CONSULT_RESULT_SCHEMA,
         title="Consult a backend model (paid)",
         meta=lifecycle_meta("amicus_consult"),
-        description=_DESC,
+        description=_resolve.with_task_return(_DESC, settings),
         task=settings.tasks_enabled,
     )
     @guard("amicus_consult")

@@ -40,3 +40,15 @@ It has no sandbox and no approvals: its prompt mode runs shell commands and writ
 The Context above, that Kimi confines writes to a throwaway worktree, described its bridge's annotation rather than its behaviour, and `KNOWN_EFFECTS` declared `false` on that basis until this amendment.
 A profile that enables Kimi now advertises paid tools as `destructiveHint: true`, and `DESTRUCTIVE_REASONS` names Kimi with its reason.
 A codex-only profile is the one in-tree profile whose paid tools still advertise `false`.
+
+## Amendment (2026-12-25): the description says it, and Pi's reason is whole
+
+The Decision cites `[3.ap-mode-annotations]`, which asks a combined tool to state in its description that its annotations describe the whole tool rather than the selected mode.
+Only `amicus_capabilities.annotations_reading` said so, and a host can show one tool's definition alone.
+Every paid tool's description now carries one sentence from `tools/_resolve.ANNOTATIONS_SCOPE`: the annotations describe the worst enabled backend, not the one `backend` selects.
+The backends and their reasons stay on `annotations_reading`, so the catalog pays for the rule once per tool and for the detail once.
+
+`DESTRUCTIVE_REASONS` named Pi's delegate alone, which read as though a Pi consult or review changed nothing.
+Pi may rename a workspace's `.pi/commands/` to `.pi/prompts/` at startup on any run, so the reason now names both.
+An audit proposed computing `destructiveHint` per verb, so that a `codex,pi` profile would advertise `false` on consult and review; that rename is why it was declined.
+No annotation changes with this amendment.

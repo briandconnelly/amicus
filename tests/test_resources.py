@@ -136,3 +136,31 @@ async def test_template_descriptions_are_one_line_and_name_no_internals():
     }
     for text in by_uri.values():
         assert "\n" not in text and "BACKEND_IDS" not in text and "repair carrier" not in text
+
+
+@pytest.mark.parametrize("uri", ["amicus://backends/gemini", "amicus://models/gemini"])
+async def test_a_template_miss_repairs_to_the_backend_lookup(uri):
+    """`[6.repair-callable]`: resources/list names the five static URIs and no backend id,
+    so the generic list_resources repair cannot supply the value a template miss lacks.
+    The primary repair is the lookup that returns it, as a complete call (ADR 0021)."""
+    async with Client(_app()) as c:
+        with pytest.raises(MCPError) as exc:
+            await c.read_resource(uri)
+    repair = exc.value.error.data["repair"]
+    assert repair["tool"] == "amicus_backends"
+    assert repair["arguments"] == {}
+    assert repair["next_step"] == "use_allowed_value"
+    assert "completion/complete" in repair["alternative"]
+    assert "resources/list" not in repair["alternative"]
+
+
+async def test_an_unregistered_uri_keeps_the_generic_list_repair():
+    """Control for the template repair: a URI no template matches has no backend to look
+    up, so it still points at the resource catalog and names no tool."""
+    async with Client(_app()) as c:
+        with pytest.raises(MCPError) as exc:
+            await c.read_resource("amicus://nope")
+    repair = exc.value.error.data["repair"]
+    assert repair["next_step"] == "list_resources"
+    assert "tool" not in repair
+    assert "resources/list" in repair["alternative"]

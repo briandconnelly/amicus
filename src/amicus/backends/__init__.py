@@ -31,7 +31,10 @@ KNOWN_EFFECTS: dict[str, AnnotationEffects] = {
 # backend, no trailing period; a test fails a destructive backend without one.
 DESTRUCTIVE_REASONS: dict[str, str] = {
     "claude": "its config modes may run workspace or managed hooks",
-    "pi": "its delegate runs unsandboxed shell commands",
+    "pi": (
+        "its delegate runs unsandboxed shell commands and any of its runs may rename the "
+        "workspace's .pi/commands/ at startup"
+    ),
 }
 
 KNOWN_DISPLAY_NAMES: dict[str, str] = {

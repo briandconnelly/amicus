@@ -50,6 +50,7 @@ DESCRIPTION_PARTS: dict[str, dict[str, str]] = {
         "what": _WHAT,
         "feature_gate": _FEATURE_GATE,
         "first_use": _resolve.FIRST_USE,
+        "annotations": _resolve.ANNOTATIONS_SCOPE,
         "egress": _EGRESS,
         "job": "Recorded as a job (meta.job_id).",
         "retention": _resolve.RECORD_RETENTION,
@@ -68,6 +69,7 @@ DESCRIPTION_PARTS: dict[str, dict[str, str]] = {
         ),
         "feature_gate": _FEATURE_GATE,
         "first_use": _resolve.FIRST_USE,
+        "annotations": _resolve.ANNOTATIONS_SCOPE,
         "egress": _EGRESS,
         "spend": "Starting a job commits to spend.",
         "retention": _resolve.RECORD_RETENTION,
@@ -90,7 +92,7 @@ def register(app: FastMCP, settings: Settings, registry: BackendRegistry) -> tup
         output_schema=DELEGATE_RESULT_SCHEMA,
         title="Delegate a coding task for a reviewable diff (paid)",
         meta=lifecycle_meta("amicus_delegate"),
-        description=_DESC,
+        description=_resolve.with_task_return(_DESC, settings),
         task=settings.tasks_enabled,
     )
     @guard("amicus_delegate")

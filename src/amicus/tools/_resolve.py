@@ -13,6 +13,7 @@ from amicus.tools._meta import base_meta
 if TYPE_CHECKING:  # pragma: no cover
     from collections.abc import Mapping
 
+    from amicus.config import Settings
     from amicus.plugin import BackendPlugin
     from amicus.registry import BackendRegistry
 
@@ -39,6 +40,21 @@ BACKEND_READS = (
 # definition alone, without the server instructions that carry the rule, so an agent could
 # reach a paid call never having been told where the per-backend disclosures are.
 FIRST_USE = "Before the first paid call, read amicus_backends(detail=full)."
+# Whose effects a paid tool's annotations describe (ADR 0001, `[3.ap-mode-annotations]`):
+# static per profile, for the worst enabled backend, while `backend` is chosen per call. On
+# every paid tool from this one constant, because a host can show one definition alone and
+# amicus_capabilities.annotations_reading, which names the backends and their reasons, is a
+# call the agent may never make.
+ANNOTATIONS_SCOPE = "Annotations describe the worst enabled backend, not the one `backend` selects."
+# When a sync paid tool answers with a task instead of its result (`[7.declare-duration]`):
+# task creation is server-directed, so the agent cannot know to expect one unless the tool
+# says so. Appended at registration, only where the tool is registered for tasks, which is
+# the sync tools under AMICUS_TASKS=1 (`with_task_return`); the twins are never tasked.
+TASK_RETURN = (
+    "A client that declares the io.modelcontextprotocol/tasks extension gets resultType: "
+    "task in place of this result; read the delivered result's `ok`, since `completed` "
+    "states delivery, not success."
+)
 # What every `_async` twin does with the work its `what` names. The `what` itself is the
 # sync tool's, word for word, so a twin found alone says what it is for before how to poll.
 ASYNC_HANDLE = (
@@ -63,6 +79,12 @@ def describe(parts: Mapping[str, str]) -> str:
     return " ".join((PAID_MARKER, *parts.values()))
 
 
+def with_task_return(description: str, settings: Settings) -> str:
+    """A sync paid tool's description as registered: with TASK_RETURN exactly when the
+    server registers the tool for task-augmented calls."""
+    return f"{description} {TASK_RETURN}" if settings.tasks_enabled else description
+
+
 FEATURE_FOR_VERB: dict[str, str] = {
     "delegate": "delegate",
     "adversarial_review": "adversarial_review",
@@ -79,6 +101,7 @@ def blank_input_error(
         "invalid_arguments",
         f"{tool_name}: 1 invalid argument(s): {field} — {reason}",
         base_meta(backend=backend),
+        backend=backend,
         failing_tool=tool_name,
         repair_alternative=f"Supply a {field} with actual content, then retry.",
         invalid_arguments=[InvalidArgument(field=field, reason=reason)],
@@ -102,6 +125,7 @@ def resolve_paid_call(
             "invalid_arguments",
             f"{tool_name}: {len(violations)} invalid argument(s): {first.field} — {first.reason}",
             meta,
+            backend=backend,
             failing_tool=tool_name,
             invalid_arguments=violations,
         )
