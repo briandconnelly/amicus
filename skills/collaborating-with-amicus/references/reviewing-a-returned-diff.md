@@ -229,8 +229,11 @@ your tree without a decision in between.
 
 A diff produced by one backend can be reviewed by another. Pass it inline to `amicus_consult`, or
 apply it in a throwaway worktree seeded to the same baseline as check 3 above and run
-`amicus_review_changes` there against that worktree's `workspace_root`; where the client
-advertises roots, put the worktree inside one, or the call fails as `workspace_outside_roots`.
+`amicus_review_changes` there against that worktree's `workspace_root`. Where the client
+advertises roots, that call fails as `workspace_outside_roots` unless one of them holds the
+worktree, and check 3 still keeps the worktree outside the user's checkout. So when no root
+offers a place outside it, the user adds a scratch root to the client, or the diff goes inline
+to `amicus_consult`, without the structured review.
 
 The raw diff text and a worktree with the diff applied support different conclusions: a backend
 given only the text cannot check whether the result builds, and one given the worktree cannot see

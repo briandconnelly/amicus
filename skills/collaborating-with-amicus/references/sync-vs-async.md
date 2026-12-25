@@ -24,8 +24,8 @@ These are this file's own:
 - **Take a delegate job's result with `amicus_job_export_diff` before any
   `amicus_job_result`**: a fetch returns the whole diff into your context, and the export writes
   it to a file and returns the rest ([reviewing a returned diff](reviewing-a-returned-diff.md)).
-- **Keep every waiting call inside your host's tool-call limit, with a margin**: a sync
-  call's `timeout_seconds` plus its 30 s grace, keyed or not, and any positive `wait_seconds`.
+- **Keep any positive `wait_seconds` inside your host's tool-call limit, with a margin.** The
+  same bound on a sync paid call is a rule in [active workflows](active-workflows.md).
 - **Prefer `amicus_job_result` over `amicus_job_consume_result`** whenever another step may still
   need the artifact.
 

@@ -357,6 +357,7 @@ def test_the_deadline_reference_states_both_sync_bounds_and_names_the_keyed_alte
 def test_the_host_limit_advice_states_the_real_grace_window():
     # The grace is a literal in prose that cannot import it (schemas must not import jobs),
     # so pin every copy to the constant instead (#733).
+    from amicus.config import DEFAULT_TIMEOUT_SECONDS
     from amicus.jobs.lifecycle import SYNC_AWAIT_GRACE_S
     from amicus.schemas.params import PARAMETER_CONTRACTS
 
@@ -364,6 +365,15 @@ def test_the_host_limit_advice_states_the_real_grace_window():
     deadline = " ".join(_SYNC_REF.partition("\n## The deadline\n")[2].split())
     assert grace in deadline
     assert grace in " ".join(PARAMETER_CONTRACTS["timeout_seconds"].full.split())
+    # An unkeyed sync call never loads sync-vs-async.md, so its bound is a rule in the file
+    # every paid call reads (review of #795).
+    [rule] = [
+        flat
+        for bullet in _bullets(_reference_rules("active-workflows.md"))
+        if "tool-call limit" in (flat := _flat(bullet))
+    ]
+    assert grace in rule and "`timeout_seconds`" in rule and "keyed or not" in rule
+    assert f"(default {DEFAULT_TIMEOUT_SECONDS})" in rule
 
 
 def test_the_disclosure_rules_name_the_full_detail_level():
@@ -1179,11 +1189,15 @@ _BODY_CEILING = 19_100
 # reference, cost a plain consult 13 KB instead.
 # Raised from 49_140 for the two lines in reading-results.md that explain `cost_usd` and
 # `cost_source`, which that rule names and a `claude` consult could read nowhere (#791 review).
-_PLAIN_CONSULT_CEILING = 49_400
+# Raised from 49_400 for the host-limit rule on sync calls, moved into active-workflows.md: an
+# unkeyed sync call is bound by it and does not load sync-vs-async.md. Widening that file's
+# trigger instead would cost a plain consult 13 KB (review of #795).
+_PLAIN_CONSULT_CEILING = 49_500
 # Regrowth guards like the two above, one per reference: each is that file's size when the
 # guard was written, rounded up to the next 500 bytes. Raise one only with a reason beside it.
 _REFERENCE_CEILINGS: dict[str, int] = {
-    "active-workflows.md": 10_000,
+    # Raised from 10_000 for the host-limit rule on sync calls (see the ceiling above).
+    "active-workflows.md": 10_500,
     "blind-comparison.md": 15_000,
     # Raised from 19_000: the supplied-text and ordering rules were split into seven bullets,
     # and each new bullet needs a bold lead that states its own obligation.
@@ -1195,7 +1209,9 @@ _REFERENCE_CEILINGS: dict[str, int] = {
     "pi-routes-and-models.md": 13_500,
     "reading-results.md": 20_500,
     "review-revise.md": 4_000,
-    "reviewing-a-returned-diff.md": 17_500,
+    # Raised from 17_500 for what to do when no client root lies outside the user's checkout,
+    # where the worktree rule and the roots check left no valid path (review of #795).
+    "reviewing-a-returned-diff.md": 18_000,
     "server-down-fallback.md": 7_500,
     "sync-vs-async.md": 13_500,
 }

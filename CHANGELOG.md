@@ -108,7 +108,8 @@ per-change, as its own lead says.
   gives `claude`'s destructive annotation the reason amicus declares, workspace or managed
   hooks under any config mode, where it said "non-review config modes"; names a relative
   `CODEX_HOME` as a cause of `user_config_rejected`; and says a scratch worktree handed to
-  `amicus_review_changes` must lie inside a root where the client advertises roots.
+  `amicus_review_changes` must lie inside a root where the client advertises roots, and what
+  to do when the only root is the user's checkout, which it must stay out of.
 - Obligations the skill stated only in prose are now rules: a host-limit margin on every
   waiting call; `cannot-assess` when a delegate's baseline cannot be rebuilt; no `accept` on a
   partial, truncated, redacted or path-omitting export; naming the artifact a second backend
