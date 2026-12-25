@@ -16,6 +16,8 @@ untracked files are never copied) and return the resulting `diff`. Delegation is
 - **Answer in the response contract**, with every fixed key present, in order.
 - **Never write "apply", "applied", "not applied", "accept", "reject" or "done" before the
   `Checks:` label, in a preamble included.** They belong on the `Verdict:` and `Action:` lines.
+- **Begin a reply that follows an apply with the `Checks:` label, with nothing before it.** What
+  you did to the tree goes on `Action:`; whether the task is complete goes after it.
 - **Report a check you could not perform as `not run`, with a reason.** Never drop a key.
 - **Report `checks-run` as `not run` and the verdict as `cannot-assess` when you cannot rebuild
   the baseline, or your rebuilt tree's id differs from `baseline.tree`.**
@@ -218,8 +220,8 @@ Prose may follow the `Action:` line freely.
 ## Applying it
 
 Once the diff is reviewed and you are satisfied it is correct and in scope, or the user has seen
-your verdict and directed it applied all the same, apply it yourself
-(e.g. `git apply`, or your own patch-application tooling). amicus's job is done at "returned
+your verdict and directed it applied, apply it yourself
+(e.g. `git apply`). amicus's job is done at "returned
 diff" — it does not offer an apply step, by design, so that a bad or unwanted diff never touches
 your tree without a decision in between.
 
@@ -230,7 +232,7 @@ apply it in a throwaway worktree seeded to the same baseline as check 3 above an
 `amicus_review_changes` there against that worktree's `workspace_root`; where the client
 advertises roots, put the worktree inside one, or the call fails as `workspace_outside_roots`.
 
-Record which artifact the second backend actually saw — the raw diff text, or a worktree with the
-diff applied. They support different conclusions: a backend given only the diff text cannot check
-whether the result builds, and a backend given the worktree cannot see what the diff did *not*
-touch unless you scope the review to it. Count both calls against the workflow's declared cap.
+The raw diff text and a worktree with the diff applied support different conclusions: a backend
+given only the text cannot check whether the result builds, and one given the worktree cannot see
+what the diff did *not* touch unless you scope the review to it. Count both calls against the
+declared cap.

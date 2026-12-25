@@ -50,6 +50,10 @@ per-change, as its own lead says.
 
 ### Fixed
 
+- The `collaborating-with-amicus` skill now says where a reply that follows an apply begins: at
+  the `Checks:` label. In five real-host runs of scenario S6 on the earlier wording, every reply
+  after a directed apply opened with a sentence carrying "applied" and "done", which the
+  verdict-words rule bars there; in four on this wording, none did.
 - **Surface:** `amicus_capabilities` no longer lists `context_too_large` among the error
   codes of `amicus_review_changes_async`, `amicus_adversarial_review` and
   `amicus_adversarial_review_async`. No tool returns it: a review truncates an oversized diff

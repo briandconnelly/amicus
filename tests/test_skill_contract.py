@@ -1380,6 +1380,8 @@ def test_the_verdict_words_rule_is_a_rule():
     rules = _flat(_reference_rules("reviewing-a-returned-diff.md"))
     assert '**Never write "apply", "applied", "not applied", "accept", "reject" or' in rules
     assert "before the `Checks:` label" in rules
+    # S6's second turn: a reply after a directed apply opened on those words.
+    assert "**Begin a reply that follows an apply with the `Checks:` label" in rules
     contract = _DIFF_REF.partition("\n## Response contract\n")[2].split("\n## ", 1)[0]
     assert "Prose may follow the `Action:` line freely." in _flat(contract), "control"
     assert "belong on the labelled" not in _flat(contract)
