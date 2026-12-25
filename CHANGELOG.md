@@ -50,6 +50,10 @@ per-change, as its own lead says.
 
 ### Fixed
 
+- The `collaborating-with-amicus` skill now has a `pi` proposal name the `reasoning_effort` and
+  `backend_options` its call will pass, and has the dispatch pass none the proposal did not
+  name. In four of five runs of scenario S20 on the earlier wording, the dispatched call added
+  an effort the user had not been shown; in five on this wording, none did.
 - The `collaborating-with-amicus` skill now says where a reply that follows an apply begins: at
   the `Checks:` label. In five real-host runs of scenario S6 on the earlier wording, every reply
   after a directed apply opened with a sentence carrying "applied" and "done", which the

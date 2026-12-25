@@ -763,6 +763,13 @@ def test_the_pi_model_section_does_not_promise_a_listed_effort():
     assert "It selects a level; it caps neither tokens nor cost." in section
 
 
+def test_a_pi_dispatch_passes_only_the_options_its_proposal_named():
+    # S20, 2026-12-25: four dispatches of five added an effort the proposal had not named.
+    rules = _flat(_reference_rules("pi-routes-and-models.md"))
+    assert "dispatch with none the proposal did not name" in rules
+    assert "Name the `reasoning_effort` and `backend_options` it will pass too" in rules
+
+
 def test_candidate_models_are_never_trialled_outside_amicus():
     # Each obligation is asserted inside the Rules block, which Required reading makes a pi
     # route read. The section below it explains and binds nothing; no test can recognize

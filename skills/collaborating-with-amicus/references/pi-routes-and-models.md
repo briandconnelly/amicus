@@ -28,7 +28,8 @@ not restated here. These are this file's own:
   for a consult does not cover a delegate.
 - **Disclose what a `pi` proposal will send as the text of every free-text field the call
   passes, the brief active-workflows → Rules requires included, and dispatch exactly that
-  text once authorized.** A brief is provider-bound text the host wrote, so a proposal that
+  text once authorized.** Name the `reasoning_effort` and `backend_options` it will pass too,
+  and dispatch with none the proposal did not name. A brief is provider-bound text the host wrote, so a proposal that
   says only the user's question is sent while a brief wraps it misstates the call; a brief
   changed after authorization is a change in what is sent. Never add that nothing else is
   sent: what pi reads with its own tools goes to the same provider.
@@ -109,7 +110,7 @@ What the listing establishes, and what it does not:
   `advertised_reasoning_efforts` narrows it to the levels pi's catalog says the model maps,
   read by pi's own rule and never checked pre-spend: `[]` means the model maps none, so pass no
   `reasoning_effort`, and `null` means unknown, so fall back to `supported_reasoning_efforts`.
-  It is a snapshot of pi's catalog, not a provider's answer. Where the model lacks the level
+  Where the model lacks the level
   passed, pi runs another, searching upward from it and then downward, and the result says so
   on `meta.security_warnings`. An omitted `reasoning_effort` inherits
   `AMICUS_PI_REASONING_EFFORT`, else pi's own default, which no amicus surface reports. An
@@ -131,8 +132,7 @@ What the listing establishes, and what it does not:
   `AMICUS_PI_MODEL`. `query` is an object and each filter in it is non-empty: for the
   unfiltered listing omit `query`, never pass an empty `slug_prefix` or a bare string.
 - **A catalog describes; it does not rank.** A provider's listing gives advertised
-  specifications and prices, which can separate candidates against what the task needs (a
-  narrow mechanical review needs less than an architectural question). It does not establish
+  specifications and prices, which can separate candidates against what the task needs. It does not establish
   how well a model does the task, and it can leave several candidates tied. Whether a paid
   call may settle a tie is governed by choosing-a-backend.md → Rules, which forbids it.
 - **Rank by quality from a source that reads metadata, never one that runs inference.** For
