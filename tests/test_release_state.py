@@ -196,11 +196,12 @@ def repo(tmp_path):
     (tmp_path / "src" / "amicus" / "__init__.py").write_text(
         f'"""amicus."""\n\n__version__ = "{VERSION}"\n', encoding="utf-8"
     )
-    for manifest in (".claude-plugin/plugin.json", ".codex-plugin/plugin.json"):
+    for manifest in release_state.PLUGIN_MANIFESTS:
         (tmp_path / manifest).write_text(
             json.dumps({"name": "amicus", "version": VERSION}) + "\n", encoding="utf-8"
         )
-    (tmp_path / ".mcp.json").write_text(_mcp_json(VERSION), encoding="utf-8")
+    for mcp_manifest in release_state.MCP_MANIFESTS:
+        (tmp_path / mcp_manifest).write_text(_mcp_json(VERSION), encoding="utf-8")
     _write_marketplace(tmp_path, _pointer(f"v{PREVIOUS}", PREVIOUS_SHA))
     (tmp_path / "CHANGELOG.md").write_text(CHANGELOG, encoding="utf-8")
     (tmp_path / "src" / "amicus" / "tools").mkdir()
@@ -253,7 +254,7 @@ def _consistent_git(cmd, *args, **kwargs):
         return ok("tag\n")
     if rest[0] == "rev-parse" and rest[1].endswith("^{commit}"):
         return ok(PREVIOUS_SHA + "\n")
-    if rest[0] == "show" and rest[1].endswith(":.mcp.json"):
+    if rest[0] == "show" and (rest[1].endswith(":.mcp.json") or rest[1].endswith(":mcp.json")):
         return ok(_mcp_json(PREVIOUS))
     if rest[0] == "show" and rest[1].endswith("plugin.json"):
         return ok(json.dumps({"name": "amicus", "version": PREVIOUS}))
@@ -284,6 +285,8 @@ def test_the_unmodified_fixture_satisfies_the_tree_predicate(repo):
         ("src/amicus/__init__.py", lambda text: text.replace(VERSION, "9.9.9")),
         (".claude-plugin/plugin.json", lambda text: text.replace(VERSION, "9.9.9")),
         (".codex-plugin/plugin.json", lambda text: text.replace(VERSION, "9.9.9")),
+        ("plugin.json", lambda text: text.replace(VERSION, "9.9.9")),
+        ("mcp.json", lambda text: text.replace(f"@v{VERSION}", "@v9.9.9")),
     ],
 )
 def test_a_literal_left_behind_is_rejected(repo, path, mutate):
@@ -404,6 +407,23 @@ def test_the_same_pin_passes_when_the_tag_exists(repo):
     """The positive control for the test above: the instrument can report a pass."""
     _repin(repo, "git+https://github.com/briandconnelly/amicus.git@v1.2.2")
     assert release_state.check_mcp_pin_tag_exists(repo_root=repo, git=_tag_exists) == []
+
+
+def test_root_mcp_json_pin_tag_existence_is_checked_independently(repo):
+    """Even when `.mcp.json` pins an existing tag, a missing tag in `mcp.json` must fail."""
+    path = repo / "mcp.json"
+    data = json.loads(path.read_text(encoding="utf-8"))
+    args = data["mcpServers"]["amicus"]["args"]
+    args[args.index("--from") + 1] = "git+https://github.com/briandconnelly/amicus.git@v9.9.9"
+    path.write_text(json.dumps(data) + "\n", encoding="utf-8")
+
+    def only_version_tag_exists(cmd, *args, **kwargs):
+        if cmd[-1] == f"refs/tags/v{VERSION}":
+            return _tag_exists(cmd, *args, **kwargs)
+        return _tag_missing(cmd, *args, **kwargs)
+
+    problems = release_state.check_mcp_pin_tag_exists(repo_root=repo, git=only_version_tag_exists)
+    assert any("mcp.json" in problem and "v9.9.9" in problem for problem in problems), problems
 
 
 def test_a_tagless_checkout_fails_rather_than_being_treated_as_a_first_release(repo):
@@ -1357,11 +1377,12 @@ def _set_release(repo: Path, version: str) -> None:
     (repo / "src" / "amicus" / "__init__.py").write_text(
         f'"""amicus."""\n\n__version__ = "{version}"\n', encoding="utf-8"
     )
-    for manifest in (".claude-plugin/plugin.json", ".codex-plugin/plugin.json"):
+    for manifest in release_state.PLUGIN_MANIFESTS:
         (repo / manifest).write_text(
             json.dumps({"name": "amicus", "version": version}) + "\n", encoding="utf-8"
         )
-    (repo / ".mcp.json").write_text(_mcp_json(version), encoding="utf-8")
+    for mcp_manifest in release_state.MCP_MANIFESTS:
+        (repo / mcp_manifest).write_text(_mcp_json(version), encoding="utf-8")
 
 
 @pytest.fixture
@@ -1494,6 +1515,68 @@ def test_a_real_consistent_pointer_is_accepted(git_repo):
     """Positive control for the real-git pointer checks below."""
     previous_sha = _git(git_repo, "rev-parse", f"v{PREVIOUS}^{{commit}}")
     assert _check_pointer(git_repo, previous_sha) == []
+
+
+def test_a_historical_tag_without_agent_plugins_root_manifests_is_accepted(git_repo):
+    """Tags at or below LAST_PRE_AGENT_PLUGINS_VERSION predate root plugin.json and mcp.json."""
+    historical = release_state.LAST_PRE_AGENT_PLUGINS_VERSION
+    _git(git_repo, "checkout", "-q", "-b", "historical", "HEAD~1")
+    _set_release(git_repo, historical)
+    (git_repo / "plugin.json").unlink()
+    (git_repo / "mcp.json").unlink()
+    _git(git_repo, "commit", "-q", "-am", "historical release without agent-plugins root files")
+    _git(git_repo, "tag", "-a", f"v{historical}", "-m", "historical")
+    sha = _git(git_repo, "rev-parse", "HEAD")
+    _git(git_repo, "checkout", "-q", "main")
+    _write_marketplace(git_repo, _pointer(f"v{historical}", sha))
+    assert release_state.check_marketplace(VERSION, repo_root=git_repo) == []
+
+
+@pytest.mark.parametrize("missing", ["plugin.json", "mcp.json"])
+def test_a_post_adoption_tag_missing_a_root_manifest_is_rejected(git_repo, missing):
+    """Tags after LAST_PRE_AGENT_PLUGINS_VERSION must carry both root manifests unconditionally."""
+    _git(git_repo, "tag", "-d", f"v{PREVIOUS}")
+    _git(git_repo, "checkout", "-q", "-b", f"missing-{missing}", "HEAD~1")
+    (git_repo / missing).unlink()
+    _git(git_repo, "commit", "-q", "-am", f"drop {missing}")
+    _git(git_repo, "tag", "-a", f"v{PREVIOUS}", "-m", f"missing {missing}")
+    sha = _git(git_repo, "rev-parse", "HEAD")
+    _git(git_repo, "checkout", "-q", "main")
+    problems = _check_pointer(git_repo, sha)
+    assert any(
+        missing in problem and "missing or could not read" in problem for problem in problems
+    ), problems
+
+
+@pytest.mark.parametrize(
+    ("skewed", "mutate", "expected"),
+    [
+        (
+            "plugin.json",
+            lambda text: text.replace(PREVIOUS, "1.2.1"),
+            "declares '1.2.1'",
+        ),
+        (
+            "mcp.json",
+            lambda text: text.replace(f"@v{PREVIOUS}", "@v1.2.1"),
+            "pins v1.2.1",
+        ),
+    ],
+)
+def test_a_post_adoption_tag_with_a_skewed_root_manifest_is_rejected(
+    git_repo, skewed, mutate, expected
+):
+    """Presence alone is not enough: a skewed root plugin.json or mcp.json must be rejected."""
+    _git(git_repo, "tag", "-d", f"v{PREVIOUS}")
+    _git(git_repo, "checkout", "-q", "-b", f"skewed-{skewed}", "HEAD~1")
+    target = git_repo / skewed
+    target.write_text(mutate(target.read_text(encoding="utf-8")), encoding="utf-8")
+    _git(git_repo, "commit", "-q", "-am", f"skew {skewed}")
+    _git(git_repo, "tag", "-a", f"v{PREVIOUS}", "-m", f"skewed {skewed}")
+    sha = _git(git_repo, "rev-parse", "HEAD")
+    _git(git_repo, "checkout", "-q", "main")
+    problems = _check_pointer(git_repo, sha)
+    assert any(skewed in problem and expected in problem for problem in problems), problems
 
 
 def test_a_pointer_at_a_skewed_tag_is_rejected(git_repo):

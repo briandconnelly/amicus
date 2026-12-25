@@ -122,7 +122,8 @@ def build_released_repo(repo: Path, release: ModuleType) -> None:
     write(repo, "src/amicus/__init__.py", f'"""amicus."""\n\n__version__ = "{PREVIOUS}"\n')
     for path in release.PLUGIN_MANIFESTS:
         write(repo, path, manifest(PREVIOUS))
-    write(repo, ".mcp.json", mcp(PREVIOUS))
+    for path in release.MCP_MANIFESTS:
+        write(repo, path, mcp(PREVIOUS))
     write(repo, "README.md", readme(PREVIOUS))
     write(repo, "CHANGELOG.md", changelog("\n"))
     write(repo, release.MARKETPLACE_PATH, MARKETPLACE % ("0.0.1", "0" * 40))

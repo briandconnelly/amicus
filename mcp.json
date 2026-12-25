@@ -1,0 +1,15 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.1.0/mcp.schema.json",
+  "mcpServers": {
+    "amicus": {
+      "type": "stdio",
+      "command": "uvx",
+      "args": [
+        "--from",
+        "git+https://github.com/briandconnelly/amicus.git@v0.22.0",
+        "amicus-mcp",
+        "--no-serve-skill"
+      ]
+    }
+  }
+}
