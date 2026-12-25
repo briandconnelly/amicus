@@ -117,6 +117,15 @@ _DATED_HEADING_RE = re.compile(
 
 MARKETPLACE_PATH = ".claude-plugin/marketplace.json"
 MARKETPLACE_URL = "https://github.com/briandconnelly/amicus.git"
+PLUGIN_MANIFESTS: tuple[str, ...] = (
+    ".claude-plugin/plugin.json",
+    ".codex-plugin/plugin.json",
+    "plugin.json",
+)
+# Agent Plugins root manifests (plugin.json, mcp.json) did not exist on releases before 0.23.0;
+# on a historical marketplace tag they are checked whenever that tag carries them.
+_OPTIONAL_ON_HISTORICAL_TAGS = frozenset({"plugin.json", "mcp.json"})
+MCP_MANIFESTS: tuple[str, ...] = (".mcp.json", "mcp.json")
 # Until a self-consistent release tag exists the entry must stay "./", so "./" is accepted up
 # to this version and never after it. Read from the tree, which a shallow checkout cannot fake.
 PRE_ACTIVATION_MAX = "0.4.0"
@@ -155,34 +164,36 @@ def _parts(version: str) -> tuple[int, ...]:
     return tuple(int(part) for part in version.split("."))
 
 
-def mcp_pin(repo_root: Path = REPO_ROOT) -> tuple[str | None, list[str]]:
-    """The version `.mcp.json`'s `--from` source pins, and any problem with that source.
+def mcp_pin(
+    repo_root: Path = REPO_ROOT, *, manifest: str = ".mcp.json"
+) -> tuple[str | None, list[str]]:
+    """The version an MCP manifest's `--from` source pins, and any problem with that source.
 
     This is its shape — this repo, over git, at some `vX.Y.Z`. `check_version_literals`
     requires the version to be the one being released; `check_mcp_pin_tag_exists` proves
     the tag is real, where a checkout with tags is available.
     """
-    return _pin_from_text((repo_root / ".mcp.json").read_text(encoding="utf-8"))
+    return _pin_from_text((repo_root / manifest).read_text(encoding="utf-8"), manifest=manifest)
 
 
-def _pin_from_text(text: str) -> tuple[str | None, list[str]]:
+def _pin_from_text(text: str, *, manifest: str = ".mcp.json") -> tuple[str | None, list[str]]:
     server = json.loads(text)
     args = server["mcpServers"]["amicus"]["args"]
     if "--from" not in args:
-        return None, [".mcp.json must install from an explicit `--from` source"]
+        return None, [f"{manifest} must install from an explicit `--from` source"]
     index = args.index("--from") + 1
     # A manifest ending in a bare `--from`, or carrying a non-string there, is malformed. Report
     # it as a release-state problem: this script is the release gate, so it must not crash with
     # an IndexError or TypeError on exactly the input it exists to reject.
     if index >= len(args):
-        return None, [".mcp.json has a trailing `--from` with no source after it"]
+        return None, [f"{manifest} has a trailing `--from` with no source after it"]
     source = args[index]
     if not isinstance(source, str):
-        return None, [f".mcp.json's `--from` source is {source!r}, which is not a string"]
+        return None, [f"{manifest}'s `--from` source is {source!r}, which is not a string"]
     match = _MCP_SOURCE_RE.fullmatch(source)
     if match is None:
         return None, [
-            f".mcp.json installs {source!r}, which is not this repository at a vX.Y.Z tag"
+            f"{manifest} installs {source!r}, which is not this repository at a vX.Y.Z tag"
         ]
     return match.group("version"), []
 
@@ -192,7 +203,7 @@ def check_mcp_pin_tag_exists(
     repo_root: Path = REPO_ROOT,
     git: Callable[..., subprocess.CompletedProcess[str]] = subprocess.run,
 ) -> list[str]:
-    """The tag `.mcp.json` sends users to must actually exist. No exceptions.
+    """The tag each MCP manifest sends users to must actually exist. No exceptions.
 
     The pin names the release being made, so before the push this passes only because
     `docs/RELEASING.md` step 3 creates the annotated tag locally first. That keeps this check
@@ -204,39 +215,47 @@ def check_mcp_pin_tag_exists(
     A tagless checkout therefore FAILS here rather than passing, which is the intended
     behaviour and why `publish.yml` sets `fetch-depth: 0`.
     """
-    pinned, problems = mcp_pin(repo_root)
-    if pinned is None:
-        return problems
+    problems: list[str] = []
+    checked_tags: set[str] = set()
+    for manifest in MCP_MANIFESTS:
+        pinned, pin_problems = mcp_pin(repo_root, manifest=manifest)
+        if pinned is None:
+            problems.extend(pin_problems)
+            continue
 
-    tag = f"v{pinned}"
-    try:
-        proc = git(
-            ["git", "rev-parse", "--verify", "--quiet", f"refs/tags/{tag}"],
-            cwd=repo_root,
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-    except OSError as exc:  # git missing: report it rather than silently skipping the check
-        return [f"could not check whether {tag} exists: {exc}"]
-    if proc.returncode != 0:
-        return [
-            f".mcp.json pins {tag}, which does not exist in this checkout; users installing "
-            f"from this manifest would get an unresolvable ref. If {tag} is a real release, "
-            "this checkout is missing its tags — fetch them and re-run."
-        ]
-    return []
+        tag = f"v{pinned}"
+        if tag in checked_tags:
+            continue
+        checked_tags.add(tag)
+        try:
+            proc = git(
+                ["git", "rev-parse", "--verify", "--quiet", f"refs/tags/{tag}"],
+                cwd=repo_root,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+        except OSError as exc:  # git missing: report it rather than silently skipping the check
+            problems.append(f"could not check whether {tag} exists: {exc}")
+            continue
+        if proc.returncode != 0:
+            problems.append(
+                f"{manifest} pins {tag}, which does not exist in this checkout; users installing "
+                f"from this manifest would get an unresolvable ref. If {tag} is a real release, "
+                "this checkout is missing its tags — fetch them and re-run."
+            )
+    return problems
 
 
 def check_version_literals(version: str, *, repo_root: Path = REPO_ROOT) -> list[str]:
-    """Every rule-19 literal, `.mcp.json`'s pin included, must equal `version`.
+    """Every rule-19 literal, both MCP manifests' pins included, must equal `version`.
 
     `tests/test_packaging.py` already asserts these agree with each other on every PR. This
     checks them against the version actually being released, on the tagged tree, in the
     workflow that publishes — which is the part CI never ran, because `ci.yml` triggers on
     pushes to `main` and on pull requests, never on a tag.
 
-    `.mcp.json` is among them: it pins this release's own tag (#117).
+    `.mcp.json` and `mcp.json` are among them: each pins this release's own tag (#117).
     """
     problems: list[str] = []
 
@@ -253,18 +272,19 @@ def check_version_literals(version: str, *, repo_root: Path = REPO_ROOT) -> list
             f"src/amicus/__init__.py declares {match.group('version')!r}, expected {version!r}"
         )
 
-    for manifest in (".claude-plugin/plugin.json", ".codex-plugin/plugin.json"):
+    for manifest in PLUGIN_MANIFESTS:
         found = _json_field(repo_root, manifest, "version")
         if found != version:
             problems.append(f"{manifest} declares {found!r}, expected {version!r}")
 
-    pinned, pin_problems = mcp_pin(repo_root)
-    problems += pin_problems
-    if pinned is not None and pinned != version:
-        problems.append(
-            f".mcp.json pins v{pinned}, expected v{version}: the pin names its own release, so "
-            "a host installing this tag runs the server its skills were written for"
-        )
+    for manifest in MCP_MANIFESTS:
+        pinned, pin_problems = mcp_pin(repo_root, manifest=manifest)
+        problems += pin_problems
+        if pinned is not None and pinned != version:
+            problems.append(
+                f"{manifest} pins v{pinned}, expected v{version}: the pin names its own release, "
+                "so a host installing this tag runs the server its skills were written for"
+            )
 
     return problems
 
@@ -365,16 +385,23 @@ def check_marketplace_consistency(
         if peeled != sha:
             return [f"{MARKETPLACE_PATH}'s `sha` {sha} is not {ref}'s commit ({peeled})"]
         problems: list[str] = []
-        for manifest in (".claude-plugin/plugin.json", ".codex-plugin/plugin.json"):
-            found = json.loads(run("show", f"refs/tags/{ref}:{manifest}").stdout).get("version")
+        for manifest in PLUGIN_MANIFESTS:
+            shown = run("show", f"refs/tags/{ref}:{manifest}")
+            if shown.returncode != 0 and manifest in _OPTIONAL_ON_HISTORICAL_TAGS:
+                continue
+            found = json.loads(shown.stdout).get("version")
             if found != ref_version:
                 problems.append(f"{ref}'s {manifest} declares {found!r}, not {ref_version!r}")
-        pinned, _ = _pin_from_text(run("show", f"refs/tags/{ref}:.mcp.json").stdout)
-        if pinned != ref_version:
-            problems.append(
-                f"{ref}'s .mcp.json pins v{pinned}, not {ref}: a host installing that tag "
-                "would run another release's server"
-            )
+        for manifest in MCP_MANIFESTS:
+            shown = run("show", f"refs/tags/{ref}:{manifest}")
+            if shown.returncode != 0 and manifest in _OPTIONAL_ON_HISTORICAL_TAGS:
+                continue
+            pinned, _ = _pin_from_text(shown.stdout, manifest=manifest)
+            if pinned != ref_version:
+                problems.append(
+                    f"{ref}'s {manifest} pins v{pinned}, not {ref}: a host installing that tag "
+                    "would run another release's server"
+                )
         return problems
     except (OSError, ValueError) as exc:  # git missing, or a file at the tag is not readable
         return [f"could not check {MARKETPLACE_PATH}'s pointer {ref}: {exc}"]

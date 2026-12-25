@@ -127,7 +127,8 @@ def test_every_literal_moves_and_nothing_else_in_those_files(repo):
     assert (repo / "src/amicus/__init__.py").read_text().endswith(f'__version__ = "{NEXT}"\n')
     for manifest in release.PLUGIN_MANIFESTS:
         assert (repo / manifest).read_text() == _manifest(NEXT)
-    assert (repo / ".mcp.json").read_text() == _mcp(NEXT)
+    for mcp_manifest in release.MCP_MANIFESTS:
+        assert (repo / mcp_manifest).read_text() == _mcp(NEXT)
 
 
 def test_readme_moves_its_install_pin_but_not_its_prose(repo, capsys):

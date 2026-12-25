@@ -1,0 +1,15 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.1.0/plugin.schema.json",
+  "name": "amicus",
+  "displayName": "amicus",
+  "version": "0.22.0",
+  "description": "One MCP server for every second-opinion model: consult, review, and delegate with the backend as a parameter.",
+  "author": {
+    "name": "Brian Connelly",
+    "url": "https://github.com/briandconnelly"
+  },
+  "homepage": "https://github.com/briandconnelly/amicus",
+  "repository": "https://github.com/briandconnelly/amicus",
+  "license": "MIT",
+  "keywords": ["mcp", "codex", "pi", "claude-code", "code-review", "delegation", "second-opinion"]
+}

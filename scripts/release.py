@@ -186,7 +186,8 @@ release_state = _load_release_state()
 MARKETPLACE_PATH = release_state.MARKETPLACE_PATH
 CHANGELOG_PATH = "CHANGELOG.md"
 README_PATH = "README.md"
-PLUGIN_MANIFESTS = (".claude-plugin/plugin.json", ".codex-plugin/plugin.json")
+PLUGIN_MANIFESTS = release_state.PLUGIN_MANIFESTS
+MCP_MANIFESTS = release_state.MCP_MANIFESTS
 
 _PYPROJECT_VERSION_RE = re.compile(r'^version = "(?P<version>[^"]+)"$', re.MULTILINE)
 _INIT_VERSION_RE = re.compile(r'^__version__ = "(?P<version>[^"]+)"$', re.MULTILINE)
@@ -307,15 +308,16 @@ def _literal_edits(ctx: Context, old: str, new: str) -> list[FileEdit]:
                 f'"version": "{old}" -> "{new}"',
             )
         )
-    text = read(".mcp.json")
-    edits.append(
-        FileEdit(
-            ".mcp.json",
-            text,
-            _sub_one(_PIN_RE, text, _pin(new), where=".mcp.json's --from pin"),
-            f"--from pin -> {_pin(new)}",
+    for relative in MCP_MANIFESTS:
+        text = read(relative)
+        edits.append(
+            FileEdit(
+                relative,
+                text,
+                _sub_one(_PIN_RE, text, _pin(new), where=f"{relative}'s --from pin"),
+                f"--from pin -> {_pin(new)}",
+            )
         )
-    )
     # README's example mirrors the pin (tests/test_packaging.py binds the two), so every
     # pin README shows moves; prose naming the current release is the maintainer's to edit.
     text = read(README_PATH)

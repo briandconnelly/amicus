@@ -230,8 +230,8 @@ The tag therefore deliberately points at a commit that is in `main`'s history bu
    - That date is **UTC**, what `date -u +%F` prints, not the local date of whoever prepares the PR.
      The two disagree for part of every day in this maintainer's timezone, and the tag, the publish run and the PyPI record are all stamped in UTC, so a local date makes the changelog disagree with every other artifact of the same release.
      0.1.0 predates this convention and is dated `2026-09-08`, its local date; it was tagged on 2026-09-09 UTC, and that section is left as it shipped rather than rewritten.
-   - It moves the version literals: `pyproject.toml`, `src/amicus/__init__.py` and both `plugin.json` files.
-     It moves `.mcp.json`'s pin to `vX.Y.Z` with them: per ADR 0031 it names the release being made, so a host installing this tag runs this release's server.
+   - It moves the version literals: `pyproject.toml`, `src/amicus/__init__.py` and all three `plugin.json` files (`.claude-plugin/plugin.json`, `.codex-plugin/plugin.json` and `plugin.json`).
+     It moves `.mcp.json`'s and `mcp.json`'s pins to `vX.Y.Z` with them: per ADR 0031 they name the release being made, so a host installing this tag runs this release's server.
      It moves README's "Any other MCP client" example to the same pin; `tests/test_packaging.py::test_readme_example_mirrors_the_mcp_json_pin` fails if the two differ.
    - It does **not** touch `.claude-plugin/marketplace.json`, and fails if that file is not byte-identical afterwards: its pointer names the previous release until step 7 advances it.
    - It regenerates `uv.lock` with `uv lock`, per AGENTS.md rule 19: `uv.lock` mirrors the version rather than declaring it, and `prek.toml`'s `uv-lock-check` hook runs `uv lock --check` whenever `pyproject.toml` changes, so a release PR that skips this fails its own hook.

@@ -42,6 +42,15 @@ codex plugin add amicus@amicus
 Start a new session afterwards. The plugin brings the server and a skill that teaches your agent
 when and how to use it.
 
+### Agent Plugins clients
+
+This repository also ships root `plugin.json` and `mcp.json` manifests conforming to the
+[Agent Plugins 1.1.0 specification](https://agent-plugins.org/), sharing the same `skills/`
+directory. Clients that support Agent Plugins can load the repository (or a release tag) directly.
+Because the specification does not define an `env_vars` passthrough list, configure `AMICUS_*`
+variables and any provider API keys in your client's settings if your client does not inherit your
+shell environment.
+
 ### Any other MCP client
 
 Point your client at the same command the plugins use, pinned to a published release:

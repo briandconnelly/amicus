@@ -252,6 +252,51 @@ def test_plugin_manifest_version_matches_the_package():
     package_version = version("amicus")
     assert _read(".claude-plugin/plugin.json")["version"] == package_version
     assert _read(".codex-plugin/plugin.json")["version"] == package_version
+    assert _read("plugin.json")["version"] == package_version
+
+
+def test_agent_plugins_manifests_conform_to_v1_1_0_schemas():
+    """Root plugin.json and mcp.json validate against the vendored Agent Plugins 1.1.0 schemas."""
+    from jsonschema import Draft202012Validator
+
+    schemas = REPO_ROOT / "tests" / "fixtures" / "agent-plugins" / "1.1.0"
+    for manifest_name, schema_name in (
+        ("plugin.json", "plugin.schema.json"),
+        ("mcp.json", "mcp.schema.json"),
+    ):
+        schema = json.loads((schemas / schema_name).read_text(encoding="utf-8"))
+        Draft202012Validator.check_schema(schema)
+        errors = sorted(
+            Draft202012Validator(schema).iter_errors(_read(manifest_name)),
+            key=lambda e: list(e.path),
+        )
+        assert not errors, f"{manifest_name} failed {schema_name}: {[e.message for e in errors]}"
+
+
+def test_agent_plugins_manifests_stay_in_sync_with_host_manifests():
+    """Root plugin.json and mcp.json carry the same identity and launch command as the dotfiles."""
+    claude = _read(".claude-plugin/plugin.json")
+    portable = _read("plugin.json")
+    for field in (
+        "name",
+        "version",
+        "description",
+        "author",
+        "homepage",
+        "repository",
+        "license",
+        "keywords",
+    ):
+        assert portable[field] == claude[field], (
+            f"plugin.json {field!r} drifted from .claude-plugin/plugin.json"
+        )
+
+    dot_server = _read(".mcp.json")["mcpServers"]["amicus"]
+    portable_server = _read("mcp.json")["mcpServers"]["amicus"]
+    assert portable_server["type"] == "stdio"
+    assert portable_server["command"] == dot_server["command"]
+    assert portable_server["args"] == dot_server["args"]
+    assert "${" not in (REPO_ROOT / "mcp.json").read_text(encoding="utf-8")
 
 
 def test_both_manifests_declare_the_skill_and_no_commands():

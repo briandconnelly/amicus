@@ -20,6 +20,12 @@ per-change, as its own lead says.
 
 ## [Unreleased]
 
+### Added
+
+- Root `plugin.json` and `mcp.json` manifests conforming to the Agent Plugins 1.1.0 specification
+  (`agent-plugins.org`), sharing `skills/collaborating-with-amicus/` with the existing Claude Code
+  and Codex plugin manifests (ADR 0059).
+
 ### Changed
 
 - **Surface:** `amicus_job_result`, `amicus_job_consume_result` and `amicus_job_export_diff`

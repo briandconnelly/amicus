@@ -196,11 +196,12 @@ def repo(tmp_path):
     (tmp_path / "src" / "amicus" / "__init__.py").write_text(
         f'"""amicus."""\n\n__version__ = "{VERSION}"\n', encoding="utf-8"
     )
-    for manifest in (".claude-plugin/plugin.json", ".codex-plugin/plugin.json"):
+    for manifest in release_state.PLUGIN_MANIFESTS:
         (tmp_path / manifest).write_text(
             json.dumps({"name": "amicus", "version": VERSION}) + "\n", encoding="utf-8"
         )
-    (tmp_path / ".mcp.json").write_text(_mcp_json(VERSION), encoding="utf-8")
+    for mcp_manifest in release_state.MCP_MANIFESTS:
+        (tmp_path / mcp_manifest).write_text(_mcp_json(VERSION), encoding="utf-8")
     _write_marketplace(tmp_path, _pointer(f"v{PREVIOUS}", PREVIOUS_SHA))
     (tmp_path / "CHANGELOG.md").write_text(CHANGELOG, encoding="utf-8")
     (tmp_path / "src" / "amicus" / "tools").mkdir()
@@ -253,7 +254,7 @@ def _consistent_git(cmd, *args, **kwargs):
         return ok("tag\n")
     if rest[0] == "rev-parse" and rest[1].endswith("^{commit}"):
         return ok(PREVIOUS_SHA + "\n")
-    if rest[0] == "show" and rest[1].endswith(":.mcp.json"):
+    if rest[0] == "show" and (rest[1].endswith(":.mcp.json") or rest[1].endswith(":mcp.json")):
         return ok(_mcp_json(PREVIOUS))
     if rest[0] == "show" and rest[1].endswith("plugin.json"):
         return ok(json.dumps({"name": "amicus", "version": PREVIOUS}))
@@ -284,6 +285,8 @@ def test_the_unmodified_fixture_satisfies_the_tree_predicate(repo):
         ("src/amicus/__init__.py", lambda text: text.replace(VERSION, "9.9.9")),
         (".claude-plugin/plugin.json", lambda text: text.replace(VERSION, "9.9.9")),
         (".codex-plugin/plugin.json", lambda text: text.replace(VERSION, "9.9.9")),
+        ("plugin.json", lambda text: text.replace(VERSION, "9.9.9")),
+        ("mcp.json", lambda text: text.replace(f"@v{VERSION}", "@v9.9.9")),
     ],
 )
 def test_a_literal_left_behind_is_rejected(repo, path, mutate):
@@ -1357,11 +1360,12 @@ def _set_release(repo: Path, version: str) -> None:
     (repo / "src" / "amicus" / "__init__.py").write_text(
         f'"""amicus."""\n\n__version__ = "{version}"\n', encoding="utf-8"
     )
-    for manifest in (".claude-plugin/plugin.json", ".codex-plugin/plugin.json"):
+    for manifest in release_state.PLUGIN_MANIFESTS:
         (repo / manifest).write_text(
             json.dumps({"name": "amicus", "version": version}) + "\n", encoding="utf-8"
         )
-    (repo / ".mcp.json").write_text(_mcp_json(version), encoding="utf-8")
+    for mcp_manifest in release_state.MCP_MANIFESTS:
+        (repo / mcp_manifest).write_text(_mcp_json(version), encoding="utf-8")
 
 
 @pytest.fixture
@@ -1494,6 +1498,19 @@ def test_a_real_consistent_pointer_is_accepted(git_repo):
     """Positive control for the real-git pointer checks below."""
     previous_sha = _git(git_repo, "rev-parse", f"v{PREVIOUS}^{{commit}}")
     assert _check_pointer(git_repo, previous_sha) == []
+
+
+def test_a_historical_tag_without_agent_plugins_root_manifests_is_accepted(git_repo):
+    """Tags cut before Agent Plugins support lack root plugin.json and mcp.json."""
+    _git(git_repo, "tag", "-d", f"v{PREVIOUS}")
+    _git(git_repo, "checkout", "-q", "-b", "historical", "HEAD~1")
+    (git_repo / "plugin.json").unlink()
+    (git_repo / "mcp.json").unlink()
+    _git(git_repo, "commit", "-q", "-am", "historical release without agent-plugins root files")
+    _git(git_repo, "tag", "-a", f"v{PREVIOUS}", "-m", "historical")
+    sha = _git(git_repo, "rev-parse", "HEAD")
+    _git(git_repo, "checkout", "-q", "main")
+    assert _check_pointer(git_repo, sha) == []
 
 
 def test_a_pointer_at_a_skewed_tag_is_rejected(git_repo):
