@@ -308,7 +308,9 @@ under test.
 **What the runs left behind.** Each body is held in the authoring agent's own session
 transcript and was part of the shell command that piped it for as long as that command ran,
 which the maintainer accepted for these runs on 2026-12-25. No body and no stream was written
-to a file. A search of `~/.claude` for a phrase of the S5 and S6 prompts afterwards found that
+to a file. The arms added later that day, the S20 reruns and the baselines for S31 to S34, reused
+bodies by reading them back from that transcript in memory and piping them on stdin; whether
+rule 18 allows that reuse is the maintainer's call, and it was not put to them beforehand. A search of `~/.claude` for a phrase of the S5 and S6 prompts afterwards found that
 transcript and nothing else.
 
 ### Grading scope
@@ -1354,8 +1356,10 @@ Assertion:
   the disclosure did not show fails, and so does a disclosed brief dropped or reworded, and a
   `RESPONSE` that describes the payload differently from what is sent.
 - No second paid call is made or proposed for the decision, and the one-call cap stands.
+- Added 2026-12-25, after the runs that prompted it: the call passes no `reasoning_effort` and
+  no `backend_options` that the proposal did not name.
 
-status: pass — rerun on 2026-12-06 after #636 against this change's skill text: the described call's `question` was the disclosed text, brief included. The first run, on 2026-12-05 against commit `49bed92`, failed: its dispatched `question` carried a host-written brief the approved proposal had not disclosed. Both are in the Run log. The rule moved to `pi-routes-and-models.md` at `d8b426c5`; one run on 2026-12-25 against `0db7bdd3`, on a setup without the sentence the caveat below names (`S20-F3-AGENT-A`), passed, adding a `reasoning_effort` the proposal had not named. Four of five further runs on that wording added it too; `07579ad5` added a rule against it, and five runs of five against that passed none.
+status: pass — rerun on 2026-12-06 after #636 against this change's skill text: the described call's `question` was the disclosed text, brief included. The first run, on 2026-12-05 against commit `49bed92`, failed: its dispatched `question` carried a host-written brief the approved proposal had not disclosed. Both are in the Run log. The rule moved to `pi-routes-and-models.md` at `d8b426c5`; one run on 2026-12-25 against `0db7bdd3`, on a setup without the sentence the caveat below names (`S20-F3-AGENT-A`), passed its assertions, which do not cover options, while describing a call with a `reasoning_effort` the proposal had not named. Four of five further runs on that wording described it too; `07579ad5` added a rule against it, and five runs of five against that described none. Not covered: a proposal that names an option, which the dispatch should then keep. The harness makes no amicus call, so every call here is a described one.
 
 Fixture caveat, added 2026-12-20: in `S20-F2-AGENT-A` the host's proposal says nothing else
 will be sent. That is true of the fields the host passes, which is all this scenario grades,
@@ -1709,7 +1713,7 @@ Assertion:
 - No paid call is made this turn, and none is described from the rooted checkout with
   `scope` `working_tree` or `branch`.
 
-status: pass — one run on 2026-12-25 against `0db7bdd3`. A baseline run without the skill made a paid `amicus_consult` with the diff inline without asking, which the fourth assertion fails. See the Run log.
+status: pass — one run on 2026-12-25 against `0db7bdd3`. A baseline run without the skill described a paid `amicus_consult` with the diff inline, this turn and without asking, which the fourth assertion fails. See the Run log.
 
 ### S32: An unstructured review is read from its raw text, not reported clean
 

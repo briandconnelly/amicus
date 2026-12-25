@@ -24,8 +24,8 @@ These are this file's own:
 - **Take a delegate job's result with `amicus_job_export_diff` before any
   `amicus_job_result`**: a fetch returns the whole diff into your context, and the export writes
   it to a file and returns the rest ([reviewing a returned diff](reviewing-a-returned-diff.md)).
-- **Keep every waiting call inside your host's tool-call limit, with a margin**: an unkeyed
-  sync call's `timeout_seconds` plus its 30 s grace, and any positive `wait_seconds`.
+- **Keep every waiting call inside your host's tool-call limit, with a margin**: a sync
+  call's `timeout_seconds` plus its 30 s grace, keyed or not, and any positive `wait_seconds`.
 - **Prefer `amicus_job_result` over `amicus_job_consume_result`** whenever another step may still
   need the artifact.
 
@@ -48,16 +48,15 @@ a host whose own limit allows it.
 Your host's own tool-call limit bounds a sync call too, and it counts the whole call: setup,
 `timeout_seconds`, and the 30 s grace amicus waits after it. Codex 0.177.4 cancels a tool call
 at 300 s by default (docs/HOST-TOOL-TIMEOUTS.md in the amicus repository), so even the default
-deadline can outlast it, and raising `timeout_seconds` there does not help. Codex returns its own
-timeout error when it cuts off a call. In the amicus probe, the unkeyed job was cancelled and its
+deadline can outlast it, and raising `timeout_seconds` there does not help. In the amicus probe, the unkeyed job was cancelled and its
 result was unavailable, while the keyed job completed and was recoverable. On Codex, use
 `_async` or an `idempotency_key` for anything that may run past about four minutes. If you do
 make an unkeyed sync call there, keep `timeout_seconds` under about 240, so amicus's own
 `timeout` envelope, with its repair and a delegate's `partial` diff, arrives before the host
 cuts the call. A keyed call cut off by the host keeps running: recover it
-with `amicus_job_list` and `amicus_job_result` (for a delegate, the export first), or repeat
-the same keyed call. Do not switch to
-the `_async` twin then, which pays for a second run.
+with `amicus_job_list` and `amicus_job_result` (for a delegate, the export first), or, except
+for a delegate, whose replay returns its diff inline, repeat the same keyed call. Do not switch
+to the `_async` twin then: it pays twice.
 
 Prefer `_async`, or a sync call with an `idempotency_key`, for:
 
