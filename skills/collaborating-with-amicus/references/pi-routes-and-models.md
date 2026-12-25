@@ -18,12 +18,14 @@ not restated here. These are this file's own:
   its prefix names (which may be a router), what the call will send, and its containment, and
   wait for the user's authorization, even when it is the only eligible route.** Containment
   means pi has no OS sandbox and its read tools can reach outside the workspace; for a delegate,
-  add shell and writes with no network block. Authorization is the user's explicit choice of
-  that route — naming `pi` with the provider, giving the exact `provider/id`, or accepting the
-  disclosed proposal — and covers that call as disclosed. Reuse it only where the user made it
-  standing, for this session unless they said longer, and ask again when the provider, the verb
-  or what is sent changes. Approval for a consult does not cover a delegate. An earlier call
-  through `pi`, an installed backend or a configured model is not authorization.
+  add shell and writes with no network block.
+- **Count as authorization only the user's explicit choice of that route** — naming `pi` with
+  the provider, giving the exact `provider/id`, or accepting the disclosed proposal — which
+  covers that call as disclosed. An earlier call through `pi`, an installed backend or a
+  configured model is not authorization.
+- **Reuse an authorization only where the user made it standing, for this session unless they
+  said longer, and ask again when the provider, the verb or what is sent changes.** Approval
+  for a consult does not cover a delegate.
 - **Disclose what a `pi` proposal will send as the text of every free-text field the call
   passes, the brief active-workflows → Rules requires included, and dispatch exactly that
   text once authorized.** A brief is provider-bound text the host wrote, so a proposal that
@@ -44,6 +46,7 @@ not restated here. These are this file's own:
 - **Never use the content route of OpenRouter's `openrouter-generations` skill for an amicus
   call.** It returns the stored prompt, which is the prompt amicus sent, and printing it puts
   a prompt input into the host's transcript.
+- **Attribute an account or key total to amicus calls only where a filter isolates them.**
 - **Before a capped `pi` call, warn the user when the cap may not be measurable, and offer
   the alternatives before spending.** A call is capped when it passes `max_budget_usd` or
   `amicus_backends` reports a `max_budget_usd` default for `pi`. Warn when an earlier call on
@@ -146,8 +149,7 @@ What the listing establishes, and what it does not:
   shape: input far above output with many model calls is the loop resending its context. For
   totals, OpenRouter's `openrouter-analytics` skill reports usage and spend from a management
   key, which a regular key cannot use; a total covers whatever the chosen filters select, which
-  includes other traffic on the same account or key, so attribute it to amicus calls only where
-  a filter isolates them. For one generation's cost, latency or routing, use the metadata route
+  includes other traffic on the same account or key. For one generation's cost, latency or routing, use the metadata route
   of OpenRouter's `openrouter-generations` skill.
 - **Trialling a candidate is not a free comparison.** A call to a provider's own inference
   API or tool spends outside the cap declared for the decision, and sends text to a

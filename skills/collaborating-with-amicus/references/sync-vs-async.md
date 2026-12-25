@@ -24,6 +24,8 @@ These are this file's own:
 - **Take a delegate job's result with `amicus_job_export_diff` before any
   `amicus_job_result`**: a fetch returns the whole diff into your context, and the export writes
   it to a file and returns the rest ([reviewing a returned diff](reviewing-a-returned-diff.md)).
+- **Keep every waiting call inside your host's tool-call limit, with a margin**: an unkeyed
+  sync call's `timeout_seconds` plus its 30 s grace, and any positive `wait_seconds`.
 - **Prefer `amicus_job_result` over `amicus_job_consume_result`** whenever another step may still
   need the artifact.
 
@@ -53,7 +55,8 @@ result was unavailable, while the keyed job completed and was recoverable. On Co
 make an unkeyed sync call there, keep `timeout_seconds` under about 240, so amicus's own
 `timeout` envelope, with its repair and a delegate's `partial` diff, arrives before the host
 cuts the call. A keyed call cut off by the host keeps running: recover it
-with `amicus_job_list` and `amicus_job_result`, or repeat the same keyed call. Do not switch to
+with `amicus_job_list` and `amicus_job_result` (for a delegate, the export first), or repeat
+the same keyed call. Do not switch to
 the `_async` twin then, which pays for a second run.
 
 Prefer `_async`, or a sync call with an `idempotency_key`, for:
@@ -116,7 +119,9 @@ which case you are in.
    - `done` with `result_available: true` → fetch it. For a delegate, fetch it by exporting its
      diff with `amicus_job_export_diff` first, as
      [reviewing a returned diff](reviewing-a-returned-diff.md) describes: the export counts as the
-     fetch and keeps the diff out of your context.
+     fetch and keeps the diff out of your context. Export even when `result_ok` is false: a
+     stopped delegate that stored its `partial` diff is `done`, holding a `timeout` or
+     `budget_exceeded` error.
    - any other terminal status → there is no result to wait for. `amicus_job_result` returns the
      terminal error (`job_cancelled`, `job_failed`, …); read `error.code` and `error.repair`.
 5. Branch on the *fetched envelope's* own `ok`. A `done` job can hold a stored error
@@ -139,15 +144,12 @@ wait for a job and then fetch or export it; if the wait runs out first they retu
 `job_running`, which then means only that the job is still going: repeat the same call at once,
 ignoring that envelope's `retry_after_ms`. `amicus_job_consume_result` takes no wait, because a
 consume still holding when its client gave up would delete a result nobody received.
-A call with a positive `wait_seconds` is itself the wait, so call again at once if it returns
-`running`; with `wait_seconds` 0 or omitted, honor `poll_after_ms` as before.
 If your client's MCP request timeout is shorter than the wait, that one call fails at the client
 and the job keeps running; pass a smaller `wait_seconds`. For a status call nothing else changes.
 A fetch or export that finishes after its client gave up still counts as delivered, so the
 result becomes evictable by the per-workspace cap (re-read it promptly with `amicus_job_result`)
-and an export's file is still written.
-Never wait by reading or watching amicus's job store from a shell: its files skip the delivery
-checks `amicus_job_result` applies, and their layout is not a contract.
+and an export's file is still written: look for that file before any re-read, which would
+return a delegate's diff inline.
 
 `poll_after_ms` grows with elapsed time — roughly "wait as long as the job has already run" —
 up to `30 s`, amicus's ceiling. Once a job is older than that it is polled about every thirty

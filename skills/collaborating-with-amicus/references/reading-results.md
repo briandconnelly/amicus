@@ -15,8 +15,8 @@ is read; the sections below explain each field they name.
   [options and errors](options-and-errors.md) → Rules.
 - **Branch on the concrete tool before reading any success field.**
 - **Check each of `review_status`, `coverage`, `findings_diagnostics`, `lists_diagnostics`,
-  `meta.truncated`, `meta.security_warnings`, `meta.compat_warnings`, and `meta.redacted_paths`
-  that the concrete result carries before drawing a conclusion from it.** A result can be
+  `meta.truncated`, `meta.security_warnings`, `meta.compat_warnings`, `meta.redacted_paths`,
+  `meta.omitted_paths` and `meta.context_summary` that the concrete result carries before drawing a conclusion from it.** A result can be
   `ok: true` and still cover nothing.
 - **Read `findings_diagnostics.reasons`, never its `dropped` count alone, before acting on an
   empty or short `findings` list.** A non-null value reports normalization or loss, and its
@@ -105,8 +105,7 @@ call (the same key replays the error), and even then a retry is a new paid run. 
 stream or a model output limit, narrow the task or ask for a shorter answer. A delegate whose summary file was refused, and which has no other whole answer
 from the backend, still comes back `ok: true` when its diff was captured: with the diff,
 amicus's own summary saying the backend's could not be read, a null `raw_response.text`, and a
-`meta.security_warnings` entry. Where the backend's stream did carry its whole answer (`pi`),
-that answer is the summary and the raw response, beside the same warning. A `pi` delegate whose
+`meta.security_warnings` entry. A `pi` delegate whose
 stream lost its summary, or whose summary the model's output limit cut off, also comes back `ok: true` with its diff and amicus's own summary saying
 which, but with no warning, since nothing was refused. Read `meta.truncated`, `meta.redacted_paths` and `meta.omitted_paths` for whether that
 diff is whole, as on any delegate.

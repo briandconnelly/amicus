@@ -584,8 +584,10 @@ def test_the_routing_rule_binds_before_the_verb_is_chosen():
         "and call only once the user authorizes it, even as the only route.**",
         "**Never substitute for a named harness silently.**",
         "proceed only when the user chooses it",
-        "An exact `provider/id` named with no harness is pi's model syntax, so it selects `pi`.",
-        "is passed only when `amicus_models` for that harness lists that exact id",
+        "**Read an exact `provider/id` named with no harness as pi's model syntax: it selects "
+        "`pi`.**",
+        "**Pass a `provider/id` named beside a harness other than `pi` only when "
+        "`amicus_models` for that harness lists that exact id;**",
         "or, where it is not `pi`, does not list the `provider/id` named with it",
         "and `pi` is offered only where it lists that same id",
         "**Route only to a harness that supports the verb.**",
@@ -993,12 +995,15 @@ def test_every_reference_rules_block_is_required_reading():
 # so each rule has one owner and each owner's trigger names the decision it governs.
 _PI_OWNED = (
     "**Before a model-only request falls back to `pi`",
+    "**Count as authorization only the user's explicit choice of that route**",
+    "**Reuse an authorization only where the user made it standing",
     "**Disclose what a `pi` proposal will send",
     "**For `pi`, pass `model` as an exact `provider/id`",
     "**For a `pi` model whose row lists only `off`",
     "**Put the project's constraints in a `pi` brief yourself.**",
     "**Never trial a candidate `pi` model outside amicus**",
     "**Never use the content route of OpenRouter's `openrouter-generations` skill",
+    "**Attribute an account or key total to amicus calls only where a filter isolates them.**",
     "**Before a capped `pi` call, warn the user",
     '**Pass `backend_options.budget_basis: "estimate"` only when',
 )

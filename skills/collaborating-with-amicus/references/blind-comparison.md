@@ -41,8 +41,9 @@ comparison, as the blinding rule below states. These are this file's own:
   workspace that holds no such provenance, or run `claude` with `access: "toolless"` and
   `config_mode` `"safe"` or, where `claude` is ready for it, `"bare"`, decided before the
   call, noting that a managed plugin's hook still runs under either and that under `safe`
-  admin-managed settings still apply; where provenance stays reachable, report the
-  comparison as blinded in the supplied fields only.
+  admin-managed settings still apply.
+- **Where provenance stays reachable, report the comparison as blinded in the supplied
+  fields only.**
 - **Disclose in the report which candidate is yours, if any, and every marker you could not
   remove.** The backend was not told; the reader of your report is.
 - **Fix the criteria before the call and carry them in `question`; carry the candidates in

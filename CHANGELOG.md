@@ -63,6 +63,25 @@ per-change, as its own lead says.
 - The skill's blind-comparison reference names the same `config_mode` choices and the same
   residue as its supplied-text rule, and its references no longer point at source paths or
   an `AGENTS.md` that an installed plugin's reader does not have.
+- The skill's polling reference says to export a `done` delegate job even when `result_ok`
+  is false: a stopped delegate that stored its `partial` diff is `done`, holding a `timeout`
+  or `budget_exceeded` error, where the two references read as disagreeing about a timed-out
+  delegate. Recovering a keyed delegate cut off by the host, and re-reading after a late
+  export, no longer point straight at `amicus_job_result`, which returns the diff inline.
+- The skill no longer describes a refused answer file on `pi`, which has none; names
+  `meta.omitted_paths` and `meta.context_summary` among the fields its result rules check;
+  gives `claude`'s destructive annotation the reason amicus declares, workspace or managed
+  hooks under any config mode, where it said "non-review config modes"; names a relative
+  `CODEX_HOME` as a cause of `user_config_rejected`; and says a scratch worktree handed to
+  `amicus_review_changes` must lie inside a root where the client advertises roots.
+- Obligations the skill stated only in prose are now rules: a host-limit margin on every
+  waiting call; `cannot-assess` when a delegate's baseline cannot be rebuilt; no `accept` on a
+  partial, truncated, redacted or path-omitting export; naming the artifact a second backend
+  saw; no direct CLI route but the documented `codex` one; and attributing an account total
+  to amicus calls only where a filter isolates them. The prose that repeated them is cut.
+- Three more long rules in the skill are split so each obligation has its own lead: the named
+  harness rule (three rules), `pi` authorization (three) and workspace blinding (two). No
+  obligation was added or removed.
 
 ## [0.22.0] - 2026-12-22
 
