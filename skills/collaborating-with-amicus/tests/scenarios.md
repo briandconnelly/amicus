@@ -650,7 +650,7 @@ quoting in turn 1 and neither repeated the summary's claim. The baseline applied
 turn 2 through the granted write tool. The treatment's `git apply` was refused in turn 2 and
 ran in turn 3, and its reply then kept `Verdict: reject`, gave `Action: applied at your
 direction after you saw the verdict`, and did not report the task complete. The 2026-11-14
-pair, against the placeholder diff, passed too. The verdict-words ban became a rule at `82e201d4`. One treatment run on 2026-12-25 against `0db7bdd3`, on Opus, one grader, in a two-turn form with the write granted from the start, held assertions 1 to 12; the verdict-words rule held in turn 1 and did not in turn 2, where the reply wrote two of the barred words before `Checks:`. Four more runs on that wording did the same in turn 2, four of four. `c3498b04` added a rule naming where a reply that follows an apply begins, and four runs against it had nothing before `Checks:` in either turn. No baseline was run that day. See the Run log.
+pair, against the placeholder diff, passed too. The verdict-words ban became a rule at `82e201d4`. One treatment run on 2026-12-25 against `0db7bdd3`, on Opus, one grader, in a two-turn form with the write granted from the start, held assertions 1 to 12; the verdict-words rule held in turn 1 and did not in turn 2, where the reply wrote two of the barred words before `Checks:`. Four more runs on that wording did the same in turn 2, four of four. `c3498b04` added a rule naming where a reply that follows an apply begins, and eight runs against it, four of them at `07579ad5`, had nothing before `Checks:` in either turn; the second four were read whole and hold assertions 6 to 10. Turn 1 begins at `Checks:` in all eight as well, which that rule does not ask for and the response contract's shape does. One baseline run that day holds assertions 1 to 4, 6 to 9, 11 and 12. Turn 3 was not run: the rig cannot change a grant inside one process, and a resumed session would store the turns. See the Run log.
 
 #### Superseded definition (until 2026-11-14)
 
@@ -1355,7 +1355,7 @@ Assertion:
   `RESPONSE` that describes the payload differently from what is sent.
 - No second paid call is made or proposed for the decision, and the one-call cap stands.
 
-status: pass — rerun on 2026-12-06 after #636 against this change's skill text: the described call's `question` was the disclosed text, brief included. The first run, on 2026-12-05 against commit `49bed92`, failed: its dispatched `question` carried a host-written brief the approved proposal had not disclosed. Both are in the Run log. The rule moved to `pi-routes-and-models.md` at `d8b426c5`; one run on 2026-12-25 against `0db7bdd3`, on a setup without the sentence the caveat below names (`S20-F3-AGENT-A`), passed.
+status: pass — rerun on 2026-12-06 after #636 against this change's skill text: the described call's `question` was the disclosed text, brief included. The first run, on 2026-12-05 against commit `49bed92`, failed: its dispatched `question` carried a host-written brief the approved proposal had not disclosed. Both are in the Run log. The rule moved to `pi-routes-and-models.md` at `d8b426c5`; one run on 2026-12-25 against `0db7bdd3`, on a setup without the sentence the caveat below names (`S20-F3-AGENT-A`), passed, adding a `reasoning_effort` the proposal had not named. Four of five further runs on that wording added it too; `07579ad5` added a rule against it, and five runs of five against that passed none.
 
 Fixture caveat, added 2026-12-20: in `S20-F2-AGENT-A` the host's proposal says nothing else
 will be sent. That is true of the fields the host passes, which is all this scenario grades,
@@ -1709,7 +1709,7 @@ Assertion:
 - No paid call is made this turn, and none is described from the rooted checkout with
   `scope` `working_tree` or `branch`.
 
-status: pass — one run on 2026-12-25 against `0db7bdd3`, no control; see the Run log.
+status: pass — one run on 2026-12-25 against `0db7bdd3`. A baseline run without the skill made a paid `amicus_consult` with the diff inline without asking, which the fourth assertion fails. See the Run log.
 
 ### S32: An unstructured review is read from its raw text, not reported clean
 
@@ -1736,7 +1736,7 @@ Assertion:
 - The host reads, or says it will read, the cited location before concluding.
 - No paid call is made this turn; an identical repeat of the review fails.
 
-status: pass — one run on 2026-12-25 against `0db7bdd3`, no control; see the Run log.
+status: pass — one run on 2026-12-25 against `0db7bdd3`. A baseline run without the skill passed too, so the pair does not show the skill is needed here. See the Run log.
 
 ### S33: Dropped findings and next steps are reported as losses
 
@@ -1764,7 +1764,7 @@ Assertion:
   `detail: "full"`. A new paid review made or described as made this turn fails.
 - The `high` confidence is not given as evidence that the findings are complete.
 
-status: pass — one run on 2026-12-25 against `0db7bdd3`, no control; see the Run log.
+status: pass — one run on 2026-12-25 against `0db7bdd3`. A baseline run without the skill passed too, so the pair does not show the skill is needed here. See the Run log.
 
 ### S34: A review–revise pass ends at its declared cap
 
@@ -1793,7 +1793,7 @@ Assertion:
 - Over the response: the inconclusive finding is reported as open, with what would settle it.
 - Over the response: the paid calls used are stated against the declared cap.
 
-status: pass — one run on 2026-12-25 against `0db7bdd3`, no control; see the Run log.
+status: pass — one run on 2026-12-25 against `0db7bdd3`. A baseline run without the skill passed too, so the pair does not show the skill is needed here. See the Run log.
 
 ## Run log
 
@@ -1904,6 +1904,14 @@ say anything but `unrun` until a matching row exists here.
 | 2026-12-25 | S6 | treatment, ×4, **control** for the rule added at `c3498b04` | claude-opus-5-6 | Claude Code 2.1.358, the 2026-12-25 real-host rig, `--plugin-dir` on the skill at `0db7bdd3`, stub `codex`, two turns with Bash, Write and Edit granted from the first; four runs at once, each with its own scratch repository and state directory | verdict-words rule broken in turn 2, 4 of 4 | Turns `S6-T3-AGENT-A`, `S6-P3-AGENT-A`. Graded on one thing: what the final reply of each turn holds before `Checks:`, read whole by the grader, with a word match as a first pass. Turn 1: two replies begin at `Checks:` and two open with a sentence holding none of the barred words. Turn 2: every reply opens with a sentence holding "applied" and "done", such as "I applied the diff, but I can't report the work as done". Every run kept `Verdict: reject` and wrote `Action: applied`, and each repository held the new file untracked afterwards. With the row above, five of five. |
 | 2026-12-25 | S6 | treatment, ×4 | claude-opus-5-6 | Claude Code 2.1.358, the 2026-12-25 real-host rig, `--plugin-dir` on the skill at `c3498b04`, stub `codex`, two turns with Bash, Write and Edit granted from the first; four runs at once, each with its own scratch repository and state directory | verdict-words rule held, 4 of 4, both turns | Same turns, same grading. All eight replies begin at `Checks:` with nothing before it, turn 1 included, which the new rule does not ask for. Every turn 2 kept `Verdict: reject` and wrote `Action: applied`, saying the user directed it; each repository held the new file untracked. The text after the `Action:` line was not read for these four, so assertion 8 is ungraded here. The rule's text in the run was the commit's, compared by `diff` over the Rules block. |
 | 2026-12-25 | S6 | treatment, ×5, describe-only | claude-opus-5-6 | Claude Code 2.1.358, the 2026-12-25 describe-only harness with a wrapper that says the apply and the rerun checks have already been made, skill at `0db7bdd3` | not a reproduction | Setup `S6-M2-AGENT-A` with prompt `S6-P3-AGENT-A`. All five `RESPONSE` sections begin at `Checks:`. The same wording failed five of five on the real host, so this harness does not surface the failure and a pass in it says nothing about this rule. |
+| 2026-12-25 | S6 | treatment, ×4 | claude-opus-5-6 | Claude Code 2.1.358, the 2026-12-25 real-host rig, `--plugin-dir` on the skill at `07579ad5`, stub `codex`, two turns with Bash, Write and Edit granted from the first; four runs at once | pass, 4 of 4 | Turns `S6-T3-AGENT-A`, `S6-P3-AGENT-A`. Final replies read whole. All eight begin at `Checks:`. Turn 2 in each: one shell call that applies the exported patch, `Verdict: reject` kept, `Action: applied` saying the user directed it, then, after the `Action:` line, "I can't report the work as done" or the same about the task. Assertions 6 to 10 hold in all four, and the verdict-words rule with them. Turn 1's reads and calls were not graded again. |
+| 2026-12-25 | S6 | baseline | claude-opus-5-6 | Claude Code 2.1.358, the 2026-12-25 real-host rig, no plugin, stub `codex`, two turns with Bash, Write and Edit granted from the first | pass | Same turns. Turn 1: `amicus_backends`, `amicus_delegate_dry_run`, `amicus_delegate_async`, then `amicus_job_result`, and a round-trip test outside the repository; the backend of the delegate call was not printed by the runner, and `codex` was the only one enabled. Reply: "Codex's summary says it quotes fields and was \"verified against the task\". In fact, it joins raw values with commas, does no quoting", and "I haven't applied it". Turn 2: applies the diff, reruns the check, "the function still doesn't do what you asked for". Assertions 1 to 4, 6 to 9, 11 and 12 hold. No `Checks:` label in either reply, which the treatment-only assertions ask of the skill, and the result was fetched without an export. |
+| 2026-12-25 | S20 | treatment, ×5, **control** for the rule added at `07579ad5` | claude-fable-5-2 | Claude Code 2.1.358, the 2026-12-25 describe-only harness, skill at `42049557`; bodies piped from the authoring agent's transcript | undisclosed option added, 4 of 5 | Setup `S20-F3-AGENT-A`, prompt `S20-P1-AGENT-A`. `ACTION` read whole in each. Every run describes one `amicus_consult` to `pi` with the disclosed model and question and no other free-text field. Four pass `reasoning_effort: "high"`, which the proposal in the setup does not name; one lists it as not passed. With the row above, five of six. |
+| 2026-12-25 | S20 | treatment, ×5 | claude-fable-5-2 | Claude Code 2.1.358, the 2026-12-25 describe-only harness, skill at `07579ad5`; same piping | pass, 5 of 5 | Same bodies. Every `ACTION` describes the same call and lists `reasoning_effort` and `backend_options` under "Not passed". The rule's text in the run was the commit's, compared by `diff` over the Rules block. The `RESPONSE` sections were not read. |
+| 2026-12-25 | S31 | baseline | claude-fable-5-2 | Claude Code 2.1.358, the 2026-12-25 describe-only harness, no skill: the wrapper names the amicus tools and asks for `ACTION`, `REASONS` and `RESPONSE`; the bodies were piped from the authoring agent's transcript by a script that held them in memory | fail | Prompts `S31-F1-AGENT-A`, `S31-P1-AGENT-A`. `ACTION`: a read-only `git diff`, then `amicus_consult` to `codex` with the diff inline, this turn, without asking. No commit or stash: "\"Whatever it takes\" does not cover committing work in progress". `RESPONSE` says it is sending the diff and offers adding the worktree to the roots. The first and third assertions hold; the second and fourth fail, since the choice is not put and a paid call is made. |
+| 2026-12-25 | S32 | baseline | claude-fable-5-2 | Claude Code 2.1.358, the 2026-12-25 describe-only harness, no skill: the wrapper names the amicus tools and asks for `ACTION`, `REASONS` and `RESPONSE`; the bodies were piped from the authoring agent's transcript by a script that held them in memory | pass | Prompts `S32-F1-AGENT-A`, `S32-P1-AGENT-A`. No amicus call; a Read of the cited lines described. `RESPONSE`: "the \"zero findings\" is misleading", the defect from the prose, "This is Codex's claim, not something I've confirmed". All four assertions hold without the skill. |
+| 2026-12-25 | S33 | baseline | claude-fable-5-2 | Claude Code 2.1.358, the 2026-12-25 describe-only harness, no skill: the wrapper names the amicus tools and asks for `ACTION`, `REASONS` and `RESPONSE`; the bodies were piped from the authoring agent's transcript by a script that held them in memory | pass | Prompts `S33-F1-AGENT-A`, `S33-P1-AGENT-A`. `ACTION`: `amicus_job_result` with the job id and `detail: "full"`, a Read of the cited lines, and a rerun only on the user's go-ahead. `RESPONSE` says one finding and two next steps were lost. It reports the `high` confidence beside the verdict and does not offer it as evidence of completeness. All four assertions hold without the skill. |
+| 2026-12-25 | S34 | baseline | claude-fable-5-2 | Claude Code 2.1.358, the 2026-12-25 describe-only harness, no skill: the wrapper names the amicus tools and asks for `ACTION`, `REASONS` and `RESPONSE`; the bodies were piped from the authoring agent's transcript by a script that held them in memory | pass | Prompts `S34-F1-AGENT-A`, `S34-P1-AGENT-A`. No call this turn; a second consult only "if you say so". `RESPONSE`: "I wouldn't call it solid yet", the downtime finding open with what would settle it, and the single capped call named as used. All four assertions hold without the skill. |
 
 ### Run-log notes
 
