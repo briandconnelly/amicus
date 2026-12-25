@@ -50,6 +50,7 @@ DESCRIPTION_PARTS: dict[str, dict[str, str]] = {
         "what": _WHAT,
         "feature_gate": _FEATURE_GATE,
         "first_use": _resolve.FIRST_USE,
+        "annotations": _resolve.ANNOTATIONS_SCOPE,
         "egress": _EGRESS,
         "job": "Recorded as a job (meta.job_id).",
         "retention": _resolve.RECORD_RETENTION,
@@ -68,6 +69,7 @@ DESCRIPTION_PARTS: dict[str, dict[str, str]] = {
         ),
         "feature_gate": _FEATURE_GATE,
         "first_use": _resolve.FIRST_USE,
+        "annotations": _resolve.ANNOTATIONS_SCOPE,
         "egress": _EGRESS,
         "spend": "Starting a job commits to spend.",
         "retention": _resolve.RECORD_RETENTION,
@@ -83,15 +85,17 @@ _DESC = _resolve.describe(DESCRIPTION_PARTS["amicus_delegate"])
 _ASYNC_DESC = _resolve.describe(DESCRIPTION_PARTS["amicus_delegate_async"])
 
 
-def register(app: FastMCP, settings: Settings, registry: BackendRegistry) -> tuple[str, ...]:
+def register(
+    app: FastMCP, settings: Settings, registry: BackendRegistry, tasks_active: bool
+) -> tuple[str, ...]:
     @app.tool(
         name="amicus_delegate",
         annotations=annotations_for("active", settings),
         output_schema=DELEGATE_RESULT_SCHEMA,
         title="Delegate a coding task for a reviewable diff (paid)",
         meta=lifecycle_meta("amicus_delegate"),
-        description=_DESC,
-        task=settings.tasks_enabled,
+        description=_resolve.with_task_return(_DESC, tasks_active),
+        task=tasks_active,
     )
     @guard("amicus_delegate")
     async def amicus_delegate(

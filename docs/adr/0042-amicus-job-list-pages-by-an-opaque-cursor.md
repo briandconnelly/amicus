@@ -25,3 +25,10 @@ The list is held to the per-workspace cap, so a bounded default page would chang
 - `JobListResult` gains `has_more` and `next_cursor`, the tool gains `cursor`, and the listing's sort gains a tiebreak, so `FINGERPRINT` moves; `RESULT_FORMAT` stays 9, since a job list is never stored.
 - The `truncation_hint` names the cursor rather than "omit `limit`".
 - `amicus_capabilities.tool_details` lists `cursor` among the tool's optional parameters.
+
+## Amendment (2026-12-25): the paging contract is published
+
+`[8.cursor-lifetime]` asks a server to declare how long a cursor stays valid, how to recover, and whether a walk sees a snapshot.
+The Decision above settled all three, and only this ADR said so.
+`amicus://params` now carries a `cursor` contract: a cursor never expires by itself and there is no `cursor_expired`, omitting `cursor` restarts the walk, a walk is best-effort over the listing as it is at each page, and no job is returned twice.
+The contract also says the cursor is unsigned and why that exposes nothing, which is this ADR's reasoning and not a change to it.

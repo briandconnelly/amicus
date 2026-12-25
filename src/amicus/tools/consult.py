@@ -60,6 +60,7 @@ DESCRIPTION_PARTS: dict[str, dict[str, str]] = {
         "what": _WHAT,
         "route": _ROUTE,
         "first_use": _resolve.FIRST_USE,
+        "annotations": _resolve.ANNOTATIONS_SCOPE,
         "access": _ACCESS,
         "pi_rename": _resolve.PI_COMMANDS_RENAME,
         "egress": _EGRESS,
@@ -75,6 +76,7 @@ DESCRIPTION_PARTS: dict[str, dict[str, str]] = {
         "handle": _resolve.ASYNC_HANDLE,
         "route": _ROUTE,
         "first_use": _resolve.FIRST_USE,
+        "annotations": _resolve.ANNOTATIONS_SCOPE,
         "access": _ACCESS,
         "pi_rename": _resolve.PI_COMMANDS_RENAME,
         "egress": _EGRESS,
@@ -87,15 +89,17 @@ _DESC = _resolve.describe(DESCRIPTION_PARTS["amicus_consult"])
 _ASYNC_DESC = _resolve.describe(DESCRIPTION_PARTS["amicus_consult_async"])
 
 
-def register(app: FastMCP, settings: Settings, registry: BackendRegistry) -> tuple[str, ...]:
+def register(
+    app: FastMCP, settings: Settings, registry: BackendRegistry, tasks_active: bool
+) -> tuple[str, ...]:
     @app.tool(
         name="amicus_consult",
         annotations=annotations_for("active", settings),
         output_schema=CONSULT_RESULT_SCHEMA,
         title="Consult a backend model (paid)",
         meta=lifecycle_meta("amicus_consult"),
-        description=_DESC,
-        task=settings.tasks_enabled,
+        description=_resolve.with_task_return(_DESC, tasks_active),
+        task=tasks_active,
     )
     @guard("amicus_consult")
     async def amicus_consult(
