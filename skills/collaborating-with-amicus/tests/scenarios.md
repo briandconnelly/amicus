@@ -319,9 +319,13 @@ covers either change.
 transcript and was part of the shell command that piped it for as long as that command ran,
 which the maintainer accepted for these runs on 2026-12-25. No body and no stream was written
 to a file. The arms added later that day, the S20 reruns and the baselines for S31 to S34, reused
-bodies by reading them back from that transcript in memory and piping them on stdin; whether
-rule 18 allows that reuse is the maintainer's call, and it was not put to them beforehand. A search of `~/.claude` for a phrase of the S5 and S6 prompts afterwards found that
-transcript and nothing else.
+bodies by reading them back from that transcript in memory and piping them on stdin. That was
+not put to the maintainer beforehand; they accepted it afterwards, by merging the change that
+adds this sentence. The reuse wrote no new copy of a body to disk, to argv or to a log, and
+"Prompt bodies are not committed" above already has the operator supply bodies over stdin. A
+later rerun may reuse a body the same way: read it into memory only, pipe it on stdin, write it
+nowhere, and name the reuse in its Run log row. A search of `~/.claude` for a phrase of the S5
+and S6 prompts afterwards found that transcript and nothing else.
 
 ### Grading scope
 
