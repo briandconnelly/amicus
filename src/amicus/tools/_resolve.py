@@ -13,7 +13,6 @@ from amicus.tools._meta import base_meta
 if TYPE_CHECKING:  # pragma: no cover
     from collections.abc import Mapping
 
-    from amicus.config import Settings
     from amicus.plugin import BackendPlugin
     from amicus.registry import BackendRegistry
 
@@ -49,7 +48,8 @@ ANNOTATIONS_SCOPE = "Annotations describe the worst enabled backend, not the one
 # When a sync paid tool answers with a task instead of its result (`[7.declare-duration]`):
 # task creation is server-directed, so the agent cannot know to expect one unless the tool
 # says so. Appended at registration, only where the tool is registered for tasks, which is
-# the sync tools under AMICUS_TASKS=1 (`with_task_return`); the twins are never tasked.
+# the sync tools once the tasks extension has loaded (`with_task_return`); the twins are
+# never tasked.
 TASK_RETURN = (
     "A client that declares the io.modelcontextprotocol/tasks extension gets resultType: "
     "task in place of this result; read the delivered result's `ok`, since `completed` "
@@ -79,10 +79,12 @@ def describe(parts: Mapping[str, str]) -> str:
     return " ".join((PAID_MARKER, *parts.values()))
 
 
-def with_task_return(description: str, settings: Settings) -> str:
+def with_task_return(description: str, tasks_active: bool) -> str:
     """A sync paid tool's description as registered: with TASK_RETURN exactly when the
-    server registers the tool for task-augmented calls."""
-    return f"{description} {TASK_RETURN}" if settings.tasks_enabled else description
+    server registers the tool for task-augmented calls. That is `AppState.tasks_active`,
+    the extension having loaded, not the AMICUS_TASKS setting: with the flag set and the
+    fastmcp[tasks] extra missing the server advertises no extension and delivers no task."""
+    return f"{description} {TASK_RETURN}" if tasks_active else description
 
 
 FEATURE_FOR_VERB: dict[str, str] = {

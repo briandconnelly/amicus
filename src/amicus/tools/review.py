@@ -140,7 +140,7 @@ _ADV_ASYNC_DESC = _resolve.describe(DESCRIPTION_PARTS["amicus_adversarial_review
 
 
 def register_review_changes(
-    app: FastMCP, settings: Settings, registry: BackendRegistry
+    app: FastMCP, settings: Settings, registry: BackendRegistry, tasks_active: bool
 ) -> tuple[str, ...]:
     @app.tool(
         name="amicus_review_changes",
@@ -148,8 +148,8 @@ def register_review_changes(
         output_schema=REVIEW_RESULT_SCHEMA,
         title="Review git changes (paid)",
         meta=lifecycle_meta("amicus_review_changes"),
-        description=_resolve.with_task_return(_REVIEW_DESC, settings),
-        task=settings.tasks_enabled,
+        description=_resolve.with_task_return(_REVIEW_DESC, tasks_active),
+        task=tasks_active,
     )
     @guard("amicus_review_changes")
     async def amicus_review_changes(
@@ -274,7 +274,7 @@ def register_review_changes(
 
 
 def register_adversarial(
-    app: FastMCP, settings: Settings, registry: BackendRegistry
+    app: FastMCP, settings: Settings, registry: BackendRegistry, tasks_active: bool
 ) -> tuple[str, ...]:
     @app.tool(
         name="amicus_adversarial_review",
@@ -282,8 +282,8 @@ def register_adversarial(
         output_schema=ADVERSARIAL_RESULT_SCHEMA,
         title="Adversarial critique of a plan or claim (paid)",
         meta=lifecycle_meta("amicus_adversarial_review"),
-        description=_resolve.with_task_return(_ADV_DESC, settings),
-        task=settings.tasks_enabled,
+        description=_resolve.with_task_return(_ADV_DESC, tasks_active),
+        task=tasks_active,
     )
     @guard("amicus_adversarial_review")
     async def amicus_adversarial_review(

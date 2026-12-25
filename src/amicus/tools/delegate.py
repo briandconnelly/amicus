@@ -85,15 +85,17 @@ _DESC = _resolve.describe(DESCRIPTION_PARTS["amicus_delegate"])
 _ASYNC_DESC = _resolve.describe(DESCRIPTION_PARTS["amicus_delegate_async"])
 
 
-def register(app: FastMCP, settings: Settings, registry: BackendRegistry) -> tuple[str, ...]:
+def register(
+    app: FastMCP, settings: Settings, registry: BackendRegistry, tasks_active: bool
+) -> tuple[str, ...]:
     @app.tool(
         name="amicus_delegate",
         annotations=annotations_for("active", settings),
         output_schema=DELEGATE_RESULT_SCHEMA,
         title="Delegate a coding task for a reviewable diff (paid)",
         meta=lifecycle_meta("amicus_delegate"),
-        description=_resolve.with_task_return(_DESC, settings),
-        task=settings.tasks_enabled,
+        description=_resolve.with_task_return(_DESC, tasks_active),
+        task=tasks_active,
     )
     @guard("amicus_delegate")
     async def amicus_delegate(

@@ -686,9 +686,9 @@ never makes. amicus_job_list's `cursor` description gains the pointer to its new
 amicus://params contract (+40), where lifetime, restart and best-effort consistency are
 declared (`[8.cursor-lifetime]`); the contract itself is off the catalog. Nothing was removed
 to pay for it: the consolidations that would are ADR 0043 and ADR 0045, both still Proposed.
-Not in this figure: under AMICUS_TASKS=1 the four sync paid tools also say when they answer
-with a task (+196 each), which no measured profile enables. Measured on the wire. MEASURED and
-BUDGET both move up by the 672 bytes, so the budget keeps no headroom.
+Not in this figure: where the tasks extension loaded, the four sync paid tools also say when
+they answer with a task (+196 each), which no measured profile enables. Measured on the wire.
+MEASURED and BUDGET both move up by the 672 bytes, so the budget keeps no headroom.
 """
 
 from __future__ import annotations

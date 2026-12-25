@@ -29,8 +29,9 @@ per-change, as its own lead says.
   on the object inside it, which takes 724 bytes net off `tools/list`.
 - **Surface:** every paid tool's description says that its annotations describe the worst
   enabled backend, not the one `backend` selects; until now only
-  `amicus_capabilities.annotations_reading` did. On a server started with `AMICUS_TASKS=1`,
-  the four sync paid tools also say that a client declaring the
+  `amicus_capabilities.annotations_reading` did. On a server whose tasks extension loaded
+  (`AMICUS_TASKS=1` with the `fastmcp[tasks]` extra installed), the four sync paid tools also
+  say that a client declaring the
   `io.modelcontextprotocol/tasks` extension gets `resultType: task` in place of a direct
   result. `tools/list` grows by 672 bytes. No annotation changes.
 - **Surface:** `amicus://params` gains a `cursor` contract for `amicus_job_list`: a cursor
@@ -59,6 +60,10 @@ per-change, as its own lead says.
 
 ### Fixed
 
+- A server started with `AMICUS_TASKS=1` but without the `fastmcp[tasks]` extra now serves
+  its tools as an untasked server would, with the missing extra reported on
+  `amicus_backends.config_errors` as before. It registered the four sync paid tools as
+  task-capable regardless, and FastMCP then refused every client connection.
 - **Surface:** a read of `amicus://backends/{backend}` or `amicus://models/{backend}` with an
   unknown backend id now repairs to `amicus_backends` with empty arguments
   (`next_step: use_allowed_value`), and names `completion/complete` as the alternative. It

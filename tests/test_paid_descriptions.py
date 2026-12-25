@@ -73,3 +73,26 @@ async def test_a_pre_dispatch_refusal_names_the_backend_the_call_selected(argume
     assert envelope["error"]["repair"]["tool"] == "amicus_consult"
     # Control: a refusal on a tool that selects no backend still reports none.
     assert control.structured_content["error"]["backend"] is None
+
+
+async def test_no_tool_promises_a_task_when_the_tasks_extension_did_not_load(monkeypatch):
+    """AMICUS_TASKS=1 without the fastmcp[tasks] extra is a config error and no extension:
+    the server advertises none, so a description promising a task would be false. The
+    sentence follows what was activated, not what was asked for."""
+    import builtins
+
+    real_import = builtins.__import__
+
+    def fake_import(name, *args, **kwargs):
+        if name.startswith("fastmcp_tasks"):
+            raise ImportError("no fastmcp_tasks")
+        return real_import(name, *args, **kwargs)
+
+    monkeypatch.setattr(builtins, "__import__", fake_import)
+    app = server.create_app(config.settings({"AMICUS_TASKS": "1"}), BackendRegistry({}, {}))
+    monkeypatch.undo()
+    assert server.state_of(app).tasks_active is False, "control: the extension did not load"
+    async with Client(app) as c:
+        descriptions = {t.name: t.description or "" for t in await c.list_tools()}
+    for name in SYNC_PAID:
+        assert _resolve.TASK_RETURN not in descriptions[name], name
