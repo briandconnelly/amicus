@@ -43,8 +43,10 @@ UI_EXTENSION_ID = "io.modelcontextprotocol/ui"
 
 # SEP-2549 freshness hint for the discovery catalog (ADR 0018). The tool, resource and
 # template records are fixed for the life of the process, so `ttlMs: 0` — the SDK's default
-# when a server sets no hint — spent a ~99 KB `tools/list` re-walk on every re-read for
-# nothing. 300s is a policy choice, not a measured optimum: long enough to cover a burst of
+# when a server sets no hint — spent a whole `tools/list` re-walk on every re-read for
+# nothing (~99 KB when ADR 0018 measured it; `python -m amicus.manifest --measure` reports
+# today's size, which tests/test_discovery_cost.py ratchets). 300s is a policy choice, not a
+# measured optimum: long enough to cover a burst of
 # list calls in one turn, short enough that a host which deliberately persists its cache
 # (`CacheConfig.target_id` plus a durable store; the default in-memory store's arm id is a
 # fresh uuid4 per client) self-heals within five minutes of a restart under a different
