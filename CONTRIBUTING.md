@@ -41,6 +41,7 @@ everyone working in the repository.
 | What is being built and why | [`docs/superpowers/specs/2026-09-04-amicus-design.md`](docs/superpowers/specs/2026-09-04-amicus-design.md); for M8, [`docs/superpowers/specs/2026-09-15-amicus-M8-sdk-in-tree-design.md`](docs/superpowers/specs/2026-09-15-amicus-M8-sdk-in-tree-design.md) |
 | How milestones are executed by agents | [`docs/superpowers/plans/2026-09-04-amicus-execution-model.md`](docs/superpowers/plans/2026-09-04-amicus-execution-model.md) |
 | Architecture decisions | [`docs/adr/`](docs/adr/) |
+| What a pull request reviewer checks and how to report findings | [`REVIEW.md`](REVIEW.md) |
 | How a release is cut | [`docs/RELEASING.md`](docs/RELEASING.md) |
 | How a new codex minor becomes supported | [`docs/UPGRADING-CODEX.md`](docs/UPGRADING-CODEX.md) |
 | How new pi, claude, fastmcp and mcp releases become issues | [`docs/WATCHING.md`](docs/WATCHING.md) |

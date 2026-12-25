@@ -18,7 +18,7 @@ The rules bind; the context after them explains and points elsewhere.
 6. Never weaken the guard in `tests/conftest.py` that makes the real backend binaries unreachable for unit tests.
 7. Write one implementation plan per milestone and open one draft PR per plan; work that is not a milestone needs no plan, which covers a governance PR under rule 9 and a release PR under rule 19.
 8. Unless you are the maintainer, never merge a PR and never approve your own PR; never commit to `main`.
-9. Never change `.github/**`, `AGENTS.md` or `CLAUDE.md` inside a milestone plan; those change only in a PR of their own.
+9. Never change `.github/**`, `AGENTS.md`, `CLAUDE.md` or `REVIEW.md` inside a milestone plan; those change only in a PR of their own.
 10. When a change touches a category in `FINGERPRINT_COVERS` (`src/amicus/schemas/fingerprint.py`), bump `FINGERPRINT` and regenerate the pins under `tests/fixtures/` in their own commit.
 11. When a stored job result's shape changes, bump `RESULT_FORMAT` in the same file.
     A new field on `Meta` (`src/amicus/schemas/envelope.py`) that a stored result carries is such a change unless it is declared `Field(exclude=True)`, because `Meta` forbids extra keys and an older reader rejects the record.
@@ -86,7 +86,7 @@ Rule 16 is in the gate through `pytest`: `tests/test_check_sentence_per_line.py`
 ### How work is organized
 
 The design spec is `docs/superpowers/specs/2026-09-04-amicus-design.md`; its "Milestones" table defines each milestone's scope and gate.
-The execution model, `docs/superpowers/plans/2026-09-04-amicus-execution-model.md`, is the source of rules 7 and 8; rule 9 widens its rule 6 (workflows, CODEOWNERS, AGENTS.md) to the whole `.github/` tree and `CLAUDE.md`, so every governance file changes the same way.
+The execution model, `docs/superpowers/plans/2026-09-04-amicus-execution-model.md`, is the source of rules 7 and 8; rule 9 widens its rule 6 (workflows, CODEOWNERS, AGENTS.md) to the whole `.github/` tree, `CLAUDE.md` and `REVIEW.md`, so every governance file changes the same way.
 Each milestone is planned as `docs/superpowers/plans/YYYY-MM-DD-amicus-M<n>-<slug>.md` and executed task by task in a sibling worktree (`~/projects/amicus-wt-<slug>`) on a `feat/` branch.
 Decisions with lasting consequences are ADRs under `docs/adr/`.
 The "Finding your way around" table in `CONTRIBUTING.md` indexes the rest.
