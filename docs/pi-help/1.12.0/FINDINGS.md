@@ -31,7 +31,11 @@ The comparison read the unbundled `dist/` modules, not the minified `dist/bundle
 
 - The `bash` tool, which only a delegate has, counts a command's timeout and reported run time from when the shell is spawned, not from after pi's own setup.
 - An expired or refused Google AI Ultra sign-in now says "Please sign in again" where it said "Run /login to sign in again".
-  amicus's failure patterns match neither wording, so how it classifies that failure does not change.
+  Only that hint changed, and amicus's failure patterns match neither wording of it.
+  When Google's endpoint answers 401, pi still puts the status first in the message, so amicus classifies it as `pi_auth_required` as before.
+- `@earendil-works/pi-coding-agent` moves its `semver` dependency from 7.8.5 to 7.8.6, which pi's changelog describes as fixing a moderate ReDoS in version range parsing (GHSA-rfgr-cjwv-66j6).
+  pi resolves the packages its settings configure at startup, before it applies `--no-extensions`, and parses an npm package's version range with `semver` there.
+  The maintainer's user settings configured no packages, so the captures did not exercise that path.
 - The bundled model catalog data changed for several providers, which `amicus_models` reads live from pi.
 
 ## The RPC model listing

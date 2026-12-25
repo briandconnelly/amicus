@@ -44,7 +44,8 @@ per-change, as its own lead says.
   never expires by itself, a walk is best-effort and not a snapshot, omitting `cursor`
   restarts it, and the cursor is unsigned (ADR 0042). Paging itself is unchanged.
 - The fingerprint moves to `amicus/0.1/schema-107`.
-- pi 1.12 is a supported version, so `amicus_backends` no longer warns on it.
+- pi 1.12 is a supported version, so `amicus_backends` no longer warns on it unless
+  `AMICUS_PI_SUPPORTED_VERSIONS` is set to a list without it.
   `docs/pi-help/1.12.0/` records its `--help`, which is unchanged from 1.11.0. The live suite
   was not run on it (#794).
 - The README's Configuration section says that the enabled backends decide whether the paid
