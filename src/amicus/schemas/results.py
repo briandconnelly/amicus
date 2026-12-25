@@ -949,11 +949,13 @@ CAPABILITIES_SCHEMA = publish.published_schema(
     opaque_fields={"tool_details": {"type": "array", "description": _TOOL_DETAILS_POINTER_DESC}},
 )
 
-# amicus_job_result / amicus_job_consume_result return exactly the originating paid tool's
-# envelope; the success branch is opaque and points at that tool's advertised schema.
+# amicus_job_result / amicus_job_consume_result / amicus_job_export_diff return exactly the
+# originating paid tool's envelope; the success branch is opaque and points at that tool's
+# advertised schema. It is an open object on purpose: the payload's fields are that tool's,
+# and only what every success envelope carries (SuccessBase: ok, tool, meta) is required.
 _OPAQUE_JOB_SUCCESS_BRANCH: dict[str, Any] = {
     "type": "object",
-    "required": ["ok", "tool"],
+    "required": ["ok", "tool", "meta"],
     "properties": {
         "ok": {"const": True},
         "tool": {
@@ -963,6 +965,7 @@ _OPAQUE_JOB_SUCCESS_BRANCH: dict[str, Any] = {
                 "success branch — branch on this field."
             ),
         },
+        "meta": publish.OPAQUE_META,
     },
 }
 JOB_RESULT_SCHEMA: dict[str, Any] = {
