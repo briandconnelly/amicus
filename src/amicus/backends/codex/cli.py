@@ -286,11 +286,14 @@ _CAPTURE_FAILED_EXIT_NOTE = (
     " (amicus's output capture failed mid-run, so part of codex's output may have been lost "
     "and this diagnosis may be incomplete)"
 )
-_CONFIG_VALUE_REPAIR_TAIL = (
-    "Remove or change the setting in your Codex config — checking any operator-selected "
-    "profile too — then rerun. As a last resort, backend_options.isolation='ignore-config' "
+_IGNORE_CONFIG_LAST_RESORT = (
+    "As a last resort, backend_options.isolation='ignore-config' "
     "skips your config file for the run — but it drops ALL of it (model provider, MCP "
     "servers, and every other setting), so prefer fixing the setting."
+)
+_CONFIG_VALUE_REPAIR_TAIL = (
+    "Remove or change the setting in your Codex config — checking any operator-selected "
+    "profile too — then rerun. " + _IGNORE_CONFIG_LAST_RESORT
 )
 
 
@@ -388,6 +391,44 @@ def _config_value_failure(
     )
 
 
+def _config_file_value_failure(
+    rejection: contract.InvalidConfigFileValue, extra: ExtraArgs
+) -> ClassifiedFailure:
+    """An invalid VALUE in a config file codex loaded (#804). codex names the file and the
+    line and not the key, and the value is the user's own text, so neither is reported."""
+    expected = safe_echo(rejection.expected)
+    wrong = (
+        f"a value this codex version does not accept (expected one of {expected})"
+        if rejection.kind == "unknown_variant"
+        else f"a value of the wrong type (expected {expected})"
+    )
+    where = f"{safe_echo(rejection.source_path)}:{rejection.line}"
+    profile = extra.profile_for_file(rejection.source_path)
+    if profile is not None:
+        named = safe_echo(profile)
+        return ClassifiedFailure(
+            code="extra_args_rejected",
+            detail=(
+                f"codex refused to start: the profile selected by AMICUS_CODEX_EXTRA_ARGS "
+                f"({named}) sets {wrong} at {where}. No model call was made."
+            ),
+            repair=RepairHint(
+                next_step="correct_config",
+                alternative=(
+                    f"Fix the setting on that line of the profile's file, or remove the "
+                    f"profile ({named}) from AMICUS_CODEX_EXTRA_ARGS; this is operator "
+                    "config, NOT a contract drift. codex reports the line, not the key."
+                ),
+            ),
+        )
+    return _user_config_rejected(
+        f"codex refused to start: your Codex config sets {wrong} at {where}. "
+        "No model call was made.",
+        "Change or remove the setting on that line of the file, then rerun; codex reports "
+        "the line, not the key. " + _IGNORE_CONFIG_LAST_RESORT,
+    )
+
+
 def _descriptor_in_blob(descriptor: str, blob: str) -> bool:
     pattern = rf"(?<![\w-]){re.escape(descriptor)}(?![\w-])"
     return re.search(pattern, blob, re.IGNORECASE) is not None
@@ -446,7 +487,7 @@ def classify_failure(
     plugin_config_keys: frozenset[str],
 ) -> ClassifiedFailure:
     """Map a non-success run into the shared taxonomy. Order: binary missing → timeout →
-    the three config-parse grammars (stderr only, ahead of the substring matchers they could
+    the four config-parse grammars (stderr only, ahead of the substring matchers they could
     satisfy) → auth → drift (with effort/operator attribution) → rate limit → nonzero_exit.
     `sanitize` replaces the generic branch's sanitizer (delegate passes the worktree-aware
     one) and runs BEFORE the 300-char cut."""
@@ -515,6 +556,9 @@ def classify_failure(
             extra=extra_args,
             plugin_config_keys=plugin_config_keys,
         )
+    in_file = contract.parse_invalid_config_file_value(run.stderr)
+    if in_file is not None:
+        return _config_file_value_failure(in_file, extra_args)
     if contract.is_auth_failure(run.stderr, diagnostics, event_error):
         return ClassifiedFailure(code="codex_auth_required", detail="codex is not authenticated.")
     if contract.is_contract_drift(run.stderr, diagnostics, event_error):

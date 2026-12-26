@@ -442,16 +442,19 @@ def strip_override_deprecation_warnings(text: str | None) -> str | None:
 
 
 # --- Invalid config VALUE rejection (codex 0.149) -----------------------------------------
-# A recognized key whose value fails serde validation: a two-line message that is the ENTIRE
-# stderr, apart from 0.180's `-c` deprecation warnings ahead of it. Anchored to the whole
-# blob (\A..\Z). The offending value is consumed, never captured (it is free-form user text,
-# plausibly a secret).
+# A recognized key whose value fails serde validation. The OVERRIDE form, for a key from
+# argv, is a two-line message that is the ENTIRE stderr, apart from 0.180's `-c` deprecation
+# warnings ahead of it. Anchored to the whole blob (\A..\Z). The offending value is
+# consumed, never captured (it is free-form user text, plausibly a secret).
 INVALID_CONFIG_VALUE_UNKNOWN_VARIANT_PHRASE = "unknown variant "
 INVALID_CONFIG_VALUE_INVALID_TYPE_PHRASE = "invalid type: "
 INVALID_CONFIG_VALUE_KEY_LINE_PREFIX = "in `"
 INVALID_CONFIG_VALUE_MAX_VARIANTS = 64
-_INVALID_CONFIG_VALUE_PATTERN = re.compile(
-    rf"\A{re.escape(STRICT_CONFIG_ERROR_PREFIX)}: (?:"
+# What both forms say is wrong, after their own lead-in: the serde message, whose offending
+# value is matched lazily and never captured. A value that holds codex's own separator cannot
+# move a capture onto user text, because codex's real `expected` clause always follows it.
+_INVALID_CONFIG_VALUE_MESSAGE = (
+    rf"(?:"
     rf"{re.escape(INVALID_CONFIG_VALUE_UNKNOWN_VARIANT_PHRASE)}"
     rf"`[^\n]*?`, expected one of "
     rf"(?P<variants>`[^`\n]{{1,{STRICT_CONFIG_KEY_MAX_CHARS}}}`"
@@ -462,8 +465,28 @@ _INVALID_CONFIG_VALUE_PATTERN = re.compile(
     rf"[^\n]*?, expected "
     rf"(?P<expected_type>[^\n,]{{1,{STRICT_CONFIG_KEY_MAX_CHARS}}})"
     rf")[ \t\r]*\n"
+)
+_INVALID_CONFIG_VALUE_PATTERN = re.compile(
+    rf"\A{re.escape(STRICT_CONFIG_ERROR_PREFIX)}: "
+    rf"{_INVALID_CONFIG_VALUE_MESSAGE}"
     rf"{re.escape(INVALID_CONFIG_VALUE_KEY_LINE_PREFIX)}"
     rf"(?P<key>[A-Za-z0-9_.]{{1,{STRICT_CONFIG_KEY_MAX_CHARS}}})`[ \t\r\n]*\Z"
+)
+# The FILE form (#804): the same serde message for a value in a config file codex loaded,
+# the user's config.toml or a `--profile` file. Under `--strict-config`, which every run
+# carries, codex prints the file, line and column in place of the key, then a three-line
+# excerpt of the source: a gutter, the offending line under its own line number, and a caret
+# line. Observed on 0.152.0, 0.179.0 and 0.180.0 for `unknown variant` and for `invalid
+# type`, in config.toml and in a profile file. The key is never named, and the excerpt is
+# the user's own text, so nothing is read from it: it is matched only so that the message is
+# the ENTIRE stderr, as above, and a rendering nobody has observed fails to parse.
+_INVALID_CONFIG_FILE_VALUE_PATTERN = re.compile(
+    rf"\A{re.escape(STRICT_CONFIG_ERROR_PREFIX)}:[ \t\r]*\n"
+    rf"(?P<path>[^\n]{{1,{STRICT_CONFIG_PATH_MAX_CHARS}}}?):(?P<line>\d{{1,9}}):\d{{1,9}}: "
+    rf"{_INVALID_CONFIG_VALUE_MESSAGE}"
+    rf"[ \t]*\|[ \t\r]*\n"
+    rf"[ \t]*(?P=line) \|[^\n]*\n"
+    rf"[ \t]*\|[ \t]*\^+[ \t\r\n]*\Z"
 )
 
 
@@ -487,6 +510,34 @@ def parse_invalid_config_value(text: str | None) -> InvalidConfigValue | None:
         )
     return InvalidConfigValue(
         key=m.group("key"), kind="invalid_type", expected=m.group("expected_type")
+    )
+
+
+@dataclass(frozen=True)
+class InvalidConfigFileValue:
+    """A parsed invalid VALUE in a config file. codex locates it by `source_path` and `line`
+    and does not name the key."""
+
+    source_path: str
+    line: int
+    kind: Literal["unknown_variant", "invalid_type"]
+    expected: str
+
+
+def parse_invalid_config_file_value(text: str | None) -> InvalidConfigFileValue | None:
+    """Parse the file form of an invalid config value out of STDERR alone, else None."""
+    text = strip_override_deprecation_warnings(text)
+    if not text or not text.startswith(STRICT_CONFIG_ERROR_PREFIX):
+        return None
+    m = _INVALID_CONFIG_FILE_VALUE_PATTERN.match(text)
+    if m is None:
+        return None
+    variants = m.group("variants")
+    return InvalidConfigFileValue(
+        source_path=m.group("path"),
+        line=int(m.group("line")),
+        kind="unknown_variant" if variants is not None else "invalid_type",
+        expected=variants if variants is not None else m.group("expected_type"),
     )
 
 

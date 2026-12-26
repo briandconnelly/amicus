@@ -169,6 +169,9 @@ macOS has no `timeout`, so bound a probe run by hand with `perl -e 'alarm 90; ex
   An invalid value, such as `-c 'sandbox_mode="yolo"'`, must still parse with `parse_invalid_config_value`, and a retired setting, such as `-c 'approval_policy="untrusted"'`, must still parse with `parse_unsupported_config_setting`.
   The invalid value is also sent after `-c model_reasoning_effort`, as a run with a reasoning effort carries it: 0.180 prints its deprecation warning for that key ahead of the rejection, and `parse_invalid_config_value`, which otherwise requires the message to be the whole of stderr, must read past it.
   A line of that kind in any other wording, or for a key outside `OVERRIDE_DEPRECATION_WARNING_FLAGS`, is not read past, so it fails this probe and the pins probe; add it to that table only as observed.
+  The same invalid value written to the scratch `config.toml` must parse with `parse_invalid_config_file_value`, alone and on a run that carries `-c model_reasoning_effort`: under `--strict-config` codex reports a value in a file by file, line and column, with an excerpt of the source and no key, which is a different message from the override form's.
+  That parser reads the location and what codex expected, and nothing from the excerpt, which is the user's own text.
+  It was observed for `unknown variant` and `invalid type` on 0.152.0, 0.179.0 and 0.180.0; the probe sends the first.
 - **Contract-drift grammar.**
   An unknown flag and an invalid `--sandbox` value must still match `CONTRACT_DRIFT_STDERR_PATTERNS`, so `is_contract_drift` classifies them.
 - **Login status.**
