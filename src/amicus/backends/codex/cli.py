@@ -241,6 +241,110 @@ def _startup_config_load_failure(found: contract.StartupConfigLoadFailure) -> Cl
     )
 
 
+def feature_pin_refusal(reason: str, detail: str) -> ClassifiedFailure:
+    return ClassifiedFailure(
+        code=contract.FEATURE_PIN_OVERRIDDEN_CODE,
+        detail=f"{detail} No model call was made.",
+        details={"reason": reason},
+    )
+
+
+_ENABLED_FEATURE_RISK: dict[str, str] = {
+    contract.REMOTE_PLUGIN_FEATURE: (
+        "codex could offer the run third-party connectors, a network side-effect channel "
+        "outside the sandbox"
+    ),
+    contract.MEMORIES_FEATURE: "codex could load saved memories into the run",
+}
+
+
+async def check_resolved_features(
+    binary: str, *, cwd: str, env: dict[str, str], extra_args: tuple[str, ...] = ()
+) -> ClassifiedFailure | None:
+    """Refuse pre-spend when codex resolves on a feature in REFUSED_WHEN_ENABLED despite the
+    disables every run sends (#812, #815): some layer above the command line, managed
+    requirements or a legacy managed_config.toml, has overridden them.
+
+    Runs on every supported release. Any outcome other than a well-formed listing fails
+    closed, and nothing the probe printed is echoed: its stderr can quote a config file. A
+    feature flag codex no longer knows is reported as the contract drift it is, since the
+    run sends the same flag. Async and cancellable, as check_managed_requirements is.
+    """
+    run = await runtime.run_async(
+        [binary, *contract.features_probe_args(extra_args)],
+        cwd,
+        contract.REQUIREMENTS_PROBE_TIMEOUT_SECONDS,
+        stdin_text="",
+        env=env,
+        max_output_bytes=contract.REQUIREMENTS_PROBE_MAX_BYTES,
+    )
+    unconfirmed = "so amicus cannot confirm that the features it disables stay off."
+    if run.binary_missing:
+        return feature_pin_refusal(
+            "probe_failed", f"codex's feature-state probe could not be started, {unconfirmed}"
+        )
+    if run.timed_out:
+        return feature_pin_refusal(
+            "probe_timeout", f"codex's feature-state probe timed out, {unconfirmed}"
+        )
+    if run.exit_code != 0:
+        # By line: codex can print a warning of its own ahead of the error.
+        lines = [line.strip() for line in run.stderr.splitlines()]
+        # Before the feature-flag wording, which is searched on every line: this message
+        # goes on to quote the user's file, and a line there can look like a diagnostic.
+        if contract.BOOTSTRAP_CONFIG_FAILURE_LINE in lines:
+            return _user_config_rejected(
+                "codex could not load its configuration, so amicus could not read the "
+                "feature state codex resolves and started no run. No model call was made.",
+                "Run `codex features list` to see the setting codex rejects, fix or remove "
+                "it, then rerun; codex's own message is withheld because it can quote the "
+                "file. backend_options.isolation does not help here: amicus reads codex's "
+                "feature state before every run, and that read loads the file whatever the "
+                "isolation says.",
+            )
+        unknown = next(
+            (
+                line.removeprefix(contract.UNKNOWN_FEATURE_FLAG_MARKER).lstrip(": ")
+                for line in lines
+                if line.startswith(contract.UNKNOWN_FEATURE_FLAG_MARKER)
+            ),
+            None,
+        )
+        if unknown is not None:
+            # The run sends the same flags and codex would refuse it the same way: blame the
+            # operator's entry only when the name is one they passed as a feature and not
+            # one amicus sends. Only such a name is echoed, never another token or value.
+            theirs = (
+                unknown in contract.operator_feature_names(extra_args)
+                and unknown not in contract.MODEL_RUN_DISABLED_FEATURES
+            )
+            return _extra_args_rejected([unknown]) if theirs else _contract_changed()
+        return feature_pin_refusal(
+            "probe_failed",
+            f"codex's feature-state probe exited {run.exit_code}, {unconfirmed}",
+        )
+    if run.stdout_truncated or run.stdout_capture_failed:
+        return feature_pin_refusal(
+            "probe_malformed", "codex's feature-state probe output was too large to read."
+        )
+    resolved = contract.parse_resolved_features(run.stdout)
+    if resolved is None:
+        return feature_pin_refusal(
+            "probe_malformed",
+            f"codex's feature-state probe output did not have the expected shape, {unconfirmed}",
+        )
+    for feature, reason in contract.REFUSED_WHEN_ENABLED.items():
+        if resolved[feature]:
+            return feature_pin_refusal(
+                reason,
+                f"codex resolves its {feature} feature on despite amicus's disable, so a "
+                "layer codex ranks above the command line (an administrator's managed "
+                "requirements or a legacy managed_config.toml) overrides it and "
+                f"{_ENABLED_FEATURE_RISK[feature]}.",
+            )
+    return None
+
+
 async def check_managed_requirements(
     binary: str, *, cwd: str, env: dict[str, str], extra_args: tuple[str, ...] = ()
 ) -> ClassifiedFailure | None:

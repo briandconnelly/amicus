@@ -163,10 +163,12 @@ class CodexBackend:
         return None
 
     async def _managed_requirements_refusal(self, request: RunRequest) -> ClassifiedFailure | None:
-        """Every codex run is model-bearing and carries the approval and memories pins, so
-        every run is checked.
-        A legacy release without the probe (codex 0.152-0.169) runs as before: the
-        disclosure names that gap. An unresolved binary is left to backend_not_found."""
+        """Every codex run is model-bearing and carries the approval pin and the feature
+        disables, so every run is checked: its managed requirements first, then the feature
+        state codex resolves (#812, #815).
+        A legacy release without the requirements probe (codex 0.152-0.169) skips only that
+        one, and the disclosure names the gap. An unresolved binary is left to
+        backend_not_found."""
         if not self._check_managed_requirements:
             return None
         if not Path(request.cwd).is_absolute():
@@ -178,15 +180,18 @@ class CodexBackend:
         binary = self._binary.resolve()
         if binary is None:
             return None
+        env = self.scrub_env(dict(os.environ), request.config_mode)
+        extra_args = self._config.extra_args.tokens
         # Waived only for an unambiguous legacy release; anything else is probed.
         version = await cli.codex_version_async(binary, cwd=request.cwd)
-        if contract.predates_requirements_probe(version):
-            return None
-        return await cli.check_managed_requirements(
-            binary,
-            cwd=request.cwd,
-            env=self.scrub_env(dict(os.environ), request.config_mode),
-            extra_args=self._config.extra_args.tokens,
+        if not contract.predates_requirements_probe(version):
+            refusal = await cli.check_managed_requirements(
+                binary, cwd=request.cwd, env=env, extra_args=extra_args
+            )
+            if refusal is not None:
+                return refusal
+        return await cli.check_resolved_features(
+            binary, cwd=request.cwd, env=env, extra_args=extra_args
         )
 
     @contextlib.asynccontextmanager

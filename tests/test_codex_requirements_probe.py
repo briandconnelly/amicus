@@ -481,8 +481,8 @@ async def test_an_allowed_pin_runs(make_app, tmp_path, probe_env):
 
 
 async def test_a_cli_older_than_the_probe_runs_unchecked(make_app, tmp_path, probe_env):
-    # codex 0.152-0.169 has no --print-startup-config, so the run goes ahead as before (the
-    # disclosure names that gap) and no probe is spawned.
+    # codex 0.152-0.169 has no --print-startup-config, so its requirements are not read (the
+    # disclosure names that gap) and that probe is not spawned.
     probe_env.setenv("FAKE_CODEX_VERSION", "0.169.0")
     probe_env.setenv("FAKE_CODEX_STARTUP_CONFIG", _ALLOWS_ONLY_ON_REQUEST)
     result = await _consult(make_app(), tmp_path)
@@ -493,18 +493,11 @@ async def test_a_cli_older_than_the_probe_runs_unchecked(make_app, tmp_path, pro
 
 def test_the_disclosure_names_the_check_and_every_gap():
     fact = contract.APPROVAL_POLICY_FACT
-    assert "amicus does not detect that." not in fact.split("Three gaps remain")[0]
+    assert "amicus does not detect that." not in fact.split("Two gaps remain")[0]
     assert contract.REQUIREMENTS_PROBE_CONFIG_GAP in fact
     assert "0.170" in fact and "0.152 through 0.169" in fact and "managed_config.toml" in fact
     assert fact in contract.CONTRACT.readonly_honesty_statement
     assert "approval_pin_overridden" in codex_backend.LOCAL_CODES
-
-
-def test_the_memories_disclosure_names_the_check_and_every_gap():
-    fact = contract.MEMORIES_FACT
-    assert "0.170" in fact and "0.152 through 0.169" in fact
-    assert "managed_config.toml" in fact and "does not detect" in fact
-    assert contract.REQUIREMENTS_PROBE_CONFIG_GAP in fact
     assert "feature_pin_overridden" in codex_backend.LOCAL_CODES
 
 
@@ -672,3 +665,384 @@ async def test_a_partial_version_capture_is_unknown_not_legacy(monkeypatch, tmp_
 
     monkeypatch.setattr(runtime, "run_async", lossy)
     assert await cli.codex_version_async("codex", cwd=str(tmp_path)) is None
+
+
+# --- the resolved-feature probe (#812, #815) ---------------------------------------------------
+
+_ROWS = (
+    "goals                                    stable             false\n"
+    "memories                                 stable             false\n"
+    "remote_plugin                            stable             false\n"
+    "shell_tool                               under development  true\n"
+    "sleep_tool                               stable             false\n"
+)
+
+
+def _rows(**on):
+    out = _ROWS
+    for name in on:
+        out = out.replace(f"{name:<40} stable             false", f"{name:<40} stable   true")
+    return out
+
+
+@pytest.mark.parametrize(
+    ("stdout", "expected"),
+    [
+        (
+            _ROWS,
+            {"goals": False, "memories": False, "remote_plugin": False, "sleep_tool": False},
+        ),
+        (
+            _rows(remote_plugin=True, goals=True),
+            {"goals": True, "memories": False, "remote_plugin": True, "sleep_tool": False},
+        ),
+        ("", None),
+        ("garbage", None),
+        # A row amicus reads is missing, appears twice, or ends in something else.
+        (_ROWS.replace("remote_plugin", "remote_plugins"), None),
+        (_ROWS + "memories   stable   true\n", None),
+        (
+            _ROWS.replace(
+                "sleep_tool                               stable             false",
+                "sleep_tool stable on",
+            ),
+            None,
+        ),
+        (
+            _ROWS.replace(
+                "goals                                    stable             false", "goals false"
+            ),
+            None,
+        ),
+    ],
+)
+def test_parse_resolved_features(stdout, expected):
+    assert contract.parse_resolved_features(stdout) == expected
+
+
+def test_the_alias_has_no_row_to_read():
+    assert contract.RESOLVED_FEATURES == ("remote_plugin", "sleep_tool", "goals", "memories")
+    assert set(contract.REFUSED_WHEN_ENABLED) == {"remote_plugin", "memories"}
+
+
+def test_features_probe_argv_is_the_runs_disables_then_operator_overrides():
+    extra = ("-c", 'model_provider="openai"', "--profile", "work", "--enable", "foo")
+    assert contract.features_probe_args(extra) == (
+        "--disable",
+        "remote_plugin",
+        "--disable",
+        "sleep_tool",
+        "--disable",
+        "goals",
+        "--disable",
+        "memories",
+        "--disable",
+        "memory_tool",
+        "-c",
+        'model_provider="openai"',
+        "--enable",
+        "foo",
+        "features",
+        "list",
+    )
+
+
+def test_features_probe_sends_every_disable_a_run_sends(tmp_path):
+    from amicus.sdk.conventions.preflight import FlagSupport
+
+    argv, _ = cli.build_exec_command(
+        codex_bin="codex",
+        cwd=str(tmp_path),
+        sandbox=contract.SANDBOX_READ_ONLY,
+        isolation="inherit",
+        output_last_message_path=str(tmp_path / "m"),
+        flag_support=FlagSupport(supported=frozenset(), help_parsed=False),
+    )
+    sent = [argv[i + 1] for i, tok in enumerate(argv) if tok == contract.DISABLE_FEATURE_FLAG]
+    probe = contract.features_probe_args()
+    assert [probe[i + 1] for i, tok in enumerate(probe) if tok == "--disable"] == sent
+
+
+@pytest.fixture
+def features_env(probe_env, tmp_path):
+    for key in (
+        "FAKE_CODEX_FEATURES",
+        "FAKE_CODEX_FEATURES_STDOUT",
+        "FAKE_CODEX_FEATURES_STDERR",
+        "FAKE_CODEX_FEATURES_EXIT",
+        "FAKE_CODEX_FEATURES_SLEEP",
+    ):
+        probe_env.delenv(key, raising=False)
+    probe_env.setenv("FAKE_CODEX_FEATURES_FILE", str(tmp_path / "features.jsonl"))
+    return probe_env
+
+
+async def _features(fake_codex, tmp_path, extra_args=()):
+    return await cli.check_resolved_features(
+        str(fake_codex), cwd=str(tmp_path), env=dict(os.environ), extra_args=extra_args
+    )
+
+
+async def test_features_that_resolve_off_pass(fake_codex, tmp_path, features_env):
+    assert await _features(fake_codex, tmp_path) is None
+    (line,) = (tmp_path / "features.jsonl").read_text().splitlines()
+    probe = json.loads(line)
+    assert probe["argv"] == list(contract.features_probe_args())
+    assert probe["cwd"] == str(tmp_path.resolve())
+
+
+@pytest.mark.parametrize(
+    ("feature", "reason", "risk"),
+    [
+        ("remote_plugin", "remote_plugin_enabled", "connectors"),
+        ("memories", "memories_enabled", "saved memories"),
+    ],
+)
+async def test_a_refused_feature_that_resolves_on_is_refused(
+    fake_codex, tmp_path, features_env, feature, reason, risk
+):
+    features_env.setenv("FAKE_CODEX_FEATURES", json.dumps({feature: True}))
+    failure = await _features(fake_codex, tmp_path)
+    assert failure is not None
+    assert failure.code == "feature_pin_overridden"
+    assert failure.details == {"reason": reason}
+    assert feature in failure.detail and risk in failure.detail
+    assert failure.detail.endswith("No model call was made.")
+
+
+async def test_sleep_tool_and_goals_resolving_on_are_not_refused(
+    fake_codex, tmp_path, features_env
+):
+    """#815: disclosed, not refused."""
+    features_env.setenv("FAKE_CODEX_FEATURES", json.dumps({"sleep_tool": True, "goals": True}))
+    assert await _features(fake_codex, tmp_path) is None
+
+
+@pytest.mark.parametrize(
+    ("env", "reason"),
+    [
+        ({"FAKE_CODEX_FEATURES_EXIT": "1"}, "probe_failed"),
+        ({"FAKE_CODEX_FEATURES_EXIT": "1", "FAKE_CODEX_FEATURES_STDERR": "boom"}, "probe_failed"),
+        ({"FAKE_CODEX_FEATURES_STDOUT": "garbage"}, "probe_malformed"),
+        ({"FAKE_CODEX_FEATURES_STDOUT": ""}, "probe_malformed"),
+        ({"FAKE_CODEX_FEATURES_STDOUT": _ROWS.replace("memories", "memoriez")}, "probe_malformed"),
+        ({"FAKE_CODEX_FEATURES_STDOUT": "x" * 300_000 + "\n" + _ROWS}, "probe_malformed"),
+    ],
+)
+async def test_a_features_probe_that_cannot_answer_fails_closed(
+    fake_codex, tmp_path, features_env, env, reason
+):
+    for key, value in env.items():
+        features_env.setenv(key, value)
+    failure = await _features(fake_codex, tmp_path)
+    assert failure is not None
+    assert failure.code == "feature_pin_overridden"
+    assert failure.details == {"reason": reason}
+    assert "No model call was made." in failure.detail
+
+
+async def test_a_features_probe_that_times_out_fails_closed(fake_codex, tmp_path, features_env):
+    features_env.setenv("FAKE_CODEX_FEATURES_SLEEP", "5")
+    features_env.setattr(contract, "REQUIREMENTS_PROBE_TIMEOUT_SECONDS", 1)
+    failure = await _features(fake_codex, tmp_path)
+    assert failure is not None
+    assert failure.code == "feature_pin_overridden"
+    assert failure.details == {"reason": "probe_timeout"}
+
+
+async def test_a_features_probe_that_cannot_start_fails_closed(tmp_path):
+    failure = await cli.check_resolved_features(str(tmp_path / "none"), cwd=str(tmp_path), env={})
+    assert failure is not None
+    assert failure.details == {"reason": "probe_failed"}
+
+
+# What `features list` printed on stderr, exit 1, on codex-cli 0.152.0 and 0.180.0 with
+# `sandbox_mode = "yolo"` in config.toml; the value stands in for anything a file can hold.
+_BOOTSTRAP_FAILURE = (
+    "WARNING: proceeding, even though we could not create PATH aliases\n"
+    "Error: failed to load bootstrap configuration\n\nCaused by:\n"
+    "    unknown variant `hunter2`, expected one of `read-only`, `workspace-write`\n"
+    "    in `sandbox_mode`\n"
+)
+
+
+async def test_a_config_the_features_probe_cannot_load_is_the_users_to_fix(
+    fake_codex, tmp_path, features_env
+):
+    features_env.setenv("FAKE_CODEX_FEATURES_EXIT", "1")
+    features_env.setenv("FAKE_CODEX_FEATURES_STDERR", _BOOTSTRAP_FAILURE)
+    failure = await _features(fake_codex, tmp_path)
+    assert failure is not None
+    assert failure.code == "user_config_rejected"
+    assert failure.repair is not None and failure.repair.next_step == "correct_config"
+    assert "does not help" in failure.repair.alternative
+    assert "hunter2" not in failure.detail + failure.repair.alternative
+
+
+@pytest.mark.parametrize(
+    ("name", "extra", "code"),
+    [
+        # A feature amicus disables that this codex no longer knows: the contract drifted.
+        ("goals", (), "cli_contract_changed"),
+        ("goals", ("--enable", "goals"), "cli_contract_changed"),
+        # A name only the operator sent is the operator's to fix.
+        ("typo_zzz", ("--enable", "typo_zzz"), "extra_args_rejected"),
+        # A name nobody sent blames amicus, never the operator.
+        ("mystery", ("--enable", "other"), "cli_contract_changed"),
+        # A token that is not a feature the operator toggled is not theirs to be shown,
+        # whatever codex's message says: a `-c` value can hold anything.
+        ("k=hunter2", ("-c", "k=hunter2"), "cli_contract_changed"),
+        ("--enable", ("--enable", "other"), "cli_contract_changed"),
+    ],
+)
+async def test_an_unknown_feature_flag_is_classified_as_the_run_would_be(
+    fake_codex, tmp_path, features_env, name, extra, code
+):
+    features_env.setenv("FAKE_CODEX_FEATURES_EXIT", "1")
+    features_env.setenv("FAKE_CODEX_FEATURES_STDERR", f"Error: Unknown feature flag: {name}\n")
+    failure = await _features(fake_codex, tmp_path, extra)
+    assert failure is not None and failure.code == code
+    shown = failure.detail + (failure.repair.alternative or "" if failure.repair else "")
+    assert "hunter2" not in shown
+
+
+def test_only_a_toggled_feature_name_is_the_operators():
+    extra = ("-c", "goals", "--enable", "foo", "--profile", "bar", "--disable", "baz")
+    assert contract.operator_feature_names(extra) == {"foo", "baz"}
+
+
+async def test_a_dry_run_reports_a_feature_flag_codex_no_longer_knows(
+    make_app, tmp_path, features_env
+):
+    import subprocess
+
+    from amicus.tools.discovery import TOOL_DETAILS
+
+    # A repository with a reviewable change, so that the review and delegate previews reach
+    # the backend's validation rather than stopping at a git error.
+    git = ["git", "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false"]
+    subprocess.run([*git, "init", "-q", str(tmp_path)], check=True)
+    (tmp_path / "a.txt").write_text("one\n")
+    subprocess.run([*git, "-C", str(tmp_path), "add", "a.txt"], check=True)
+    subprocess.run([*git, "-C", str(tmp_path), "commit", "-q", "-m", "x"], check=True)
+    (tmp_path / "a.txt").write_text("two\n")
+    features_env.setenv("FAKE_CODEX_FEATURES_EXIT", "1")
+    features_env.setenv("FAKE_CODEX_FEATURES_STDERR", "Error: Unknown feature flag: goals\n")
+    async with Client(make_app()) as c:
+        for tool, args in (
+            ("amicus_consult_dry_run", {"question": "why?"}),
+            ("amicus_review_changes_dry_run", {"paths": ["a.txt"]}),
+            ("amicus_delegate_dry_run", {"task": "do it"}),
+        ):
+            got = await c.call_tool(
+                tool,
+                {"backend": "codex", "workspace_root": str(tmp_path), **args},
+                raise_on_error=False,
+            )
+            assert got.is_error, tool
+            assert got.structured_content["error"]["code"] == "cli_contract_changed", tool
+            assert "cli_contract_changed" in TOOL_DETAILS[tool]["error_codes"], tool
+    assert _exec_lines(tmp_path) == []
+
+
+async def test_a_quoted_config_line_cannot_pass_for_a_feature_flag_error(
+    fake_codex, tmp_path, features_env
+):
+    """The config-load message quotes the file, and a line there can spell anything."""
+    features_env.setenv("FAKE_CODEX_FEATURES_EXIT", "1")
+    features_env.setenv(
+        "FAKE_CODEX_FEATURES_STDERR",
+        _BOOTSTRAP_FAILURE + "    Error: Unknown feature flag: goals\n",
+    )
+    failure = await _features(fake_codex, tmp_path, ("--enable", "goals"))
+    assert failure is not None and failure.code == "user_config_rejected"
+
+
+def test_the_cloud_policy_gap_names_every_isolation_that_skips_the_user_config():
+    from amicus.backends.codex import config as codex_config
+
+    gap = contract.REQUIREMENTS_PROBE_CONFIG_GAP
+    for isolation in ("ignore-config", "ignore-rules"):
+        assert "--ignore-user-config" in codex_config.isolation_flags(isolation)
+        assert isolation in gap
+    assert gap in contract.MEMORIES_FACT and gap in contract.APPROVAL_POLICY_FACT
+
+
+def _features_lines(tmp_path):
+    p = tmp_path / "features.jsonl"
+    return p.read_text().splitlines() if p.exists() else []
+
+
+@pytest.mark.parametrize(
+    ("feature", "reason"),
+    [("remote_plugin", "remote_plugin_enabled"), ("memories", "memories_enabled")],
+)
+async def test_a_feature_resolved_on_is_refused_before_exec(
+    make_app, tmp_path, features_env, feature, reason
+):
+    from amicus.tools.discovery import TOOL_DETAILS
+
+    features_env.setenv("FAKE_CODEX_FEATURES", json.dumps({feature: True}))
+    app = make_app()
+    result = await _consult(app, tmp_path)
+    async with Client(app) as c:
+        preview = await c.call_tool(
+            "amicus_consult_dry_run",
+            {"backend": "codex", "question": "why?", "workspace_root": str(tmp_path)},
+            raise_on_error=False,
+        )
+    for tool, got in (("amicus_consult", result), ("amicus_consult_dry_run", preview)):
+        assert got.is_error, tool
+        error = got.structured_content["error"]
+        assert error["code"] == "feature_pin_overridden", tool
+        assert error["details"]["reason"] == reason
+        assert error["repair"]["next_step"] == "correct_config"
+        assert error["code"] in TOOL_DETAILS[tool]["error_codes"], tool
+    assert _exec_lines(tmp_path) == []
+    assert not (tmp_path / "prompt.txt").exists()
+
+
+async def test_a_cli_older_than_the_requirements_probe_still_has_its_features_read(
+    make_app, tmp_path, features_env
+):
+    """codex 0.152-0.169 cannot report its requirements, but `features list` exists there."""
+    features_env.setenv("FAKE_CODEX_VERSION", "0.169.0")
+    features_env.setenv("FAKE_CODEX_FEATURES", json.dumps({"remote_plugin": True}))
+    result = await _consult(make_app(), tmp_path)
+    assert result.is_error
+    assert result.structured_content["error"]["details"]["reason"] == "remote_plugin_enabled"
+    assert not (tmp_path / "probe.jsonl").exists()
+    assert len(_features_lines(tmp_path)) == 1
+    assert _exec_lines(tmp_path) == []
+
+
+async def test_the_requirements_refusal_comes_first_and_spares_the_features_probe(
+    make_app, tmp_path, features_env
+):
+    features_env.setenv("FAKE_CODEX_STARTUP_CONFIG", _FORCES_MEMORIES)
+    features_env.setenv("FAKE_CODEX_FEATURES", json.dumps({"memories": True}))
+    result = await _consult(make_app(), tmp_path)
+    assert result.structured_content["error"]["details"]["reason"] == "memories_required"
+    assert _features_lines(tmp_path) == []
+
+
+async def test_a_run_reads_its_features_once_and_then_runs(make_app, tmp_path, features_env):
+    features_env.setenv("FAKE_CODEX_FEATURES", json.dumps({"sleep_tool": True, "goals": True}))
+    result = await _consult(make_app(), tmp_path)
+    assert not result.is_error
+    assert len(_features_lines(tmp_path)) == 1
+    assert len(_exec_lines(tmp_path)) == 1
+
+
+def test_the_disclosures_name_the_resolved_feature_check():
+    memories, others = contract.MEMORIES_FACT, contract.DISABLED_FEATURES_FACT
+    assert "managed_config.toml" in memories and "refuses" in memories
+    assert "does not detect" not in memories
+    assert contract.REQUIREMENTS_PROBE_CONFIG_GAP in memories
+    assert "remote_plugin" in others and "refuses" in others
+    assert "does not refuse for sleep_tool or goals" in others
+    assert others in contract.CONTRACT.readonly_honesty_statement
+    assert "managed_config.toml" in contract.APPROVAL_POLICY_FACT
+    assert "does not detect" not in contract.APPROVAL_POLICY_FACT
+    # Web search from the legacy layer is still undetected (#812).
+    assert "does not detect" in contract.WEB_SEARCH_FACT

@@ -60,8 +60,10 @@ LOCAL_CODES = frozenset(
         # Codex-local (#672): codex's managed requirements disallow the approval_policy=never
         # pin, or could not be read to confirm it; refused pre-spend.
         "approval_pin_overridden",
-        # Codex-local (#812): codex's managed requirements turn on a feature amicus disables
-        # (memories); refused pre-spend.
+        # Codex-local (#812, #815): a layer codex ranks above the command line, its managed
+        # requirements or a legacy managed_config.toml, leaves on a feature amicus disables
+        # (memories or remote_plugin), or codex's feature state could not be read to confirm
+        # the disables; refused pre-spend.
         "feature_pin_overridden",
         # Claude-local (M4), all preserved verbatim: the best-effort spend threshold stopped
         # the run (a failure envelope on either exit code; MAY have spent, past the threshold) ...

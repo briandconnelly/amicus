@@ -17,7 +17,14 @@ FILE; see `_write_answer`.
 The managed-requirements probe (#672) prints FAKE_CODEX_STARTUP_CONFIG (default: no
 requirements), sleeps FAKE_CODEX_STARTUP_SLEEP seconds and exits FAKE_CODEX_STARTUP_EXIT
 (default 0). Neither is written to FAKE_CODEX_ARGV_FILE; FAKE_CODEX_PROBE_FILE gets one JSON
-line per probe, holding its argv and cwd."""
+line per probe, holding its argv and cwd.
+
+The resolved-feature probe (#812, #815), `features list`, prints one row per feature amicus
+disables, each `false` unless FAKE_CODEX_FEATURES (a JSON object of name to state) says
+otherwise, and one row whose stage holds a space; FAKE_CODEX_FEATURES_STDOUT replaces the
+whole listing. It prints FAKE_CODEX_FEATURES_STDERR to stderr, sleeps
+FAKE_CODEX_FEATURES_SLEEP seconds and exits FAKE_CODEX_FEATURES_EXIT (default 0).
+FAKE_CODEX_FEATURES_FILE gets one JSON line per probe, as FAKE_CODEX_PROBE_FILE does."""
 
 from __future__ import annotations
 
@@ -45,6 +52,22 @@ _DEFAULT_ANSWER = json.dumps(
 _DEFAULT_STARTUP_CONFIG = json.dumps(
     {"appServerVersion": "0.153.4", "configRequirements": {"requirements": None}}
 )
+_LISTED_FEATURES = ("goals", "memories", "remote_plugin", "sleep_tool")
+
+
+def _features_listing() -> str:
+    raw = os.environ.get("FAKE_CODEX_FEATURES_STDOUT")
+    if raw is not None:
+        return raw
+    states = dict.fromkeys(_LISTED_FEATURES, False) | json.loads(
+        os.environ.get("FAKE_CODEX_FEATURES", "{}")
+    )
+    rows = [f"{name:<40} {'stable':<18} {str(on).lower()}" for name, on in sorted(states.items())]
+    # A stage can hold a space, and a reader must not take it for the state.
+    rows.append(f"{'shell_tool':<40} {'under development':<18} true")
+    return "\n".join(rows) + "\n"
+
+
 _DEFAULT_EVENTS = (
     '{"type":"session.created","session_id":"sess-fake"}\n'
     '{"type":"token_count","usage":{"input_tokens":100,"output_tokens":20,"cached_input_tokens":80}}\n'
@@ -70,6 +93,17 @@ def _write_answer(path: Path) -> None:
         path.symlink_to(real)
         return
     path.write_text(answer, encoding="utf-8")
+
+
+def _features_probe(argv: list[str]) -> int:
+    features_file = os.environ.get("FAKE_CODEX_FEATURES_FILE")
+    if features_file:
+        with Path(features_file).open("a", encoding="utf-8") as fh:
+            fh.write(json.dumps({"argv": argv, "cwd": str(Path.cwd()), "pid": os.getpid()}) + "\n")
+    time.sleep(float(os.environ.get("FAKE_CODEX_FEATURES_SLEEP", "0")))
+    sys.stdout.write(_features_listing())
+    sys.stderr.write(os.environ.get("FAKE_CODEX_FEATURES_STDERR", ""))
+    return int(os.environ.get("FAKE_CODEX_FEATURES_EXIT", "0"))
 
 
 def main() -> int:
@@ -102,6 +136,8 @@ def main() -> int:
         time.sleep(float(os.environ.get("FAKE_CODEX_STARTUP_SLEEP", "0")))
         print(os.environ.get("FAKE_CODEX_STARTUP_CONFIG", _DEFAULT_STARTUP_CONFIG))
         return int(os.environ.get("FAKE_CODEX_STARTUP_EXIT", "0"))
+    if argv[-2:] == ["features", "list"]:
+        return _features_probe(argv)
     argv_file = os.environ.get("FAKE_CODEX_ARGV_FILE")
     if argv_file:
         with Path(argv_file).open("a", encoding="utf-8") as fh:
