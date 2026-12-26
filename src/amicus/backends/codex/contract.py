@@ -192,7 +192,7 @@ EFFORT_FLAG = "--effort"
 # the backend unvalidated: a value codex has never heard of gets past argument parsing and
 # config loading on either carrier. Every supported minor refuses an EMPTY one at startup
 # (`reasoning_effort must not be empty`, from clap for the flag and from the config loader
-# for the key), so the adapter refuses it before spawning anything.
+# for the key), so the adapter refuses it before any model-bearing run.
 # The two workspace-write pins close the config-file/--profile channels for network egress
 # and writable roots. developer_instructions carries the caller's instructions_append as
 # the FIRST developer-role message.

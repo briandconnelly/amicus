@@ -20,8 +20,10 @@ in one process never share probe results.
 from __future__ import annotations
 
 import re
+import shutil
 import time
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 from amicus.sdk.core import runtime
@@ -94,7 +96,26 @@ class HelpProbe:
     # whose CLI touches its cwd at startup can name (and recreate) a neutral directory on
     # every probe rather than once at load; None means there is none, so the probe does not run.
     probe_cwd: Callable[[], str | None] | None = None
-    _cache: tuple[float, FlagSupport] | None = field(default=None, repr=False)
+    _cache: tuple[float, tuple[object, ...] | None, FlagSupport] | None = field(
+        default=None, repr=False
+    )
+
+    def _binary_identity(self) -> tuple[object, ...] | None:
+        """What the probed executable is right now: its resolved path, inode, size and
+        modification time, or None where it cannot be found or read. A cached answer is
+        reused only for the same identity, so replacing the CLI in place, an upgrade or a
+        downgrade, is noticed on the next call rather than after the TTL. Best effort: a
+        launcher script that stays byte-identical while the program behind it changes
+        looks unchanged, and the TTL is what catches that."""
+        found = shutil.which(self.help_argv[0])
+        if found is None:
+            return None
+        try:
+            real = Path(found).resolve()
+            st = real.stat()
+        except OSError:
+            return None
+        return (str(real), st.st_ino, st.st_size, st.st_mtime_ns)
 
     def _probe_help(self) -> str:
         """The probe's raw help text, or "" on any failure (callers fail open)."""
@@ -118,11 +139,13 @@ class HelpProbe:
     def flag_support(self, force: bool = False) -> FlagSupport:
         """Cached FlagSupport for the installed CLI. ``force=True`` bypasses the
         cache; the cache also expires after ``cache_ttl_seconds`` so a long-lived
-        MCP server notices an in-place CLI upgrade."""
+        MCP server notices an in-place CLI upgrade, and is dropped at once when the
+        executable itself changes (see ``_binary_identity``)."""
         now = time.monotonic()
+        identity = self._binary_identity()
         if not force and self._cache is not None:
-            stamped, value = self._cache
-            if now - stamped < self.cache_ttl_seconds:
+            stamped, cached_identity, value = self._cache
+            if now - stamped < self.cache_ttl_seconds and cached_identity == identity:
                 return value
         help_text = self._probe_help()
         if not help_text.strip():
@@ -133,7 +156,7 @@ class HelpProbe:
                 help_parsed=True,
                 declared=parse_declared(help_text),
             )
-        self._cache = (now, value)
+        self._cache = (now, identity, value)
         return value
 
     def reset_cache(self) -> None:

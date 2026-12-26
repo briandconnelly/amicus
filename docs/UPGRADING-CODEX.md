@@ -172,7 +172,7 @@ macOS has no `timeout`, so bound a probe run by hand with `perl -e 'alarm 90; ex
   If the wording moves, a pin drift degrades from `cli_contract_changed` to a generic `nonzero_exit`: the run still fails, but the diagnosis is lost.
 - **Invalid-value and retired-setting grammars.**
   An invalid value, such as `-c 'sandbox_mode="yolo"'`, must still parse with `parse_invalid_config_value`, and a retired setting, such as `-c 'approval_policy="untrusted"'`, must still parse with `parse_unsupported_config_setting`.
-  The invalid value is also sent after `-c model_reasoning_effort`, as a run with a reasoning effort carries it: 0.180 prints its deprecation warning for that key ahead of the rejection, and `parse_invalid_config_value`, which otherwise requires the message to be the whole of stderr, must read past it.
+  The invalid value is also sent after `-c model_reasoning_effort`, as a run with a reasoning effort carries it where the help does not declare `--effort`: 0.180 prints its deprecation warning for that key ahead of the rejection, and `parse_invalid_config_value`, which otherwise requires the message to be the whole of stderr, must read past it.
   A line of that kind in any other wording, or for a key outside `OVERRIDE_DEPRECATION_WARNING_FLAGS`, is not read past, so it fails this probe and the pins probe; add it to that table only as observed.
 - **Contract-drift grammar.**
   An unknown flag and an invalid `--sandbox` value must still match `CONTRACT_DRIFT_STDERR_PATTERNS`, so `is_contract_drift` classifies them.
@@ -221,7 +221,9 @@ They guard the case `--strict-config` cannot see: a key that keeps its name whil
   The key is the fallback because every supported minor reads it and 0.152 and 0.179 reject the flag as `unexpected argument '--effort' found`; the flag is preferred because 0.180 calls the key deprecated and a later release may stop reading it.
   The value is attached because clap refuses a separate value that starts with a hyphen, and an attached one passes whatever it holds.
   With a valid model and a bogus effort, the run must fail with both `REASONING_EFFORT_REJECTION_MARKERS` in bracketed form, which proves the carrier is still read; run it once per carrier the new release offers, building the argv with `cli.build_exec_command` so the probe sends what a run sends.
-  Neither carrier validates the level locally on 0.180.0: a bogus value passes argument parsing and config loading on both, and only an empty one is refused at startup (`reasoning_effort must not be empty`), which amicus refuses itself as `invalid_reasoning_effort` before spawning anything.
+  On 0.180.0 both carriers drew ``[ReasoningEffortParam] [reasoning.effort] [invalid_enum_value] Invalid value: 'bogus-zzz'.`` in a 400 `invalid_request_error`, and both were classified `invalid_reasoning_effort`.
+  amicus picks the carrier from a help text cached for `HELP_CACHE_TTL_SECONDS` and read again at once when the executable's path, inode, size or modification time changes, so swap the binary in place and confirm the next run's argv follows the new help.
+  Neither carrier validates the level locally on 0.180.0: a bogus value passes argument parsing and config loading on both, and only an empty one is refused at startup (`reasoning_effort must not be empty`), which amicus refuses itself as `invalid_reasoning_effort` before any model-bearing codex run; a model policy check may already have read `exec --help`.
   If a release starts validating the level in clap, its refusal reaches `contract.is_effort_flag_value_rejection`, which reads only the opening `error: invalid value '…' for '--effort <LEVEL>'` that 0.180.0 prints for the empty value; confirm the wording still matches.
   0.180's `--effort` takes precedence over the `-c` key, and it refuses the flag given twice, so amicus sends exactly one carrier per run.
 - **Approval-policy pin.**
