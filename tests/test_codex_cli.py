@@ -420,6 +420,42 @@ def test_classify_usage_limit_with_401_digits_is_rate_limited_not_auth():
     )
 
 
+# #821: the reset time is best-effort. A reset phrase the grammar does not read costs the
+# echo only; the code, the repair step and the absence of a delay are the ones a read phrase
+# gets, so a new codex release's wording is not reconciled against the grammar.
+@pytest.mark.parametrize(
+    "phrase",
+    [
+        "try again at 2026-09-19T08:37:00Z.",
+        "try again at 8 AM on Sep 19th.",
+        "try again on Sep 19th, 2026.",
+        "Your limit resets Saturday morning.",
+        "try again at noon.",
+        "",
+    ],
+)
+@pytest.mark.parametrize("source", ["stderr", "event"])
+def test_a_usage_limit_whose_reset_phrase_is_not_read_keeps_its_code_and_repair(phrase, source):
+    message = f"You've hit your usage limit. {phrase}".strip()
+    assert contract.parse_usage_limit_reset(message) is None, "control: the phrase is unread"
+    events = json.dumps({"type": "turn.failed", "error": {"message": message}})
+    run = (
+        CommandRun("", message, 1, 1, False)
+        if source == "stderr"
+        else CommandRun(events, "", 1, 1, False)
+    )
+    out = _classify(run, events=None if source == "stderr" else events)
+    read = _classify(CommandRun("", "usage limit; try again at 12:39 PM.", 1, 1, False))
+    assert read.details == {"reason": "codex reported the limit lifts at 12:39 PM"}, "control"
+    assert out.code == read.code == "codex_rate_limited"
+    assert out.retry_after_ms is None and read.retry_after_ms is None
+    assert out.repair is not None and read.repair is not None
+    assert out.repair.next_step == read.repair.next_step == "inspect_and_retry"
+    assert out.details is None
+    assert "the retry delay is unknown" in out.detail
+    assert "Do not automatically retry on a short timer" in (out.repair.alternative or "")
+
+
 def test_classify_nonzero_generic_sanitizes_before_truncating():
     secret = "sk-" + "c" * 32
     out = _classify(CommandRun("", "x" * 290 + f" token={secret}", 1, 1, False))

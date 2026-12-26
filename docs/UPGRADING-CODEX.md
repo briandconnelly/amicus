@@ -232,6 +232,9 @@ Encode only phrasings seen in real output, and never a guessed one.
   If the notes touch the JSONL events, inspect a real stream, and record a lost field in `CHANGELOG.md` as a conscious call.
 - **Failure classification.**
   Reconcile any new auth, capacity or rate-limit wording the notes mention against `AUTH_FAILURE_PATTERNS`, `MODEL_AT_CAPACITY_PATTERN` and `RATE_LIMIT_PATTERNS`, using observed output only.
+  That includes the phrase `is_usage_limit` reads to tell a plan usage limit from an ordinary rate limit, and the relative delay `parse_retry_after_ms` reads.
+  The clock time a usage limit states for its reset is the exception, and is not reconciled (#821): do not re-observe the phrase, and do not change `parse_usage_limit_reset`'s date, clock or zone grammar when its format moves.
+  A reset phrase the grammar no longer reads is accepted as "delay unknown": the error keeps its code, its `inspect_and_retry` step and the absence of a `retry_after_ms`, and loses only the echoed time.
 - **New capabilities.**
   Scan the `Commands:` section of `codex --help` for new subcommands, `exec --help` for new flags, and `features list` for new features.
   A release's most relevant new surface is often there rather than in a flag the contract already sends.

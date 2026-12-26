@@ -839,6 +839,10 @@ def is_usage_limit(*texts: str | None) -> bool:
 # become one. Only a clock-time shape matches, so wording such as `try again at noon.`
 # falls back to the generic guidance instead of being labelled a clock time; a zone
 # suffix, should codex ever print one, is kept and reported as stated.
+# Best-effort, and not reconciled on a codex upgrade (#821): a phrase this grammar no longer
+# reads costs the echo only, because the caller gets the same code, the same
+# `inspect_and_retry` step and no `retry_after_ms` with or without it. Deciding that the
+# failure is a usage limit at all is `is_usage_limit`'s job, which is reconciled.
 USAGE_LIMIT_RESET_MAX_CHARS = 64
 _RESET_DATE = r"(?:[A-Za-z]{3,9}\.?\s+\d{1,2}(?:st|nd|rd|th)?,?\s+(?:\d{4}\s+)?)?"
 _RESET_CLOCK = r"\d{1,2}:\d{2}(?::\d{2})?(?:\s*[AaPp]\.?[Mm])?"
