@@ -9,7 +9,7 @@ into bytes for a set of named routes, at two moments:
 - ``through the result``: that, plus what must be read before the result is interpreted,
   acted on or reported.
 
-Each is counted two ways, because a ``Rules`` block is not separately retrievable:
+Each is counted three ways, because a ``Rules`` block is a section of a file:
 
 - ``files``: ``SKILL.md`` plus every named reference, whole. This is what a host that opens
   a reference to read its block actually loads, and it is the convention of the plain-consult
@@ -19,6 +19,10 @@ Each is counted two ways, because a ``Rules`` block is not separately retrievabl
   bound on what a separately retrievable block could save, not the saving itself: a rule can
   bind a host to text outside its block, as reviewing-a-returned-diff.md's do to the four
   checks and the response contract below it.
+- ``ranged`` (#820): ``SKILL.md`` whole plus each named reference up to the line ``SKILL.md``
+  → Semantics → Where a reference's rules end gives for it, or whole where that says ``all``.
+  This is what a host that can read a line range loads when it stops where the skill says it
+  may. A host that cannot reads ``files``.
 
 A reference is counted once per route however many rules send a host to it. The routes are a
 reading of Required reading for one concrete situation each, stated in ``ROUTES``; they are
@@ -40,6 +44,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 from dataclasses import dataclass
 from pathlib import Path
@@ -143,7 +148,7 @@ OFF_ROUTE: frozenset[str] = frozenset(
 # against it. ROUTES is a hand reading, so nothing else notices that section changing: the
 # test that compares this fails on any edit to it. Re-read every route against the new
 # wording, then set this to the value the failure prints.
-REQUIRED_READING_SHA256 = "fb6edc2d3551b2ff7fc480370b4a501c5005fce57f533866a0dfcdd412f1a3d2"
+REQUIRED_READING_SHA256 = "1c6e4c6aabbde4069238fb6702224c5749fad73ef4ac940252ea3e1e553ce8bc"
 
 
 def required_reading(skill_dir: Path = SKILL_DIR) -> str:
@@ -157,12 +162,32 @@ def rules_block(text: str) -> str:
     return text.partition("\n## Rules\n")[2].split("\n## ", 1)[0]
 
 
+READ_THROUGH_HEADING = "\n### Where a reference's rules end\n"
+
+
+def read_through(skill_dir: Path = SKILL_DIR) -> dict[str, int | None]:
+    """The line each reference may be read through, by file name, as SKILL.md states it;
+    None where it says ``all``. Empty when SKILL.md has no such section."""
+    skill = (skill_dir / "SKILL.md").read_text(encoding="utf-8")
+    section = skill.partition(READ_THROUGH_HEADING)[2].split("\n### ", 1)[0]
+    listed = section.partition("whole file:")[2]
+    return {
+        f"{name}.md": None if value == "all" else int(value)
+        for name, value in re.findall(r"([a-z][a-z-]*) (all|\d+)[,.]", listed)
+    }
+
+
+def leading_lines(text: str, count: int | None) -> str:
+    """The first ``count`` lines of ``text``, newlines included; all of it for None."""
+    return text if count is None else "".join(text.splitlines(keepends=True)[:count])
+
+
 def _size(text: str) -> int:
     return len(text.encode("utf-8"))
 
 
 def measure(skill_dir: Path = SKILL_DIR) -> list[dict[str, object]]:
-    """One row per route: the files read and the four byte counts."""
+    """One row per route: the files read and the six byte counts."""
     body = _size((skill_dir / "SKILL.md").read_text(encoding="utf-8"))
     texts = {
         path.name: path.read_text(encoding="utf-8")
@@ -170,6 +195,8 @@ def measure(skill_dir: Path = SKILL_DIR) -> list[dict[str, object]]:
     }
     whole = {name: _size(text) for name, text in texts.items()}
     block = {name: _size(rules_block(text)) for name, text in texts.items()}
+    stated = read_through(skill_dir)
+    ranged = {name: _size(leading_lines(text, stated.get(name))) for name, text in texts.items()}
     rows: list[dict[str, object]] = []
     for route in ROUTES:
         before = list(dict.fromkeys(route.before_call))
@@ -181,8 +208,10 @@ def measure(skill_dir: Path = SKILL_DIR) -> list[dict[str, object]]:
                 "before_call_references": before,
                 "through_result_references": through,
                 "before_call_files": body + sum(whole[name] for name in before),
+                "before_call_ranged": body + sum(ranged[name] for name in before),
                 "before_call_blocks": body + sum(block[name] for name in before),
                 "through_result_files": body + sum(whole[name] for name in through),
+                "through_result_ranged": body + sum(ranged[name] for name in through),
                 "through_result_blocks": body + sum(block[name] for name in through),
             }
         )
@@ -196,13 +225,15 @@ def _kb(size: object) -> str:
 
 def render_markdown(rows: list[dict[str, object]]) -> str:
     lines = [
-        "| Route | Before the call: files | Before the call: blocks "
-        "| Through the result: files | Through the result: blocks |",
-        "| --- | ---: | ---: | ---: | ---: |",
+        "| Route | Before the call: files | Before the call: ranged | Before the call: blocks "
+        "| Through the result: files | Through the result: ranged "
+        "| Through the result: blocks |",
+        "| --- | ---: | ---: | ---: | ---: | ---: | ---: |",
     ]
     lines.extend(
-        f"| {row['route']} | {_kb(row['before_call_files'])} | {_kb(row['before_call_blocks'])} "
-        f"| {_kb(row['through_result_files'])} | {_kb(row['through_result_blocks'])} |"
+        f"| {row['route']} | {_kb(row['before_call_files'])} | {_kb(row['before_call_ranged'])} "
+        f"| {_kb(row['before_call_blocks'])} | {_kb(row['through_result_files'])} "
+        f"| {_kb(row['through_result_ranged'])} | {_kb(row['through_result_blocks'])} |"
         for row in rows
     )
     return "\n".join(lines)

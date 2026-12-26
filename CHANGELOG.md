@@ -39,6 +39,16 @@ per-change, as its own lead says.
 
 ### Changed
 
+- The `collaborating-with-amicus` skill says, for each of its references, the line through
+  which a host must read: the end of its `Rules` block, or of the one section those rules send
+  a host on to. A host that can read a line range may stop there, and reads on when a rule it
+  acts on names text below that line; a host that cannot reads the file, as before. Four
+  references are still read whole, because their rules need the rest: the returned-diff
+  review, the independent attempt, the blind comparison and the server-down fallback. Read
+  that way, a plain consult loads 29.1 KB through its result where it loaded 49.5 KB, and a
+  delegate 54.7 KB where it loaded 100.4 KB; `SKILL.md` is 656 bytes larger for every host.
+  No rule is cut or moved between files; `reading-results.md`'s verification table moves up
+  to follow its rules (ADR 0060, #820).
 - The Codex CLI check history, discovery budget ledger and redaction benchmarks move from
   source comments and docstrings to `docs/CODEX-CLI-VERSIONS.md`, `docs/DISCOVERY-BUDGET.md`
   and `docs/REDACTION-BENCHMARKS.md` (#817).

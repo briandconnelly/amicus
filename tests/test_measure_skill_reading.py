@@ -150,6 +150,8 @@ def test_measure_counts_a_reference_once_and_blocks_never_exceed_files(tmp_path)
     assert plain["before_call_files"] == 100 + whole
     assert plain["through_result_files"] == 100 + 2 * whole
     assert plain["before_call_blocks"] == 100 + len("r" * 10)
+    # With no line stated for a reference, the ranged count is the whole file.
+    assert plain["through_result_ranged"] == plain["through_result_files"]
     for row in rows.values():
         assert row["before_call_blocks"] <= row["before_call_files"]
         assert row["through_result_blocks"] <= row["through_result_files"]
@@ -169,11 +171,57 @@ def test_a_reference_named_twice_on_a_route_is_counted_once(monkeypatch):
     assert b["through_result_references"] == a["through_result_references"]
     for key in (
         "before_call_files",
+        "before_call_ranged",
         "before_call_blocks",
         "through_result_files",
+        "through_result_ranged",
         "through_result_blocks",
     ):
         assert a[key] == b[key], key
+
+
+# #820: the ranged counting is what a host loads when it stops where SKILL.md says it may.
+def test_the_ranged_count_reads_each_reference_through_its_stated_line(tmp_path):
+    (tmp_path / "references").mkdir()
+    reference = "# T\n\n## Rules\nrule\n\n## Other\n" + "o" * 50 + "\n"
+    for name in {n for r in msr.ROUTES for n in r.before_call + r.before_result}:
+        (tmp_path / "references" / name).write_text(reference, encoding="utf-8")
+    body = (
+        "b\n### Where a reference's rules end\n\nBy file; `all` means its rules need the "
+        "whole file: active-workflows 4,\nreading-results all.\n\n### Next\n"
+    )
+    (tmp_path / "SKILL.md").write_text(body, encoding="utf-8")
+    assert msr.read_through(tmp_path) == {"active-workflows.md": 4, "reading-results.md": None}
+    plain = {row["route"]: row for row in msr.measure(tmp_path)}["plain consult"]
+    base = len(body.encode())
+    # Through line 4, the block's last; then a file the skill says is read whole.
+    assert plain["before_call_ranged"] == base + len(b"# T\n\n## Rules\nrule\n")
+    assert plain["through_result_ranged"] == plain["before_call_ranged"] + len(reference.encode())
+    # A reference SKILL.md states no line for is counted whole, never as nothing.
+    delegate = {row["route"]: row for row in msr.measure(tmp_path)}["delegate"]
+    assert delegate["through_result_ranged"] == (
+        base + len(b"# T\n\n## Rules\nrule\n") + 4 * len(reference.encode())
+    )
+
+
+def test_every_reference_has_a_stated_line_and_ranged_lies_between_blocks_and_files():
+    stated = msr.read_through()
+    assert stated.keys() == {path.name for path in (_SKILL / "references").glob("*.md")}
+    for row in msr.measure():
+        for moment in ("before_call", "through_result"):
+            blocks, ranged, files = (row[f"{moment}_{k}"] for k in ("blocks", "ranged", "files"))
+            assert blocks <= ranged <= files, (row["route"], moment)
+    rows = {row["route"]: row for row in msr.measure()}
+    # Control: the counting can differ from both of its neighbours on a real route.
+    plain = rows["plain consult"]
+    assert plain["through_result_blocks"] < plain["through_result_ranged"]
+    assert plain["through_result_ranged"] < plain["through_result_files"]
+
+
+def test_leading_lines_keeps_whole_lines_and_none_means_all():
+    assert msr.leading_lines("a\nb\nc\n", 2) == "a\nb\n"
+    assert msr.leading_lines("a\nb", None) == "a\nb"
+    assert msr.leading_lines("a\nb", 9) == "a\nb"
 
 
 def test_main_prints_a_table_or_json(capsys):

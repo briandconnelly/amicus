@@ -1178,7 +1178,11 @@ def test_the_workspace_rule_is_checkable_and_claims_no_read_boundary():
 # #455: raised from 18_800 for the unnamed-route rule, whose order lives in the reference.
 # #711: the plain-consult ceiling raised from 48_000 for `context_paths`, one paragraph in
 # active-workflows.md, which every paid call reads; the body stays inside its own ceiling.
-_BODY_CEILING = 19_100
+# #820: raised from 19_100 for the line through which each reference may be read, one
+# sentence under Required reading and one paragraph under Semantics (ADR 0060). A host that
+# reads whole files pays these bytes on every route; one that reads a range saves tens of
+# kilobytes on every paid route, which docs/SKILL-READING.md measures.
+_BODY_CEILING = 19_800
 # #735: raised from 48_800 by the two-line `context_paths` note under Adversarial review.
 # Raised from 48_964 for the Required reading trigger that sends a call the user limited to
 # the supplied text to choosing-a-backend.md, where the rule itself lives, and for the
@@ -1192,7 +1196,8 @@ _BODY_CEILING = 19_100
 # Raised from 49_400 for the host-limit rule on sync calls, moved into active-workflows.md: an
 # unkeyed sync call is bound by it and does not load sync-vs-async.md. Widening that file's
 # trigger instead would cost a plain consult 13 KB (review of #795).
-_PLAIN_CONSULT_CEILING = 49_500
+# #820: raised from 49_500 by the same bytes as the body ceiling above, and by no others.
+_PLAIN_CONSULT_CEILING = 50_200
 # Regrowth guards like the two above, one per reference: each is that file's size when the
 # guard was written, rounded up to the next 500 bytes. Raise one only with a reason beside it.
 _REFERENCE_CEILINGS: dict[str, int] = {
@@ -1436,3 +1441,110 @@ def test_every_reference_stays_within_its_ceiling():
     assert sizes.keys() == _REFERENCE_CEILINGS.keys(), "a reference has no ceiling"
     for name, size in sizes.items():
         assert size <= _REFERENCE_CEILINGS[name], (name, size)
+
+
+# ADR 0060 (#820): a host that can read a line range may stop where SKILL.md says a
+# reference's rules end. That is only safe while the stated line is the true one and no rule
+# above it needs text below it, which these hold.
+_READS_ON_TO: dict[str, str] = {
+    # "see the checklist below": the checklist is the next section.
+    "active-workflows.md": "Writing the brief",
+    # "the next section says which check each kind of claim needs".
+    "reading-results.md": "Verification: match the check to the claim",
+}
+# Their rules name text further down than one adjoining section, so they are read whole.
+_READ_WHOLE = {
+    "blind-comparison.md",
+    "independent-attempt.md",
+    "reviewing-a-returned-diff.md",
+    "server-down-fallback.md",
+}
+# How many lines of each ranged reference's Rules block say "below" or "next section". Each
+# was read when this was written and points inside the stated range. A new one fails here
+# until it has been read the same way: either the stated line moves to cover what it names,
+# or the reference joins _READ_WHOLE.
+_POINTERS_DOWN: dict[str, int] = {
+    "active-workflows.md": 1,
+    "choosing-a-backend.md": 0,
+    "options-and-errors.md": 0,
+    "pi-routes-and-models.md": 0,
+    "reading-results.md": 3,
+    "review-revise.md": 0,
+    "sync-vs-async.md": 0,
+}
+
+
+def _stated_lines() -> dict[str, str]:
+    section = _SKILL_MD.partition("\n### Where a reference's rules end\n")[2].split("\n### ", 1)[0]
+    listed = _flat(section.partition("whole file:")[2])
+    assert listed.endswith("."), "the list of lines does not end the paragraph"
+    pairs = [item.rsplit(" ", 1) for item in listed.rstrip(".").split(", ")]
+    assert len({name for name, _ in pairs}) == len(pairs), "a reference is listed twice"
+    return {f"{name}.md": value for name, value in pairs}
+
+
+def _last_line_of(lines: list[str], heading: str) -> int:
+    """The 1-based line of the last non-blank line of the `## heading` section."""
+    start = lines.index(f"## {heading}")
+    following = [n for n in range(start + 1, len(lines)) if lines[n].startswith("## ")]
+    end = following[0] if following else len(lines)
+    while not lines[end - 1].strip():
+        end -= 1
+    return end
+
+
+def test_every_reference_opens_with_its_rules_block():
+    for path in sorted(_SKILL.glob("references/*.md")):
+        headings = [line for line in path.read_text("utf-8").splitlines() if line.startswith("## ")]
+        assert headings[0] == "## Rules", f"{path.name}: {headings[0]!r} precedes its Rules block"
+
+
+def test_the_stated_line_of_every_reference_is_where_its_rules_end():
+    stated = _stated_lines()
+    references = {p.name: p.read_text("utf-8").splitlines() for p in _SKILL.glob("references/*.md")}
+    assert stated.keys() == references.keys()
+    assert {name for name, value in stated.items() if value == "all"} == _READ_WHOLE
+    assert _READS_ON_TO.keys() | _READ_WHOLE | _POINTERS_DOWN.keys() == references.keys()
+    for name, lines in references.items():
+        if name in _READ_WHOLE:
+            continue
+        through = _READS_ON_TO.get(name, "Rules")
+        assert int(stated[name]) == _last_line_of(lines, through), (
+            f"SKILL.md says {name} may be read through line {stated[name]}; its "
+            f"`{through}` section ends at line {_last_line_of(lines, through)}"
+        )
+        assert int(stated[name]) >= _last_line_of(lines, "Rules")
+
+
+def test_a_ranged_references_rules_point_no_further_down_than_its_stated_line():
+    for name, expected in _POINTERS_DOWN.items():
+        block = _reference_rules(name)
+        found = [line for line in block.splitlines() if re.search(r"\bbelow\b|next section", line)]
+        assert len(found) == expected, (name, found)
+    # Each one that exists names text inside the range the stated line covers.
+    active = _reference_rules("active-workflows.md")
+    assert "see the checklist below" in active
+    workflows = (_SKILL / "references" / "active-workflows.md").read_text("utf-8").splitlines()
+    checklist = workflows[: int(_stated_lines()["active-workflows.md"])]
+    assert (
+        "- **The deliverable.** A ranked list, a yes/no with reasoning, a patch, a test plan."
+        in (checklist)
+    ), "the brief checklist's last item lies below the stated line"
+    results = _flat(_RESULTS_RULES)
+    assert "the next section says which check each kind of claim needs" in results
+    assert "the sections below explain each field they name" in results
+    assert "the reason is under Semantics below" in results
+    lines = _RESULTS_REF.splitlines()
+    after_rules = [
+        line for line in lines[_last_line_of(lines, "Rules") :] if line.startswith("## ")
+    ]
+    assert after_rules[0] == "## Verification: match the check to the claim"
+
+
+def test_a_host_without_a_ranged_read_is_sent_to_the_whole_file():
+    required = _flat(_rules_section("Required reading"))
+    assert (
+        "A host that can read a line range may stop at the line Semantics → Where a "
+        "reference's rules end gives, and reads on when a rule it acts on names text below "
+        "that line; any other host reads the file." in required
+    )

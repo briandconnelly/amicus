@@ -168,7 +168,9 @@ This is the one statement of the routing procedure;
 ### Required reading
 
 Each rule names a `Rules` block and the moment it must be read by. A block read this session
-need not be read again.
+need not be read again. A host that can read a line range may stop at the line Semantics →
+Where a reference's rules end gives, and reads on when a rule it acts on names text below that
+line; any other host reads the file.
 
 - **Read [active workflows](references/active-workflows.md) → Rules before every paid call,
   whatever the route.** Its brief and input-placement rules bind every paid verb, the delegate and
@@ -248,6 +250,14 @@ models per backend; where a backend's `model_policy.state` is `active`, a call m
 allowed model, and a refusal is `model_denied` (see
 [choosing a backend](references/choosing-a-backend.md)). Every paid call is a job
 (`meta.job_id`).
+
+### Where a reference's rules end
+
+A reference opens with its `Rules` block. The last line of that block, or of the section its
+rules send you on to, by file; `all` means its rules need the whole file: active-workflows 67,
+blind-comparison all, choosing-a-backend 78, independent-attempt all, options-and-errors 79,
+pi-routes-and-models 61, reading-results 73, review-revise 20, reviewing-a-returned-diff all,
+server-down-fallback all, sync-vs-async 30.
 
 ### Data exposure
 
