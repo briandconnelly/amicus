@@ -97,7 +97,8 @@ class CodexBackend:
         effort = self._effort(request)
         if effort == "":
             # Every supported codex refuses an empty effort at startup, on either carrier
-            # (`reasoning_effort must not be empty`), so it is refused here instead (#803).
+            # (`reasoning_effort must not be empty`), so it is refused here, before any
+            # model-bearing run (#803).
             return ClassifiedFailure(
                 code="invalid_reasoning_effort",
                 detail=(

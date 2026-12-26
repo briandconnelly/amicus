@@ -206,3 +206,47 @@ def test_is_declared_fails_closed_where_is_supported_fails_open(monkeypatch):
     # A FlagSupport built without the field declares nothing.
     bare = preflight.FlagSupport(supported=frozenset({"--effort"}), help_parsed=True)
     assert not preflight.is_declared("--effort", bare)
+
+
+def _write_cli(path, body: str) -> None:
+    path.write_text(body)
+    path.chmod(0o755)
+
+
+def test_replacing_the_executable_drops_the_cache_before_the_ttl(tmp_path, monkeypatch):
+    """A CLI swapped in place, upgrade or downgrade, is probed again on the next call: a
+    flag chosen from the old help would be sent to a binary that never had it."""
+    exe = tmp_path / "fakecli"
+    _write_cli(exe, "#!/bin/sh\n# one\n")
+    calls = _stub_run(monkeypatch, stdout=CLAP_HELP)
+    probe = _probe(help_argv=(str(exe), "--help"), cache_ttl_seconds=3600.0)
+    assert preflight.is_declared("--effort", probe.flag_support())
+    probe.flag_support()
+    assert len(calls) == 1, "control: an unchanged executable is served from the cache"
+    # Downgrade: a different file at the same path, whose help declares no --effort.
+    exe.unlink()
+    _write_cli(exe, "#!/bin/sh\n# two, and longer\n")
+    _stub_run(monkeypatch, stdout=HELP_TEXT)
+    downgraded = probe.flag_support()
+    assert not preflight.is_declared("--effort", downgraded)
+    assert preflight.is_declared("--model", downgraded)
+    # A symlink retargeted to another install is a change too.
+    other = tmp_path / "other"
+    _write_cli(other, "#!/bin/sh\n# three\n")
+    link = tmp_path / "linked"
+    link.symlink_to(exe)
+    linked = _probe(help_argv=(str(link), "--help"), cache_ttl_seconds=3600.0)
+    calls = _stub_run(monkeypatch, stdout=HELP_TEXT)
+    linked.flag_support()
+    link.unlink()
+    link.symlink_to(other)
+    linked.flag_support()
+    assert len(calls) == 2
+
+
+def test_an_executable_that_cannot_be_found_still_caches_by_ttl(monkeypatch):
+    calls = _stub_run(monkeypatch, stdout=HELP_TEXT)
+    probe = _probe(help_argv=("/nonexistent/fakecli", "--help"))
+    probe.flag_support()
+    probe.flag_support()
+    assert len(calls) == 1
