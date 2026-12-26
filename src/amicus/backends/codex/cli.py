@@ -211,6 +211,20 @@ def approval_pin_refusal(reason: str, detail: str) -> ClassifiedFailure:
     )
 
 
+def _startup_config_load_failure(found: contract.StartupConfigLoadFailure) -> ClassifiedFailure:
+    """The probe could not load a config file (#804): the run is still refused, but as the
+    user's config to fix, located by the file and line codex reported and nothing else."""
+    where = f"{safe_echo(found.source_path)}:{found.line}"
+    return _user_config_rejected(
+        f"codex could not load its configuration ({where}), so amicus could not read "
+        "codex's managed requirements and started no run. No model call was made.",
+        "Fix or remove the setting on that line of the file, then rerun; codex's own "
+        "message is withheld because it can quote the file. backend_options.isolation does "
+        "not help here: amicus reads codex's requirements before every run, and that read "
+        "loads the file whatever the isolation says.",
+    )
+
+
 async def check_approval_requirements(
     binary: str, *, cwd: str, env: dict[str, str], extra_args: tuple[str, ...] = ()
 ) -> ClassifiedFailure | None:
@@ -218,7 +232,8 @@ async def check_approval_requirements(
 
     The caller has ruled out only a legacy release without the probe. Any probe outcome
     other than a well-formed answer fails closed: a run whose pin cannot be
-    confirmed is not started. Only the allowlist is ever echoed, never the probe's output.
+    confirmed is not started. Only the allowlist is ever echoed, and for a config file codex
+    could not load the file and line it named, never the rest of the probe's output.
     Async so a job cancel kills the probe's process group rather than waiting out its
     timeout (#713); cancellation propagates and is never read as a refusal.
     """
@@ -245,6 +260,10 @@ async def check_approval_requirements(
             "the approval_policy=never pin holds.",
         )
     if run.exit_code != 0:
+        if not (run.stdout_truncated or run.stdout_capture_failed):
+            unloadable = contract.parse_startup_config_load_failure(run.stdout)
+            if unloadable is not None:
+                return _startup_config_load_failure(unloadable)
         return approval_pin_refusal(
             "probe_failed",
             f"codex's managed-requirements probe exited {run.exit_code}, so amicus cannot "
@@ -309,11 +328,14 @@ _CAPTURE_FAILED_EXIT_NOTE = (
     " (amicus's output capture failed mid-run, so part of codex's output may have been lost "
     "and this diagnosis may be incomplete)"
 )
-_CONFIG_VALUE_REPAIR_TAIL = (
-    "Remove or change the setting in your Codex config — checking any operator-selected "
-    "profile too — then rerun. As a last resort, backend_options.isolation='ignore-config' "
+_IGNORE_CONFIG_LAST_RESORT = (
+    "As a last resort, backend_options.isolation='ignore-config' "
     "skips your config file for the run — but it drops ALL of it (model provider, MCP "
     "servers, and every other setting), so prefer fixing the setting."
+)
+_CONFIG_VALUE_REPAIR_TAIL = (
+    "Remove or change the setting in your Codex config — checking any operator-selected "
+    "profile too — then rerun. " + _IGNORE_CONFIG_LAST_RESORT
 )
 
 
@@ -411,6 +433,44 @@ def _config_value_failure(
     )
 
 
+def _config_file_value_failure(
+    rejection: contract.InvalidConfigFileValue, extra: ExtraArgs
+) -> ClassifiedFailure:
+    """An invalid VALUE in a config file codex loaded (#804). codex names the file and the
+    line and not the key, and the value is the user's own text, so neither is reported."""
+    expected = safe_echo(rejection.expected)
+    wrong = (
+        f"a value this codex version does not accept (expected one of {expected})"
+        if rejection.kind == "unknown_variant"
+        else f"a value of the wrong type (expected {expected})"
+    )
+    where = f"{safe_echo(rejection.source_path)}:{rejection.line}"
+    profile = extra.profile_for_file(rejection.source_path)
+    if profile is not None:
+        named = safe_echo(profile)
+        return ClassifiedFailure(
+            code="extra_args_rejected",
+            detail=(
+                f"codex refused to start: the profile selected by AMICUS_CODEX_EXTRA_ARGS "
+                f"({named}) sets {wrong} at {where}. No model call was made."
+            ),
+            repair=RepairHint(
+                next_step="correct_config",
+                alternative=(
+                    f"Fix the setting on that line of the profile's file, or remove the "
+                    f"profile ({named}) from AMICUS_CODEX_EXTRA_ARGS; this is operator "
+                    "config, NOT a contract drift. codex reports the line, not the key."
+                ),
+            ),
+        )
+    return _user_config_rejected(
+        f"codex refused to start: your Codex config sets {wrong} at {where}. "
+        "No model call was made.",
+        "Change or remove the setting on that line of the file, then rerun; codex reports "
+        "the line, not the key. " + _IGNORE_CONFIG_LAST_RESORT,
+    )
+
+
 def _descriptor_in_blob(descriptor: str, blob: str) -> bool:
     pattern = rf"(?<![\w-]){re.escape(descriptor)}(?![\w-])"
     return re.search(pattern, blob, re.IGNORECASE) is not None
@@ -469,7 +529,7 @@ def classify_failure(
     plugin_config_keys: frozenset[str],
 ) -> ClassifiedFailure:
     """Map a non-success run into the shared taxonomy. Order: binary missing → timeout →
-    the three config-parse grammars (stderr only, ahead of the substring matchers they could
+    the four config-parse grammars (stderr only, ahead of the substring matchers they could
     satisfy) → auth → drift (with effort/operator attribution) → rate limit → nonzero_exit.
     `sanitize` replaces the generic branch's sanitizer (delegate passes the worktree-aware
     one) and runs BEFORE the 300-char cut."""
@@ -494,6 +554,11 @@ def classify_failure(
     # stdout/last_message contain model prose and tool output, not just diagnostics.
     diagnostics = normalize.failure_diagnostics(events or run.stdout)
     event_error = normalize.extract_error_message(diagnostics)
+    # Before the unknown-key grammar, which searches every line: this message ends in an
+    # excerpt of the user's file, and a comment there can look like a diagnostic (#804).
+    in_file = contract.parse_invalid_config_file_value(run.stderr)
+    if in_file is not None:
+        return _config_file_value_failure(in_file, extra_args)
     strict = contract.parse_strict_config_rejection(run.stderr)
     if strict is not None:
         return _strict_config_failure(strict, extra_args)
