@@ -50,8 +50,8 @@ Every row is in `src/amicus/backends/codex/contract.py` unless it names another 
 | The disclosure strings (`READ_SCOPE_FACT`, `WORKSPACE_WRITE_SCOPE_FACT`, `SKILLS_DISCOVERY_FACT`, `MEMORIES_FACT`, `WEB_SEARCH_FACT`, `APPROVAL_POLICY_FACT`) | `amicus_backends` states something the CLI no longer does | Keep | exposure: the disclosure is what a caller consents on |
 | `SUPPORTED_VERSIONS` | a version nobody checked carries no warning | Keep | it is advisory and never blocks, but it is the only record that the rows above were re-read for a minor |
 | `parse_usage_limit_reset` and its date, clock and zone grammar | the reset time is not echoed | Diagnostic, relaxed (#821) | the code, `inspect_and_retry` and the absence of a `retry_after_ms` are the same with or without a time read; what differs is the message, `details.reason` and the repair's prose, which without a time say the delay is unknown; the parser is kept as it is and its wording is no longer reconciled on an upgrade |
-| `KNOWN_MODEL_SLUGS` as the fallback model listing, with its dated provenance comment | `amicus_models` lists a stale set when codex's own cache is unreadable | Diagnostic, chosen to relax (#822) | the listing is advisory and marked `source: "static"`, and a slug it lacks is still accepted on a call |
-| The served catalog's `default_reasoning_level` and `supported_reasoning_levels` shapes (`models.py`) | a model's efforts are listed as unknown | Diagnostic | the parser degrades to `None` and the backend validates the real value; kept because the degradation is silent, and observed on each upgrade while the served catalog is read, which #822 has to account for |
+| `KNOWN_MODEL_SLUGS` as the fallback model listing | `amicus_models` lists a stale set when codex's own cache is unreadable | Diagnostic, relaxed (#822) | the listing is advisory and marked `source: "static"`, and a slug it lacks is still accepted on a call; it is refreshed when a slug in it is no longer served or a release needs a new default, not on every minor, and its dated observations live in `CODEX-CLI-VERSIONS.md` |
+| The served catalog's `default_reasoning_level` and `supported_reasoning_levels` shapes (`models.py`) | a model's efforts are listed as unknown | Diagnostic | the parser degrades to `None` and the backend validates the real value; kept because the degradation is silent, and moved by #822 from the logged-in catalog read to `scripts/check_codex_model_shapes.py`, which checks both shapes strictly in the bundled catalog and in the models cache amicus parses |
 | The switch-models advice added by `is_model_at_capacity` | the advice is not added | Diagnostic | once the phrase is recognised as a rate limit, which the keep row above covers, the advice changes only the repair's prose; it rides the same pattern, so there is nothing separate to relax |
 | `LOGIN_METHOD_CHATGPT` and `LOGIN_METHOD_API_KEY` | the login method is missing from the probe's detail string | Diagnostic | readiness is the probe's exit status, and `status.py` publishes the detail only when the probe could not answer, so the method reaches no caller today; nothing to save |
 | `USAGE_EVENT_MARKERS` and usage extraction | `meta.usage` is null or partial | Diagnostic | codex takes no budget cap from amicus, so usage is reporting only; kept because tolerant parsing degrades it silently |
@@ -66,8 +66,9 @@ The steps are those of [`UPGRADING-CODEX.md`](UPGRADING-CODEX.md), and [`CODEX-C
 | 2. `compare`: authenticating the old binary against its committed help capture | every later comparison, which is only as good as its baseline | Keep | yes |
 | 2. `compare`: the help surfaces and `features list` | a removed flag or a feature whose default moved | Keep | yes |
 | 2. Reading upstream source for each feature whose stage or default moved | whether a new feature can reach a `codex exec` run | Keep | yes |
-| 2. The model-facing tool catalog capture, with both disable controls | that the disables still remove the tools | Keep | yes |
-| 2. The served model catalog (`compare --debug-models`, which needs a login) | `KNOWN_MODEL_SLUGS` matching what is served, and the two reasoning-level shapes | Diagnostic, chosen to relax (#822) | yes today, because the capture reads this tuple; #822 decides whether the logged-in run can go, which also needs the shape check retired or read from another source |
+| 2. The model-facing tool catalog capture, with both disable controls | that the disables still remove the tools | Keep | yes; its models are the bundled catalog's and one run on codex's fallback metadata, read from the binaries (#822) |
+| 2. The served model catalog (`compare --debug-models`, which needs a login) | `KNOWN_MODEL_SLUGS` matching what is served | Diagnostic, relaxed (#822) | no: the capture no longer takes its model set from the tuple, which it reads only to name the slugs it left out, and `--debug-models` stays as an option |
+| 2. The reasoning-level shapes (`check_codex_model_shapes.py`) | the two shapes `models.py` reads, in the bundled catalog and in the models cache | Diagnostic | yes, and it needs no login of its own; it exits 3 until a logged-in run of the new binary has rewritten the cache, which the live gate does |
 | 3. Zero-spend: pins and disables under `--strict-config`, on both carriers | a renamed, removed or no longer admitted pin | Keep | yes |
 | 3. Zero-spend: the strict-config, invalid-value and retired-setting grammars | config rejections attributed to the right party | Keep | yes |
 | 3. Zero-spend: the contract-drift grammar | `cli_contract_changed` still recognised | Keep | yes |
@@ -82,7 +83,7 @@ The steps are those of [`UPGRADING-CODEX.md`](UPGRADING-CODEX.md), and [`CODEX-C
 | 3. By hand, zero-spend, on every new minor: the managed-requirements cases with the unpinned run as the positive control, the `app-server --print-startup-config` flag, JSON path and `never` spelling, and the config-load failure shape (`sandbox_mode = "yolo"` in a scratch `config.toml`) | whether a requirements pin is still read and refused as `feature_pin_overridden` or `approval_pin_overridden`, and whether an unloadable config is still refused as `user_config_rejected` | Keep | yes, whatever the notes say: `compare` covers none of them |
 | 3. Spending and by-hand probes the notes select: memories and web search, reasoning effort, the two workspace-write pins, and the paid approval-policy probe | a key that keeps its name while its meaning, default or precedence changes | Keep | when the notes touch that surface, as the procedure already says; the approval probe only when the maintainer asks, because it spends |
 | 4. `SUPPORTED_VERSIONS`, the version record, the tests' literals, the help capture | the claim that this minor was checked, and the next upgrade's baseline | Keep | yes |
-| 4. `KNOWN_MODEL_SLUGS` and its provenance comment | the fallback listing | Diagnostic, chosen to relax (#822) | as the served-catalog row above |
+| 4. `KNOWN_MODEL_SLUGS` | the fallback listing | Diagnostic, relaxed (#822) | no: only when a slug in it is no longer served or the release needs a new default |
 | 5 and 6. Fingerprint, the gate, the live gate under rule 5 | the published surface and the end-to-end proof | Keep | yes |
 
 ## Claude and pi
@@ -141,14 +142,18 @@ A new codex release no longer requires re-observing the reset phrase, or changin
 A phrase the grammar does not read is held to the same code and repair by `test_a_usage_limit_whose_reset_phrase_is_not_read_keeps_its_code_and_repair` in `tests/test_codex_cli.py`, and at the wire by the `try again at noon.` case of `test_usage_limit_retry_guidance_reaches_wire` in `tests/test_codex_adapter.py`.
 `is_usage_limit`, which decides that the failure is a plan limit at all, and `parse_retry_after_ms`, which reads a relative delay, are not part of this and stay in the keep class.
 
-**The fallback model listing and the served-catalog log (#822).**
-`KNOWN_MODEL_SLUGS` is advisory as a listing, but it is also the model set the wire capture runs on, and the capture is a keep-class check.
-That coupling is why every upgrade re-reads the served catalog with a logged-in account, reorders the tuple and adds a dated sentence to its comment.
-Once the capture takes its models from the bundled catalog, a new codex release no longer requires an edit to the tuple or a new line of provenance.
-The logged-in `codex debug models` run has a second job, observing the two reasoning-level shapes, so it goes only if #822 also retires that observation or finds it another source.
+**The fallback model listing and the served-catalog log (#822), relaxed.**
+`KNOWN_MODEL_SLUGS` is advisory as a listing, but it was also the model set the wire capture ran on, and the capture is a keep-class check.
+That coupling is why every upgrade re-read the served catalog with a logged-in account, reordered the tuple and added a dated sentence to its comment.
+The capture now takes its models from the bundled catalog in use, hidden slugs included, and adds one run on a slug no catalog holds, which codex runs on its fallback metadata.
+That run is deliberate: on 0.180.0 no bundled model offers the goal tools on an authoritative carrier, and the goals control had been passing only because `gpt-reserve`, a served-only slug in the tuple, happened to run on fallback metadata.
+A new codex release no longer requires an edit to the tuple or a new line of provenance, and the dated observations moved to `CODEX-CLI-VERSIONS.md`.
+What the capture gives up is a served-only model run under its own name by default: it reports each such slug the tuple knows as not captured under its own metadata, which a capture with no login never had, and `--model` still runs one.
+The logged-in `codex debug models` run is no longer required.
+Its second job, observing the two reasoning-level shapes, is kept and moved to `scripts/check_codex_model_shapes.py`, which reads the bundled catalog and the models cache amicus parses, and counts the cache as an observation only when the new version wrote it.
 
 The other diagnostic rows are not chosen, because relaxing them saves little or nothing.
-The switch-models advice and pi's reservation figures ride patterns that are kept anyway, the usage fields and the login-method markers are looked at only when the notes or the opportunity bring them up, and the reasoning-level shapes are tied to the served-catalog read that #822 already covers.
+The switch-models advice and pi's reservation figures ride patterns that are kept anyway, the usage fields and the login-method markers are looked at only when the notes or the opportunity bring them up, and the reasoning-level shapes are checked by a script rather than by a reader.
 
 ## How long an upgrade takes today
 

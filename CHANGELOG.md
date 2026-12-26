@@ -159,6 +159,17 @@ per-change, as its own lead says.
   session to automatic approval review; that default applies only under an approval policy
   amicus never runs with, since every run pins `never`. The live suite
   (`tests/test_codex_live.py`) passed on 0.180.0; the spending pin probes were not run.
+- `scripts/capture_codex_wire_tools.py` takes its default models from the bundled catalog of
+  the binaries it compares, hidden slugs included, and adds one run on a slug no catalog
+  holds, which codex runs on its fallback metadata; it no longer reads `KNOWN_MODEL_SLUGS`
+  for that set, so a codex upgrade needs no edit to the tuple. The fallback-metadata run is
+  what gives the goals control a baseline on 0.180.0. A model only the served catalog has is
+  reported as not captured under its own metadata, and `--model` still names the set. A new
+  `scripts/check_codex_model_shapes.py` checks, with no login of its own, that
+  `default_reasoning_level` and `supported_reasoning_levels` keep the shapes
+  `amicus_models(backend="codex")` reads, in the bundled catalog and in the models cache.
+  `KNOWN_MODEL_SLUGS` is unchanged, and its dated observations move to
+  `docs/CODEX-CLI-VERSIONS.md`. Nothing about how amicus runs changes (#822).
 
 ### Fixed
 

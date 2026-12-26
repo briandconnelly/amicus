@@ -107,7 +107,12 @@ The same server is each run's HTTP(S) proxy, so whatever codex tries to reach be
 A client that ignored the proxy settings would not show up there, so `OUTBOUND` is what codex tried through the proxy, not proof that it tried nothing else.
 The only prompt is a literal of the script, over stdin, and it keeps only each tool's qualified name and a short hash of its definition (a namespace's own description gets an entry of its own), never a raw request, a header or instructions text.
 
-It captures each model in `KNOWN_MODEL_SLUGS` on both binaries through the argv amicus builds for a read-only run, once with amicus's `MODEL_RUN_DISABLED_FEATURES` disabled and once without, and diffs the two binaries.
+It captures each model on both binaries through the argv amicus builds for a read-only run, once with amicus's `MODEL_RUN_DISABLED_FEATURES` disabled and once without, and diffs the two binaries.
+The models are every slug of the bundled catalog in use, hidden ones included, followed by `amicus-fallback-metadata-probe`, a slug no catalog holds, which codex runs on its fallback metadata.
+That last run stands for every model the catalog in use does not know, a served-only one included, and it is not optional: on 0.180.0 no bundled model offers the goal tools on an authoritative carrier, so it is the only baseline the goals control has.
+The set is read from the binaries, never from `KNOWN_MODEL_SLUGS`, so a new release needs no edit to that tuple before the capture is run (#822).
+`--model SLUG`, repeatable, names the set instead, and is how a model only the served catalog has is captured under its own name; it too runs on fallback metadata, because its own metadata needs a login.
+With no `--model`, the script stops when a catalog the set comes from is unreadable, empty or holds an entry with no usable slug.
 A disable that the binary's `features list` does not list is reported as unsupported on that binary and not sent, because codex rejects an unknown `--disable` at startup, and a run that fails at startup or sends no tools is a `FAIL`, never an empty catalog, as is one that does not exit 0 after exactly one request.
 
 Which tools codex offers depends on the model's metadata, which a logged-in codex reads from the served catalog.
@@ -124,7 +129,8 @@ It exits 0 when validated, 1 on any `FAIL`, 2 when it stopped before capturing a
 Its blind spots are reported as unobserved rather than guessed at.
 A scratch home never shows the plugin-tool family, so the `remote_plugin` disable has no control.
 A `code_mode_only` model offers its tools nested inside a code-mode `exec` tool, and their names are read from that tool's description, which codex says may omit deferred tools, so a nested name that disappears is not proof of a removal; a change to any nested declaration still moves `exec`'s own hash.
-The served catalog is never read.
+The served catalog is never read, so a model only it has is not captured under its own metadata.
+The report says so under `UNOBSERVED`, and names each slug of `KNOWN_MODEL_SLUGS` that no bundled catalog in use holds, `gpt-reserve` on 0.180.0; any other served-only model is unknown to it.
 
 Replayed against 0.164.0's bundled catalog, 0.151.0 to 0.152.0 shows `clock.sleep` added and `update_plan` removed, and with `--omit-disables` the `sleep_tool` control fails on 0.152.0 (#380).
 Read each difference against the release notes, as for any other surface.
@@ -134,9 +140,29 @@ Read each difference against the release notes, as for any other surface.
 `codex debug models` prints the catalog the backend serves to a client version.
 It needs an account, so `compare` lists it as not run unless you pass `--debug-models`, which runs it on both binaries under your own environment and login and diffs the two.
 That is the catalog served to your account today, never a replay of the one an earlier support PR recorded.
-Compare its slugs with `KNOWN_MODEL_SLUGS`, which is a bundled fallback in priority order.
-The catalog is served per client version and per account, so it can change with no CLI upgrade at all, which is why `KNOWN_MODEL_SLUGS`'s comment records the client versions and dates each slug was seen on.
-While there, confirm `default_reasoning_level` is still a string and `supported_reasoning_levels` is still a list of `{effort, …}` objects; the parser degrades to `None` on drift, silently for agents, so a shape change belongs in `CHANGELOG.md`.
+An upgrade no longer requires that run (#822).
+It had two jobs, and each now has another owner.
+
+The first was keeping `KNOWN_MODEL_SLUGS` equal to what is served, because the tool-catalog capture ran on that tuple.
+The capture now takes its models from the bundled catalog, so the tuple is only the fallback listing `amicus_models` returns when codex's own models cache cannot be read, and that listing is advisory.
+Refresh it when a slug in it is no longer served, or when a release needs a new default model, and not otherwise: a new minor alone is no reason to edit it.
+The catalog is served per client version and per account, so it can change with no CLI upgrade at all; when you do refresh the tuple, record what was served, to which client versions and on what date under "Served catalog observations" in [`CODEX-CLI-VERSIONS.md`](CODEX-CLI-VERSIONS.md), not in a source comment.
+
+The second was confirming that `default_reasoning_level` is still a string and `supported_reasoning_levels` is still a list of `{effort, …}` objects, because the parser degrades to `None` on drift, silently for agents.
+That observation is kept, and moved to a script that needs no login of its own:
+
+```sh
+uv run python scripts/check_codex_model_shapes.py --bin "$NEW"
+```
+
+It checks both shapes strictly, entry by entry, in two places.
+The new binary's bundled catalog is always read, in a scratch home.
+The models cache, `$CODEX_HOME/models_cache.json`, is the file amicus parses and the catalog your account was served; it records the client version that wrote it, so it counts as an observation of the served shape for the new version only when that version wrote it.
+The script never logs in and never refreshes the cache: any logged-in run of the new binary does, and step 6's live gate is one, so run the script again after it.
+It exits 0 when both shapes hold in both places, 1 when a shape moved, 2 when the binary could not be read and 3 when nothing moved but the cache is missing or another version wrote it, which means the served shape is not yet observed for this version.
+A bundled catalog and a served one are different sources, so a pass on the bundled catalog alone is not a pass.
+Where it read a cache, it also says which slugs of `KNOWN_MODEL_SLUGS` that cache no longer holds and which served slugs the tuple lacks; that line never fails the check, and is the evidence for the refresh rule above.
+A shape change belongs in `CHANGELOG.md`.
 
 ## 3. Review what changed (judgment)
 
@@ -287,7 +313,7 @@ The usual places are:
 
 | File | What changes |
 |------|--------------|
-| `src/amicus/backends/codex/contract.py` | `SUPPORTED_VERSIONS`; the version list in the `MODEL_RUN_DISABLED_FEATURES` comment; the `KNOWN_MODEL_SLUGS` tuple and its provenance comment; any flag, sandbox, grammar or event drift step 3 found |
+| `src/amicus/backends/codex/contract.py` | `SUPPORTED_VERSIONS`; the version list in the `MODEL_RUN_DISABLED_FEATURES` comment; any flag, sandbox, grammar or event drift step 3 found; `KNOWN_MODEL_SLUGS` only when a slug in it is no longer served or the release needs a new default, as step 2's "The served model catalog" says |
 | [`docs/CODEX-CLI-VERSIONS.md`](CODEX-CLI-VERSIONS.md) | Add a row naming the comparison version, checks performed, omissions and unobserved controls |
 | `tests/test_codex_contract.py`, `tests/test_codex_config.py` | the literals that stand for the supported set or the current version |
 | `docs/codex-help/<new-version>/` | the capture, written by `uv run python scripts/check_backend_compat.py --write` or by step 2's `compare --write` from the binary you verified, so the next upgrade can authenticate its baseline against it |
@@ -315,6 +341,7 @@ uv run python scripts/check_backend_compat.py   # codex now passes the version c
 
 Then run the gate, which AGENTS.md rule 2 defines.
 The live gate, `tests/test_codex_live.py`, is the end-to-end proof against the new binary, but it spends quota, so it runs only under AGENTS.md rule 5, when the maintainer asks; a support PR that did not run it says so.
+A logged-in run of the new binary, the live gate included, rewrites the models cache, so run step 2's `check_codex_model_shapes.py` again afterwards; a support PR whose run of it exited 3 says the served shape was not observed for the new version.
 
 Title the PR `chore(backends): support codex-cli <major>.<minor>` and close the tracking issue from it.
 Its body says what was checked and against which version, what was not checked, and the gate's result, as #294 and #353 do.
