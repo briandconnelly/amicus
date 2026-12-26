@@ -103,6 +103,16 @@ per-change, as its own lead says.
 
 ### Fixed
 
+- An invalid value in a Codex config file is now reported as `user_config_rejected` with the
+  file and line codex named, where it was a generic `nonzero_exit` or, on codex 0.170 and
+  later, an `approval_pin_overridden` with `reason: probe_failed`. An unknown key in the same
+  file was already reported that way. On codex 0.170 and later the requirements read meets
+  the file first, so a `config.toml` codex cannot load, a TOML syntax error included, is
+  reported by location wherever codex's complete answer names a file and line, and as
+  `approval_pin_overridden` otherwise; on older releases, and for a profile selected through
+  `AMICUS_CODEX_EXTRA_ARGS` (reported as `extra_args_rejected`), the run's own message is
+  read, for the `unknown variant` and `invalid type` wordings. codex's message quotes the
+  offending value, so none of it is passed on (#804).
 - The `collaborating-with-amicus` skill now has a `pi` proposal name the `reasoning_effort` and
   `backend_options` its call will pass, and has the dispatch pass none the proposal did not
   name. In four of five runs of scenario S20 on the earlier wording, the call the subject

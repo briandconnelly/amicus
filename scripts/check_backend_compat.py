@@ -901,6 +901,16 @@ def _invalid_value(stderr: str) -> bool:
     return found is not None and found.key == INVALID_VALUE_KEY
 
 
+def _invalid_file_value(stderr: str) -> bool:
+    found = codex_contract.parse_invalid_config_file_value(stderr)
+    return (
+        found is not None
+        and found.line == 1
+        and Path(found.source_path).name == "config.toml"
+        and found.kind == "unknown_variant"
+    )
+
+
 def _retired_setting(stderr: str) -> bool:
     found = codex_contract.parse_unsupported_config_setting(stderr)
     return found is not None and found.key == RETIRED_SETTING_KEY
@@ -911,6 +921,7 @@ def codex_probes() -> tuple[Probe, ...]:
     ends at a config or argument rejection before any request, or, for the two that must
     get past config loading, at codex's unauthenticated failure. `ended` names which."""
     bad_file = f"{PROBE_FILE_KEY} = 1\n"
+    bad_value_file = f"{INVALID_VALUE_KEY} = {INVALID_VALUE}\n"
     strict = codex_contract.STRICT_CONFIG_FLAG
     return (
         Probe(
@@ -977,6 +988,28 @@ def codex_probes() -> tuple[Probe, ...]:
                 f"{INVALID_VALUE_KEY}={INVALID_VALUE}",
             ),
             _invalid_value,
+            # 0.180 prints a deprecation warning for the effort key ahead of the rejection,
+            # which no older binary does.
+            same_text=False,
+        ),
+        Probe(
+            "invalid value in config.toml",
+            f"reject {INVALID_VALUE_KEY} = {INVALID_VALUE} in config.toml in the grammar "
+            "parse_invalid_config_file_value reads, naming the file and line",
+            CONFIG_REJECTED,
+            _exec(strict),
+            _invalid_file_value,
+            config_toml=bad_value_file,
+        ),
+        Probe(
+            "invalid value in config.toml beside the effort pin",
+            f"reject {INVALID_VALUE_KEY} = {INVALID_VALUE} in config.toml on a run that "
+            f"carries -c {codex_contract.MODEL_REASONING_EFFORT_CONFIG_KEY}, in the grammar "
+            "parse_invalid_config_file_value reads",
+            CONFIG_REJECTED,
+            _exec(strict, "-c", f'{codex_contract.MODEL_REASONING_EFFORT_CONFIG_KEY}="low"'),
+            _invalid_file_value,
+            config_toml=bad_value_file,
             # 0.180 prints a deprecation warning for the effort key ahead of the rejection,
             # which no older binary does.
             same_text=False,

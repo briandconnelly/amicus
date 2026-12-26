@@ -764,6 +764,99 @@ def test_a_retired_effort_value_is_amicus_drift_only_when_it_is_the_one_requeste
     assert _classify(retired("minimal")).code == "user_config_rejected"
 
 
+# codex's stderr for an invalid value in a config FILE, as 0.152.0, 0.179.0 and 0.180.0 print
+# it under `--strict-config` (#804): the file, line and column, and never the key.
+def _file_value(path: str) -> str:
+    return (
+        "Error loading config.toml:\n"
+        f"{path}:3:16: unknown variant `yolo`, expected one of `read-only`, "
+        "`workspace-write`, `danger-full-access`\n"
+        "  |\n"
+        '3 | sandbox_mode = "yolo"\n'
+        "  |                ^^^^^^\n"
+    )
+
+
+def test_an_invalid_value_in_the_users_config_file_is_user_config_rejected():
+    stderr = _file_value("/h/.codex/config.toml")
+    out = _classify(CommandRun("", stderr, 1, 1, False))
+    assert out.code == "user_config_rejected"
+    assert "/h/.codex/config.toml:3" in out.detail
+    assert "`read-only`, `workspace-write`, `danger-full-access`" in out.detail
+    assert out.detail.endswith("No model call was made.")
+    assert out.repair is not None and out.repair.next_step == "correct_config"
+    # The value is free-form user text: it reaches neither the detail nor the repair.
+    assert "yolo" not in out.detail and "yolo" not in (out.repair.alternative or "")
+    typed = (
+        "Error loading config.toml:\n"
+        '/h/.codex/config.toml:4:18: invalid type: string "hunter2", expected a boolean\n'
+        "  |\n"
+        '4 | network_access = "hunter2"\n'
+        "  |                  ^^^^^^^^^\n"
+    )
+    out = _classify(CommandRun("", typed, 1, 1, False))
+    assert out.code == "user_config_rejected"
+    assert "/h/.codex/config.toml:4" in out.detail and "a boolean" in out.detail
+    assert "hunter2" not in out.detail
+    # Control: the same message without its excerpt is a rendering nobody has observed, and
+    # stays the generic failure it was before.
+    bare = "\n".join(stderr.splitlines()[:2]) + "\n"
+    assert _classify(CommandRun("", bare, 1, 1, False)).code == "nonzero_exit"
+
+
+def test_an_invalid_value_in_an_operator_profile_file_is_extra_args_rejected():
+    stderr = _file_value("/h/.codex/work.config.toml")
+    ea = cc.parse_extra_args("-p work")
+    out = _classify(CommandRun("", stderr, 1, 1, False), extra_args=ea)
+    assert out.code == "extra_args_rejected"
+    assert "work" in out.detail and "/h/.codex/work.config.toml:3" in out.detail
+    assert "yolo" not in out.detail and "yolo" not in (out.repair.alternative or "")
+    # A profile nobody selected is not the operator's: without the entry, and with another
+    # profile selected, the file is the user's.
+    assert _classify(CommandRun("", stderr, 1, 1, False)).code == "user_config_rejected"
+    other = cc.parse_extra_args("-p home")
+    assert _classify(CommandRun("", stderr, 1, 1, False), extra_args=other).code == (
+        "user_config_rejected"
+    )
+    # The user's own config.toml stays the user's while a profile is selected.
+    own = _file_value("/h/.codex/config.toml")
+    assert _classify(CommandRun("", own, 1, 1, False), extra_args=ea).code == (
+        "user_config_rejected"
+    )
+
+
+def test_file_value_attribution_holds_behind_the_0_180_effort_deprecation_warning():
+    warning = (
+        "Warning: -c/--config for model_reasoning_effort is deprecated. Use --effort <LEVEL>.\n"
+    )
+    stderr = _file_value("/h/.codex/config.toml")
+    for text in (stderr, warning + stderr):  # the first is the control
+        run = CommandRun("", text, 1, 1, False)
+        assert _classify(run, reasoning_effort="low").code == "user_config_rejected", text
+
+
+def test_a_diagnostic_looking_comment_in_the_excerpt_is_not_read_as_a_diagnostic():
+    """The unknown-key grammar searches every line, and the file-value message ends in a line
+    of the user's own file, so the anchored grammar must be tried first: otherwise a comment
+    shaped like a diagnostic names the wrong problem and echoes the source line as a path."""
+    stderr = (
+        "Error loading config.toml:\n"
+        "/home/u/.codex/config.toml:3:16: unknown variant `yolo-SECRET`, expected one of "
+        "`read-only`, `workspace-write`, `danger-full-access`\n"
+        "  |\n"
+        '3 | sandbox_mode = "yolo-SECRET" # x:1:1: unknown configuration field `k`\n'
+        "  |                ^^^^^^^^^^^^^\n"
+    )
+    # Control: on its own, the older grammar does take the comment for a diagnostic.
+    lured = contract.parse_strict_config_rejection(stderr)
+    assert lured is not None and lured.key == "k" and "SECRET" in (lured.source_path or "")
+    out = _classify(CommandRun("", stderr, 1, 1, False))
+    assert out.code == "user_config_rejected"
+    assert "/home/u/.codex/config.toml:3" in out.detail
+    told = out.detail + (out.repair.alternative if out.repair else "") + str(out.details)
+    assert "SECRET" not in told and "sandbox_mode" not in told and "`k`" not in told
+
+
 def test_a_rejected_approval_pin_is_amicus_drift_but_a_retired_user_value_is_not():
     # #650: approval_policy is plugin-owned on every run, but amicus only ever sends "never".
     pinned = cli.plugin_config_keys_for(

@@ -174,11 +174,15 @@ class ExtraArgs:
                 return True
         return False
 
-    def owns_profile_file(self, path: str | None) -> bool:
+    def profile_for_file(self, path: str | None) -> str | None:
+        """The operator profile whose file `path` names, else None."""
         if not (self.configured and self.valid) or not path:
-            return False
+            return None
         base = Path(path.strip()).name
-        return any(base == f"{name}.config.toml" for name in self.profile_names)
+        return next((n for n in self.profile_names if base == f"{n}.config.toml"), None)
+
+    def owns_profile_file(self, path: str | None) -> bool:
+        return self.profile_for_file(path) is not None
 
 
 def _safe_token(token: str) -> str:
