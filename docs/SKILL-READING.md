@@ -83,8 +83,50 @@ Duplicated prose was looked for first, as the issue asked, by searching for runs
 That search sees verbatim repetition only, so a paraphrase of one rule in another file would not show in it, and none is claimed absent.
 
 One reduction is worth designing, and it is tracked as issue #820: let a host read a reference's `Rules` block without loading the explanation under it.
+That issue is now resolved, and "After issue #820" below records how and what it measured.
 It is the only change found that moves a route by tens of kilobytes rather than hundreds of bytes, and it removes no rule.
 It is a follow-up rather than part of this record because it changes the layout ADR 0048 set and the tests that hold it, which is a decision of its own.
+
+## After issue #820: a ranged read
+
+Issue #820 is resolved by [ADR 0060](adr/0060-a-references-rules-can-be-read-without-the-rest-of-the-file.md).
+A reference stays one file that opens with its `Rules` block, and `SKILL.md` states for each reference the line through which a host must read.
+A host that can read a line range may stop there; a host that cannot reads the file, as before.
+
+That adds a third counting.
+"Ranged" is `SKILL.md` plus each named reference up to its stated line, or whole where `SKILL.md` lists it as `all`.
+It is what a host loads when it stops where the skill says it may.
+It sits between the other two: above "blocks" because a stated line also covers each reference's opening lines and, for `active-workflows.md` and `reading-results.md`, the one section their rules send a host on to, and below "files" wherever a reference is not read whole.
+
+Measured on 2026-12-26 on the branch that resolved #820, in bytes, with kilobytes of 1,000 bytes in parentheses.
+The figures in "The figures" above are the ones from before that change, and are kept for comparison.
+
+| Route | Before the call: files | Before the call: ranged | Before the call: blocks | Through the result: files | Through the result: ranged | Through the result: blocks |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| discovery only | 19,748 (19.7 KB) | 19,748 (19.7 KB) | 19,748 (19.7 KB) | 19,748 (19.7 KB) | 19,748 (19.7 KB) | 19,748 (19.7 KB) |
+| plain consult | 29,813 (29.8 KB) | 24,140 (24.1 KB) | 21,720 (21.7 KB) | 50,130 (50.1 KB) | 29,126 (29.1 KB) | 25,429 (25.4 KB) |
+| _async consult | 43,301 (43.3 KB) | 26,021 (26.0 KB) | 23,370 (23.4 KB) | 63,618 (63.6 KB) | 31,007 (31.0 KB) | 27,079 (27.1 KB) |
+| review | 29,813 (29.8 KB) | 24,140 (24.1 KB) | 21,720 (21.7 KB) | 50,130 (50.1 KB) | 29,126 (29.1 KB) | 25,429 (25.4 KB) |
+| delegate | 63,044 (63.0 KB) | 32,007 (32.0 KB) | 28,861 (28.9 KB) | 101,088 (101.1 KB) | 54,720 (54.7 KB) | 35,370 (35.4 KB) |
+| consult, backend reads files | 49,556 (49.6 KB) | 30,126 (30.1 KB) | 27,211 (27.2 KB) | 69,873 (69.9 KB) | 35,112 (35.1 KB) | 30,920 (30.9 KB) |
+| keyed sync consult | 60,082 (60.1 KB) | 32,127 (32.1 KB) | 29,281 (29.3 KB) | 80,399 (80.4 KB) | 37,113 (37.1 KB) | 32,990 (33.0 KB) |
+| pi consult | 63,032 (63.0 KB) | 34,767 (34.8 KB) | 31,519 (31.5 KB) | 83,349 (83.3 KB) | 39,753 (39.8 KB) | 35,228 (35.2 KB) |
+| pi delegate | 76,520 (76.5 KB) | 36,648 (36.6 KB) | 33,169 (33.2 KB) | 114,564 (114.6 KB) | 59,361 (59.4 KB) | 39,678 (39.7 KB) |
+
+Through its result, a plain consult or a review reads 29.1 KB ranged, against 49.5 KB as whole files before the change and 50.1 KB as whole files after it.
+The `_async` consult reads 31.0 KB against 63.0 KB before, the delegate 54.7 KB against 100.4 KB, and the `pi` delegate 59.4 KB against 113.9 KB.
+Before the first paid call, a plain consult reads 24.1 KB ranged against 29.2 KB before.
+
+The whole-file figures rose by 656 bytes on the discovery-only route and before the call on every paid route, which is what the sentence under Required reading and the list of lines under Semantics added to `SKILL.md`.
+Through the result they rose by 650 bytes, because every paid route reads `reading-results.md` there and that file is six bytes smaller.
+A host with no ranged read pays that and saves nothing; the skill served over MCP resources is fetched a file at a time, so such a host is in that position.
+Outside `SKILL.md`, no reference grew: `reading-results.md` had one section moved up and one phrase reworded, and is six bytes smaller.
+
+The delegate routes keep the most, because `reviewing-a-returned-diff.md` is read whole: its rules require the four checks and the response contract, which are most of the file.
+Three of the four references no route reads are whole-file too, for the same kind of reason: `blind-comparison.md`, `independent-attempt.md` and `server-down-fallback.md`.
+So the "upper bound" this page warned about held: of the 65.7 KB between a delegate's files and its blocks before the change, the ranged read recovers 45.7 KB.
+
+Whether a host that can read a range does stop at the stated line was not measured: these are byte counts of what the skill permits, not observations of a host.
 
 ## Re-measuring
 
@@ -95,3 +137,4 @@ uv run python scripts/measure_skill_reading.py
 The routes are a hand reading of Required reading, stated in the script's `ROUTES`, so a change to Required reading means revisiting them.
 `tests/test_measure_skill_reading.py` fails when the text of Required reading changes at all, until the routes have been read against the new wording and the digest the script holds is updated.
 It also fails when a reference is on no route and not declared off-route, when a route's reading at either moment differs from the set the test writes out for it, or when the plain consult's figure disagrees with the sum `tests/test_skill_contract.py` holds under its ceiling.
+The stated lines are held by `tests/test_skill_contract.py`: each must equal the last line of the section it covers, so an edit to a `Rules` block fails there until the line in `SKILL.md` is corrected, and the ranged figures move with it.
