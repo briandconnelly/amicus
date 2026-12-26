@@ -96,9 +96,19 @@ class HelpProbe:
     # whose CLI touches its cwd at startup can name (and recreate) a neutral directory on
     # every probe rather than once at load; None means there is none, so the probe does not run.
     probe_cwd: Callable[[], str | None] | None = None
+    # Which executable to probe, asked on every call; None keeps ``help_argv[0]``. A backend
+    # that resolves its CLI afresh for each run passes the same resolver here, so the help a
+    # run's flags are chosen from is the help of the binary that run will start: a second
+    # install appearing earlier on PATH would otherwise be run on the first one's help.
+    binary: Callable[[], str] | None = None
     _cache: tuple[float, tuple[object, ...] | None, FlagSupport] | None = field(
         default=None, repr=False
     )
+
+    def _argv(self) -> list[str]:
+        if self.binary is None:
+            return list(self.help_argv)
+        return [self.binary(), *self.help_argv[1:]]
 
     def _binary_identity(self) -> tuple[object, ...] | None:
         """What the probed executable is right now: its resolved path, inode, size and
@@ -107,7 +117,7 @@ class HelpProbe:
         downgrade, is noticed on the next call rather than after the TTL. Best effort: a
         launcher script that stays byte-identical while the program behind it changes
         looks unchanged, and the TTL is what catches that."""
-        found = shutil.which(self.help_argv[0])
+        found = shutil.which(self._argv()[0])
         if found is None:
             return None
         try:
@@ -119,7 +129,7 @@ class HelpProbe:
 
     def _probe_help(self) -> str:
         """The probe's raw help text, or "" on any failure (callers fail open)."""
-        argv = list(self.help_argv)
+        argv = self._argv()
         if self.probe_cwd is None:
             # Exactly the call made before probe_cwd existed.
             run = runtime.run_sync_capture(argv, timeout_seconds=self.probe_timeout_seconds)

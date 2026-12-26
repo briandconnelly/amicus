@@ -52,3 +52,37 @@ def test_egress_leaves_each_disclosure_to_its_own_field(pinned_codex_bin):
     for moved in (contract.READ_SCOPE_FACT, contract.IMPLICIT_CONTEXT_DISCLOSURE):
         assert moved not in plugin.egress
     assert contract.WORKSPACE_WRITE_SCOPE_FACT in plugin.egress
+
+
+def test_the_help_probe_follows_the_executable_a_run_would_start(tmp_path, monkeypatch):
+    """`codex` is looked up on PATH for every run, so the help its flags are chosen from must
+    be looked up the same way: an older install appearing earlier on PATH after the plugin
+    loaded would otherwise be sent the newer one's `--effort` (#803)."""
+    from amicus.backends.codex import binary
+    from amicus.sdk.core import runtime
+
+    newer, older = tmp_path / "b" / "codex", tmp_path / "a" / "codex"
+    helps = {
+        str(newer): "Options:\n      --effort <LEVEL>\n          Reasoning effort\n",
+        str(older): "Options:\n  -m, --model <MODEL>\n          Model\n",
+    }
+    for exe in (newer, older):
+        exe.parent.mkdir()
+        exe.write_text("#!/bin/sh\n")
+        exe.chmod(0o755)
+    found = [str(newer)]
+    monkeypatch.setattr(binary, "resolve_codex_bin", lambda: found[0])
+    probed: list[str] = []
+
+    def fake(cmd, timeout_seconds, **_kwargs):
+        probed.append(cmd[0])
+        return runtime.CommandRun(helps[cmd[0]], "", 0, 1, False)
+
+    monkeypatch.setattr(runtime, "run_sync_capture", fake)
+    plugin = codex_pkg.plugin({})
+    assert plugin.binary.resolve() == str(newer)
+    assert contract.EFFORT_FLAG in plugin.help_probe.flag_support().declared
+    found[0] = str(older)
+    assert plugin.binary.resolve() == str(older)
+    assert contract.EFFORT_FLAG not in plugin.help_probe.flag_support().declared
+    assert probed == [str(newer), str(older)]
