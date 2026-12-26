@@ -34,7 +34,8 @@ ENV = EnvNamespace(
         EnvVar(
             f"{PREFIX}EXTRA_ARGS",
             "Operator-only extra global codex options (-c/--config, -p/--profile, "
-            "--enable/--disable) added to every paid run; allowlisted, never echoed.",
+            "--enable/--disable, and --service-tier, --verbosity, --reasoning-summary, which "
+            "need codex 0.180+) added to every paid run; allowlisted, never echoed.",
             None,
             removed=(f"{_RETIRED}EXTRA_ARGS",),
         ),
@@ -101,6 +102,26 @@ def isolation_flags(isolation: str) -> list[str]:
 _EXTRA_CONFIG_FLAGS = ("-c", "--config")
 _EXTRA_PROFILE_FLAGS = ("-p", "--profile")
 _EXTRA_FEATURE_FLAGS = ("--enable", "--disable")
+# Flags codex 0.180 gave to settings that were `-c` keys until then, each with the key it
+# replaces (#806). Only the three that change cost or output shape and touch no guarantee:
+# `--effort` is amicus's own (the key is reserved below), `--approvals-reviewer` is moot under
+# the approval pin, and `--web-search`, the memory flags and `--subagents` are not admitted.
+# A codex older than 0.180 refuses each as `unexpected argument '<flag>' found`, which is
+# reported as `extra_args_rejected` naming the flag: amicus neither drops nor translates an
+# operator's setting. codex refuses a flag given twice, and amicus refuses that first, along
+# with a flag beside the key it replaces, where which one wins is codex's business.
+_EXTRA_SETTING_FLAGS: dict[str, str] = {
+    "--service-tier": "service_tier",
+    "--verbosity": "model_verbosity",
+    "--reasoning-summary": "model_reasoning_summary",
+}
+EXTRA_SETTING_FLAGS_MIN_VERSION = "0.180"
+# Flags for what amicus itself sets and reports in `meta`: the env var and parameter to use.
+_RESERVED_META_FLAGS: dict[str, tuple[str, str, str]] = {
+    "--model": ("meta.model", f"{PREFIX}MODEL", "model"),
+    "-m": ("meta.model", f"{PREFIX}MODEL", "model"),
+    "--effort": ("meta.reasoning_effort", f"{PREFIX}REASONING_EFFORT", "reasoning_effort"),
+}
 _PLUGIN_OWNED_FEATURES = frozenset(contract.MODEL_RUN_DISABLED_FEATURES)
 _PLUGIN_OWNED_FEATURE_REASONS: dict[str, str] = {
     contract.REMOTE_PLUGIN_FEATURE: (
@@ -153,12 +174,15 @@ _RESERVED_META_CONFIG_KEYS: dict[str, tuple[str, str, str]] = {
 class ExtraArgs:
     """Parsed AMICUS_CODEX_EXTRA_ARGS. `tokens` is the validated argv to inject (may carry
     secret `-c` VALUES — never echo it). `descriptors` are RAW identifiers (flag names, config
-    KEYS, profile/feature NAMES) matched against a codex rejection; sanitize at emission."""
+    KEYS, profile/feature NAMES) matched against a codex rejection; sanitize at emission.
+    `tokens` is always flag/value pairs, whichever form the operator wrote. A setting flag's
+    VALUE is never a descriptor: only its flag name is."""
 
     tokens: tuple[str, ...] = ()
     descriptors: tuple[str, ...] = ()
     config_keys: tuple[str, ...] = ()
     profile_names: tuple[str, ...] = ()
+    setting_flags: tuple[str, ...] = ()
     option_count: int = 0
     configured: bool = False
     error: str | None = None
@@ -183,6 +207,15 @@ class ExtraArgs:
             if ancestors and own_n.startswith(target + "."):
                 return True
         return False
+
+    def setting_values(self) -> tuple[str, ...]:
+        """The operator's VALUES for the setting flags, longest first: free text amicus
+        passes on and must not repeat (#806)."""
+        pairs = zip(self.tokens[::2], self.tokens[1::2], strict=True)
+        values = {value for flag, value in pairs if flag in self.setting_flags}
+        # As written and trimmed: a diagnostic may quote either.
+        values |= {value.strip() for value in values}
+        return tuple(sorted(values, key=len, reverse=True))
 
     def profile_for_file(self, path: str | None) -> str | None:
         """The operator profile whose file `path` names, else None."""
@@ -210,6 +243,8 @@ def _flag_kind(flag: str) -> str | None:
         return "profile"
     if flag in _EXTRA_FEATURE_FLAGS:
         return "feature"
+    if flag in _EXTRA_SETTING_FLAGS:
+        return "setting"
     return None
 
 
@@ -268,8 +303,55 @@ def _config_key_denial(normalized: str, key: str) -> str | None:
     return None
 
 
+def _unsupported_argument(tok: str) -> str:
+    # By the text before `=`: only a `--flag=value` is split upstream, so `-m=x` arrives whole.
+    name = tok.split("=", 1)[0]
+    reserved = _RESERVED_META_FLAGS.get(name)
+    if reserved is not None:
+        meta_field, env_var, param = reserved
+        return (
+            f"{name} is reserved — it would contradict the provenance reported in result "
+            f"envelopes ({meta_field}); set {env_var} or the per-call {param} parameter instead"
+        )
+    # Never the text after `=`: an attached value is the operator's, and may be secret.
+    return f"unsupported argument: {_safe_token(name)}"
+
+
+def _setting_flag_refusal(flag: str, value: str, seen: list[str]) -> str | None:
+    if not value.strip():
+        return f"{flag} requires a non-empty value"
+    if any(ord(ch) < 0x20 or 0x7F <= ord(ch) <= 0x9F for ch in value):
+        # codex quotes a value it refuses, and that diagnostic is read line by line: a
+        # value with a line break in it could not be told from the lines around it.
+        return f"{flag} value contains a control character"
+    if flag in seen:
+        return f"{flag} is given more than once, which codex refuses"
+    return None
+
+
+def _setting_flag_conflict(
+    setting_flags: tuple[str, ...], config_keys: tuple[str, ...]
+) -> str | None:
+    """A setting flag beside the `-c` key it replaces: which one codex honours is its own
+    business, so the operator keeps one."""
+    normalized = {_normalize_config_key(key) for key in config_keys}
+    for flag in setting_flags:
+        key = _EXTRA_SETTING_FLAGS[flag]
+        if key in normalized:
+            return f"{flag} and the config key '{key}' it replaces are both set; keep one"
+    return None
+
+
 def parse_extra_args(raw: str) -> ExtraArgs:
     """Tokenize + allowlist-validate a non-blank extra-args value. Never raises."""
+    parsed = _parse_extra_arg_tokens(raw)
+    conflict = _setting_flag_conflict(parsed.setting_flags, parsed.config_keys)
+    if conflict is not None:
+        return ExtraArgs(configured=True, error=conflict)
+    return parsed
+
+
+def _parse_extra_arg_tokens(raw: str) -> ExtraArgs:
     try:
         toks = shlex.split(raw)
     except ValueError:
@@ -278,6 +360,7 @@ def parse_extra_args(raw: str) -> ExtraArgs:
     descriptors: list[str] = []
     config_keys: list[str] = []
     profile_names: list[str] = []
+    setting_flags: list[str] = []
     count = 0
     i = 0
     while i < len(toks):
@@ -289,7 +372,7 @@ def parse_extra_args(raw: str) -> ExtraArgs:
             flag = tok
         kind = _flag_kind(flag)
         if kind is None:
-            return ExtraArgs(configured=True, error=f"unsupported argument: {_safe_token(tok)}")
+            return ExtraArgs(configured=True, error=_unsupported_argument(tok))
         if not attached:
             if i + 1 >= len(toks):
                 return ExtraArgs(configured=True, error=f"{flag} requires a value")
@@ -309,6 +392,13 @@ def parse_extra_args(raw: str) -> ExtraArgs:
             tokens += [flag, value]
             descriptors += [flag, key]
             config_keys.append(key)
+        elif kind == "setting":
+            refusal = _setting_flag_refusal(flag, value, setting_flags)
+            if refusal is not None:
+                return ExtraArgs(configured=True, error=refusal)
+            tokens += [flag, value]
+            descriptors.append(flag)
+            setting_flags.append(flag)
         else:
             if not value:
                 return ExtraArgs(configured=True, error=f"{flag} requires a non-empty value")
@@ -329,6 +419,7 @@ def parse_extra_args(raw: str) -> ExtraArgs:
         i += 1
     return ExtraArgs(
         tokens=tuple(tokens),
+        setting_flags=tuple(setting_flags),
         descriptors=tuple(dict.fromkeys(descriptors)),
         config_keys=tuple(dict.fromkeys(config_keys)),
         profile_names=tuple(dict.fromkeys(profile_names)),

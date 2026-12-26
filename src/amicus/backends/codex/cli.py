@@ -8,7 +8,11 @@ import re
 from typing import TYPE_CHECKING
 
 from amicus.backends.codex import contract, normalize
-from amicus.backends.codex.config import ExtraArgs, isolation_flags
+from amicus.backends.codex.config import (
+    EXTRA_SETTING_FLAGS_MIN_VERSION,
+    ExtraArgs,
+    isolation_flags,
+)
 from amicus.schemas import instructions
 from amicus.sdk.backend.protocol import ClassifiedFailure, RepairHint
 from amicus.sdk.conventions import preflight
@@ -349,8 +353,18 @@ def _contract_changed() -> ClassifiedFailure:
     )
 
 
-def _extra_args_rejected(matched: list[str]) -> ClassifiedFailure:
+def _extra_args_rejected(matched: list[str], extra: ExtraArgs | None = None) -> ClassifiedFailure:
     named = ", ".join(safe_echo(d) for d in matched) if matched else "AMICUS_CODEX_EXTRA_ARGS"
+    # A flag codex gained in 0.180 for a setting that was a `-c` key until then (#806): an
+    # older codex refuses it, and a newer one refuses a value it does not list.
+    newer = [d for d in matched if extra is not None and d in extra.setting_flags]
+    since = ""
+    if newer:
+        since = (
+            f" {', '.join(newer)} is a codex {EXTRA_SETTING_FLAGS_MIN_VERSION}+ flag: an "
+            "older codex refuses it and takes the same setting as a -c key, and a codex "
+            "that has it refuses a value it does not list."
+        )
     return ClassifiedFailure(
         code="extra_args_rejected",
         detail=(
@@ -362,7 +376,7 @@ def _extra_args_rejected(matched: list[str]) -> ClassifiedFailure:
             alternative=(
                 f"Fix or remove the offending entry ({named}) in AMICUS_CODEX_EXTRA_ARGS; "
                 "this is operator config, NOT a contract drift. Verify the option against "
-                "`codex --help` / `codex exec --help` for your installed version."
+                f"`codex --help` / `codex exec --help` for your installed version.{since}"
             ),
         ),
     )
@@ -477,11 +491,50 @@ def _descriptor_in_blob(descriptor: str, blob: str) -> bool:
 
 
 def _extra_args_drift_match(extra: ExtraArgs, *texts: str | None) -> list[str] | None:
+    """The operator's descriptors a rejection names anywhere in its text. A setting flag is
+    left out: it is blamed only by `_rejected_setting_flag`, on the line where clap names
+    what it refused, because clap also names flags it merely suggests (`tip: a similar
+    argument exists: '--verbosity'`)."""
     if not extra.configured or not extra.valid or not extra.descriptors:
         return None
     blob = "\n".join(t for t in texts if t)
-    matched = [d for d in extra.descriptors if _descriptor_in_blob(d, blob)]
+    matched = [
+        d
+        for d in extra.descriptors
+        if d not in extra.setting_flags and _descriptor_in_blob(d, blob)
+    ]
     return matched or None
+
+
+# clap's opening line for a flag it does not know and for a value it will not take, as
+# codex-cli 0.152.0 and 0.179.0 printed the first and 0.180.0 the second for the flags
+# AMICUS_CODEX_EXTRA_ARGS admits (#806). The quoted value is the operator's own text.
+_CLAP_REFUSED_FLAG = re.compile(
+    r"\Aerror: (?:unexpected argument '(?P<unknown>--[a-z][a-z-]*)' found"
+    r"|invalid value '[^\n]*' for '(?P<valued>--[a-z][a-z-]*) <[A-Z_]+>')$",
+    re.MULTILINE,
+)
+
+
+def _rejected_setting_flag(extra: ExtraArgs, stderr: str | None) -> str | None:
+    """The operator's setting flag clap refused, read from the first line of stderr alone."""
+    if not (extra.configured and extra.valid and extra.setting_flags and stderr):
+        return None
+    found = _CLAP_REFUSED_FLAG.match(stderr)
+    if found is None:
+        return None
+    flag = found.group("unknown") or found.group("valued")
+    return flag if flag in extra.setting_flags else None
+
+
+def _mask_setting_values(extra: ExtraArgs, text: str) -> str:
+    """`text` without the operator's setting-flag values: a diagnostic amicus does not
+    recognise is passed on, and may quote one."""
+    if not (extra.configured and extra.valid):
+        return text
+    for value in extra.setting_values():
+        text = re.sub(rf"(?<![\w-]){re.escape(value)}(?![\w-])", "<value>", text)
+    return text
 
 
 def _usage_limit_failure(reset: contract.UsageLimitReset | None) -> ClassifiedFailure:
@@ -615,6 +668,11 @@ def classify_failure(
             extra=extra_args,
             plugin_config_keys=plugin_config_keys,
         )
+    # Before the auth and drift matchers, which read the whole text: clap quotes the
+    # operator's value, and a value can spell anything, `unauthorized` included.
+    refused_flag = _rejected_setting_flag(extra_args, run.stderr)
+    if refused_flag is not None:
+        return _extra_args_rejected([refused_flag], extra_args)
     if reasoning_effort is not None and contract.is_effort_flag_value_rejection(run.stderr):
         # clap names the flag, which only amicus sends, so the value is the caller's. Before
         # the auth matcher, which reads the whole text: clap quotes the value, and a value
@@ -629,7 +687,7 @@ def classify_failure(
     if contract.is_contract_drift(run.stderr, diagnostics, event_error):
         matched = _extra_args_drift_match(extra_args, run.stderr, diagnostics, event_error)
         if matched is not None and contract.is_reasoning_effort_rejection(*matched):
-            return _extra_args_rejected(matched)
+            return _extra_args_rejected(matched, extra_args)
         if reasoning_effort is not None and contract.is_reasoning_effort_rejection(
             run.stderr, diagnostics, event_error
         ):
@@ -643,7 +701,7 @@ def classify_failure(
             )
         plugin_owns_dash_c = bool(plugin_config_keys)
         if matched is not None and not (plugin_owns_dash_c and set(matched) <= {"-c"}):
-            return _extra_args_rejected(matched)
+            return _extra_args_rejected(matched, extra_args)
         return _contract_changed()
     if contract.is_rate_limited(run.stderr, diagnostics, event_error):
         retry_after = contract.parse_retry_after_ms(run.stderr, diagnostics, event_error)
@@ -673,7 +731,8 @@ def classify_failure(
             detail="codex hit a usage/rate limit.",
             retry_after_ms=retry_after,
         )
-    raw = (event_error or run.stderr or diagnostics).strip()
+    # Masked before it is trimmed: a value may end in a space the trim would take first.
+    raw = _mask_setting_values(extra_args, event_error or run.stderr or diagnostics).strip()
     detail = (sanitize(raw) if sanitize is not None else redaction.sanitize_echo_prose(raw))[:300]
     message = f"codex exited {run.exit_code}: {detail}"
     if run.capture_failed:

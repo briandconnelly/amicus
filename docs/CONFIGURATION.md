@@ -124,7 +124,7 @@ Former names, no longer read: `CODEX_IN_CLAUDE_CODEX_BIN`.
 
 ### `AMICUS_CODEX_EXTRA_ARGS`
 
-Operator-only extra global codex options (-c/--config, -p/--profile, --enable/--disable) added to every paid run; allowlisted, never echoed.
+Operator-only extra global codex options (-c/--config, -p/--profile, --enable/--disable, and --service-tier, --verbosity, --reasoning-summary, which need codex 0.180+) added to every paid run; allowlisted, never echoed.
 Unset by default.
 Former names, no longer read: `CODEX_IN_CLAUDE_EXTRA_ARGS`.
 
