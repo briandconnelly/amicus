@@ -392,6 +392,38 @@ async def test_non_absolute_codex_home_is_refused_pre_spend(pinned_codex_bin, va
             pass  # pragma: no cover
 
 
+_BAD_EXTRA = "--sandbox danger-full-access -c model_provider=hunter2 -p work"
+
+
+async def test_invalid_extra_args_are_refused_pre_spend(pinned_codex_bin):
+    """#811: one bad token used to drop every operator argument and still run."""
+    # Control: the same backend with a valid value accepts the request.
+    valid = cf.make_backend({"AMICUS_CODEX_EXTRA_ARGS": "-p work"})[1]
+    assert valid.validate_request(_req()) is None
+    plugin, backend = cf.make_backend({"AMICUS_CODEX_EXTRA_ARGS": _BAD_EXTRA})
+    for kind in ("consult", "review_changes", "delegate"):
+        refused = backend.validate_request(_req(kind=kind))
+        assert refused is not None and refused.code == "extra_args_rejected"
+        assert "AMICUS_CODEX_EXTRA_ARGS is invalid" in refused.detail
+        assert "unsupported argument: --sandbox" in refused.detail
+        assert refused.detail.endswith("No model call was made.")
+    error = errors.render_failure(plugin, refused, Meta(backend="codex"))["error"]
+    assert error["code"] == "extra_args_rejected"
+    assert error["repair"]["next_step"] == "correct_config"
+    assert "restart the server" in error["repair"]["alternative"]
+    assert "hunter2" not in json.dumps(error) and "danger-full-access" not in json.dumps(error)
+    with pytest.raises(ValueError, match="AMICUS_CODEX_EXTRA_ARGS"):
+        async with backend.prepare(_req()):
+            pass  # pragma: no cover
+
+
+def test_invalid_extra_args_do_not_fail_conformance(pinned_codex_bin):
+    """The backend still loads, so amicus_backends can show the operator the warning."""
+    plugin, backend = cf.make_backend({"AMICUS_CODEX_EXTRA_ARGS": _BAD_EXTRA})
+    assert backend.validate_request(_req()) is not None, "control"
+    assert conformance.check_backend(plugin.contract, backend) == []
+
+
 _NO_FLAGS = FlagSupport(supported=frozenset(), help_parsed=True)
 
 

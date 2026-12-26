@@ -34,6 +34,7 @@
       "empty_response",
       "export_failed",
       "extra_args_rejected",
+      "feature_pin_overridden",
       "feature_unsupported",
       "git_unavailable",
       "idempotency_conflict",
@@ -163,7 +164,7 @@
     ],
     "protocol_revision": "2026-07-28",
     "resource_error_carrier": "JSON-RPC error; the envelope (machine_code/human_message/backend/temporary/retry_after_ms/repair/resource_uri/request_id) is in error.data. Classify by error.data.machine_code: the numeric is era-bound (-32002 on a 2025-11-25 connection, -32602 on 2026-07-28; -32603 for a read failure on both).",
-    "result_format": 14,
+    "result_format": 15,
     "result_meta_resource": "amicus://result-meta",
     "scope": [
       "Second opinions, git-change reviews, adversarial critiques and delegated diffs from Codex, Claude Code or Pi, selected per call.",
@@ -203,6 +204,7 @@
           "extra_args_rejected",
           "user_config_rejected",
           "approval_pin_overridden",
+          "feature_pin_overridden",
           "budget_exceeded",
           "claude_permission_error",
           "api_key_invalid",
@@ -272,6 +274,7 @@
           "extra_args_rejected",
           "user_config_rejected",
           "approval_pin_overridden",
+          "feature_pin_overridden",
           "budget_exceeded",
           "claude_permission_error",
           "api_key_invalid",
@@ -335,6 +338,7 @@
           "extra_args_rejected",
           "user_config_rejected",
           "approval_pin_overridden",
+          "feature_pin_overridden",
           "budget_exceeded",
           "claude_permission_error",
           "api_key_invalid",
@@ -412,6 +416,7 @@
           "extra_args_rejected",
           "user_config_rejected",
           "approval_pin_overridden",
+          "feature_pin_overridden",
           "budget_exceeded",
           "claude_permission_error",
           "api_key_invalid",
@@ -482,6 +487,7 @@
           "extra_args_rejected",
           "user_config_rejected",
           "approval_pin_overridden",
+          "feature_pin_overridden",
           "budget_exceeded",
           "claude_permission_error",
           "api_key_invalid",
@@ -547,6 +553,7 @@
           "extra_args_rejected",
           "user_config_rejected",
           "approval_pin_overridden",
+          "feature_pin_overridden",
           "budget_exceeded",
           "claude_permission_error",
           "api_key_invalid",
@@ -605,6 +612,7 @@
           "extra_args_rejected",
           "user_config_rejected",
           "approval_pin_overridden",
+          "feature_pin_overridden",
           "budget_exceeded",
           "claude_permission_error",
           "api_key_invalid",
@@ -676,6 +684,7 @@
           "extra_args_rejected",
           "user_config_rejected",
           "approval_pin_overridden",
+          "feature_pin_overridden",
           "budget_exceeded",
           "claude_permission_error",
           "api_key_invalid",
@@ -742,8 +751,10 @@
           "git_unavailable",
           "invalid_model",
           "backend_auth_required",
+          "extra_args_rejected",
           "user_config_rejected",
           "approval_pin_overridden",
+          "feature_pin_overridden",
           "model_denied",
           "model_policy_invalid",
           "api_key_missing",
@@ -791,8 +802,10 @@
           "git_unavailable",
           "invalid_model",
           "backend_auth_required",
+          "extra_args_rejected",
           "user_config_rejected",
           "approval_pin_overridden",
+          "feature_pin_overridden",
           "model_denied",
           "model_policy_invalid",
           "api_key_missing",
@@ -837,8 +850,10 @@
           "worktree_error",
           "invalid_model",
           "backend_auth_required",
+          "extra_args_rejected",
           "user_config_rejected",
           "approval_pin_overridden",
+          "feature_pin_overridden",
           "model_denied",
           "model_policy_invalid",
           "internal_error"
@@ -988,6 +1003,7 @@
           "extra_args_rejected",
           "user_config_rejected",
           "approval_pin_overridden",
+          "feature_pin_overridden",
           "budget_exceeded",
           "claude_permission_error",
           "api_key_invalid",
@@ -1056,6 +1072,7 @@
           "extra_args_rejected",
           "user_config_rejected",
           "approval_pin_overridden",
+          "feature_pin_overridden",
           "budget_exceeded",
           "claude_permission_error",
           "api_key_invalid",
@@ -1123,6 +1140,7 @@
           "extra_args_rejected",
           "user_config_rejected",
           "approval_pin_overridden",
+          "feature_pin_overridden",
           "budget_exceeded",
           "claude_permission_error",
           "api_key_invalid",
@@ -1572,6 +1590,7 @@
                   "empty_response",
                   "export_failed",
                   "extra_args_rejected",
+                  "feature_pin_overridden",
                   "feature_unsupported",
                   "git_unavailable",
                   "idempotency_conflict",
@@ -1903,7 +1922,7 @@
                 "type": "integer"
               },
               "fingerprint": {
-                "default": "amicus/0.1/schema-108",
+                "default": "amicus/0.1/schema-110",
                 "title": "Fingerprint",
                 "type": "string"
               },
@@ -2765,6 +2784,14 @@
         },
         "temporary": false
       },
+      "feature_pin_overridden": {
+        "repair": {
+          "arguments": null,
+          "next_step": "correct_config",
+          "tool": null
+        },
+        "temporary": false
+      },
       "feature_unsupported": {
         "repair": {
           "arguments": {
@@ -3200,6 +3227,14 @@
         "temporary": true
       },
       "extra_args_rejected": {
+        "repair": {
+          "arguments": null,
+          "next_step": "correct_config",
+          "tool": null
+        },
+        "temporary": false
+      },
+      "feature_pin_overridden": {
         "repair": {
           "arguments": null,
           "next_step": "correct_config",
@@ -3654,6 +3689,14 @@
         },
         "temporary": false
       },
+      "feature_pin_overridden": {
+        "repair": {
+          "arguments": null,
+          "next_step": "correct_config",
+          "tool": null
+        },
+        "temporary": false
+      },
       "feature_unsupported": {
         "repair": {
           "arguments": {},
@@ -4086,6 +4129,14 @@
         },
         "temporary": false
       },
+      "feature_pin_overridden": {
+        "repair": {
+          "arguments": null,
+          "next_step": "correct_config",
+          "tool": null
+        },
+        "temporary": false
+      },
       "feature_unsupported": {
         "repair": {
           "arguments": {
@@ -4451,7 +4502,7 @@
       "description": "The full ErrorResult schema; tool outputSchemas carry only an opaque error branch.",
       "mimeType": "application/schema+json",
       "name": "amicus-error-envelope",
-      "size": 21987,
+      "size": 22013,
       "title": "amicus error envelope schema",
       "uri": "amicus://error-envelope"
     },
@@ -4989,7 +5040,7 @@
             "type": "integer"
           },
           "fingerprint": {
-            "default": "amicus/0.1/schema-108",
+            "default": "amicus/0.1/schema-110",
             "title": "Fingerprint",
             "type": "string"
           },

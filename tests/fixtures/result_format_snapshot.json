@@ -1,5 +1,5 @@
 {
-  "result_format": 14,
+  "result_format": 15,
   "schemas": {
     "AdversarialReviewResult": {
       "$defs": {
@@ -3484,6 +3484,7 @@
                 "empty_response",
                 "export_failed",
                 "extra_args_rejected",
+                "feature_pin_overridden",
                 "feature_unsupported",
                 "git_unavailable",
                 "idempotency_conflict",

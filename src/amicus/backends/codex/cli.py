@@ -215,6 +215,18 @@ def approval_pin_refusal(reason: str, detail: str) -> ClassifiedFailure:
     )
 
 
+def _memories_pin_refusal() -> ClassifiedFailure:
+    return ClassifiedFailure(
+        code=contract.FEATURE_PIN_OVERRIDDEN_CODE,
+        detail=(
+            "An administrator's codex requirements turn codex's memories feature on, which "
+            "overrides amicus's disable, so codex could load saved memories into the run. No "
+            "model call was made."
+        ),
+        details={"reason": contract.MEMORIES_REQUIRED_REASON},
+    )
+
+
 def _startup_config_load_failure(found: contract.StartupConfigLoadFailure) -> ClassifiedFailure:
     """The probe could not load a config file (#804): the run is still refused, but as the
     user's config to fix, located by the file and line codex reported and nothing else."""
@@ -229,10 +241,11 @@ def _startup_config_load_failure(found: contract.StartupConfigLoadFailure) -> Cl
     )
 
 
-async def check_approval_requirements(
+async def check_managed_requirements(
     binary: str, *, cwd: str, env: dict[str, str], extra_args: tuple[str, ...] = ()
 ) -> ClassifiedFailure | None:
-    """Refuse pre-spend when codex's managed requirements disallow the approval pin (#672).
+    """Refuse pre-spend when codex's managed requirements disallow the approval pin (#672) or
+    force on the memories feature amicus disables (#812).
 
     The caller has ruled out only a legacy release without the probe. Any probe outcome
     other than a well-formed answer fails closed: a run whose pin cannot be
@@ -255,13 +268,13 @@ async def check_approval_requirements(
         return approval_pin_refusal(
             "probe_failed",
             "codex's managed-requirements probe could not be started, so amicus cannot "
-            "confirm that the approval_policy=never pin holds.",
+            "confirm that its approval and memories pins hold.",
         )
     if run.timed_out:
         return approval_pin_refusal(
             "probe_timeout",
             "codex's managed-requirements probe timed out, so amicus cannot confirm that "
-            "the approval_policy=never pin holds.",
+            "its approval and memories pins hold.",
         )
     if run.exit_code != 0:
         if not (run.stdout_truncated or run.stdout_capture_failed):
@@ -271,28 +284,29 @@ async def check_approval_requirements(
         return approval_pin_refusal(
             "probe_failed",
             f"codex's managed-requirements probe exited {run.exit_code}, so amicus cannot "
-            "confirm that the approval_policy=never pin holds.",
+            "confirm that its approval and memories pins hold.",
         )
     if run.stdout_truncated or run.stdout_capture_failed:
         return approval_pin_refusal(
             "probe_malformed",
             "codex's managed-requirements probe output was too large to read.",
         )
-    state, allowed = contract.parse_allowed_approval_policies(run.stdout)
-    if state != "ok":
+    found = contract.parse_managed_requirements(run.stdout)
+    if found is None:
         return approval_pin_refusal(
             "probe_malformed",
             "codex's managed-requirements probe output did not have the expected shape, so "
-            "amicus cannot confirm that the approval_policy=never pin holds.",
+            "amicus cannot confirm that its approval and memories pins hold.",
         )
-    if allowed is None or contract.NEVER_APPROVAL_POLICY in allowed:
-        return None
-    shown = ", ".join(safe_echo(json.dumps(v)) for v in allowed[:8]) or "none"
-    return approval_pin_refusal(
-        "disallowed",
-        "An administrator's codex requirements disallow approval_policy=never (allowed: "
-        f"{shown}), so codex would replace amicus's pin and could grant escalations.",
-    )
+    allowed = found.allowed_approval_policies
+    if allowed is not None and contract.NEVER_APPROVAL_POLICY not in allowed:
+        shown = ", ".join(safe_echo(json.dumps(v)) for v in allowed[:8]) or "none"
+        return approval_pin_refusal(
+            "disallowed",
+            "An administrator's codex requirements disallow approval_policy=never (allowed: "
+            f"{shown}), so codex would replace amicus's pin and could grant escalations.",
+        )
+    return _memories_pin_refusal() if found.forces_memories else None
 
 
 _ECHO_MAX_CHARS = 200

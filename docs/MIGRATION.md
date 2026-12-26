@@ -200,9 +200,12 @@ The `amicus://backends/{backend}` resource is always the full entry.
 
 ## Upgrading from 0.22.0
 
-The fingerprint moves to `amicus/0.1/schema-108`, so a fingerprint-aware client re-reads the catalog.
+The fingerprint moves to `amicus/0.1/schema-110`, so a fingerprint-aware client re-reads the catalog.
 Nothing a caller sends has to change.
-Every codex run now disables codex's memories feature and sets its built-in web search to disabled (#805), and `amicus_backends(detail="full")` says so under the codex backend's `implicit_context` and `egress`; a deployment that relied on either in a codex run loses it, and an operator whose `AMICUS_CODEX_EXTRA_ARGS` sets `-c web_search`, `-c features.memories` or `--enable`/`--disable memories` must remove that entry, which is now refused.
+Every codex run now disables codex's memories feature and sets its built-in web search to disabled (#805), and `amicus_backends(detail="full")` says so under the codex backend's `implicit_context` and `egress`; a deployment that relied on either in a codex run loses it, unless a managed layer above the command line sets it, and an operator whose `AMICUS_CODEX_EXTRA_ARGS` sets `-c web_search`, `-c features.memories`, `-c features.memory_tool`, or `--enable`/`--disable` of `memories` or `memory_tool` must remove that entry, which is now refused.
+An `AMICUS_CODEX_EXTRA_ARGS` that amicus cannot accept, that entry included, now refuses every codex run before spending as `extra_args_rejected` (#811), where the run used to go ahead without any of the variable's arguments; `amicus_backends` shows the reason as a warning.
+On codex 0.170 and later, a codex run is now refused before spending as `feature_pin_overridden` when the administrator's managed requirements leave codex's memories feature on (`memories`, or its alias `memory_tool`, which wins where both are pinned) and do not disallow `approval_policy = "never"`, which is still reported first as `approval_pin_overridden` (#812); ask the administrator to drop that requirement, or use another backend.
+`RESULT_FORMAT` moves to 15, because a stored error can carry that code; fetch or consume any result a 0.22.0 server stored before upgrading.
 A client that read `error.backend: null` as "refused before dispatch" must stop: a paid call refused for a blank prompt input or a `backend_options` violation now carries the selected backend there, as `meta.backend` already did.
 A read of `amicus://backends/{backend}` or `amicus://models/{backend}` with an unknown backend id now carries `repair.tool: "amicus_backends"`, `repair.arguments: {}` and `repair.next_step: "use_allowed_value"` in `error.data`, where it carried the tool-less `list_resources` repair; a URI no template matches is unchanged.
 Every paid tool's description gains one sentence saying its annotations describe the worst enabled backend, and on a server whose tasks extension loaded (`AMICUS_TASKS=1` with the `fastmcp[tasks]` extra) the four sync paid tools gain one saying when they answer with a task; no annotation, parameter or result changes.
@@ -582,7 +585,7 @@ Branch on `review_status` before reading the verdict, and read that text before 
 Only an answer amicus could not read at all is still an error: `invalid_json` for an empty one, or `empty_response` on Kimi, which detects it first, and, from 0.5.0, `answer_unavailable` for an answer file amicus refuses to read (see "Upgrading from 0.4.0").
 
 **A job result stored by 0.2.0 is no longer readable (#65, #52, #139).**
-`RESULT_FORMAT` moved from 4 to 14, so `amicus_job_result` and `amicus_job_consume_result` return `job_result_incompatible` for a record 0.2.0 wrote, rather than a result whose new fields would answer for a run that never measured them.
+`RESULT_FORMAT` moved from 4 to 15, so `amicus_job_result` and `amicus_job_consume_result` return `job_result_incompatible` for a record 0.2.0 wrote, rather than a result whose new fields would answer for a run that never measured them.
 Fetch or consume any stored result you still need before upgrading; the record itself stays until `AMICUS_JOB_TTL` or the per-workspace cap evicts it.
 
 **An empty `idempotency_key` is rejected (#66).**

@@ -44,14 +44,14 @@ class CodexBackend:
         binary: CodexBinary,
         help_probe: HelpProbe,
         *,
-        check_approval_requirements: bool = False,
+        check_managed_requirements: bool = False,
     ) -> None:
         self._config = config
         self._binary = binary
         self._help_probe = help_probe
-        # The managed-requirements check of the approval pin (#672); the plugin factory
-        # turns it on, and only a direct construction in a test leaves it off.
-        self._check_approval_requirements = check_approval_requirements
+        # The managed-requirements check of the approval (#672) and memories (#812) pins; the plugin
+        # factory turns it on, and only a direct construction in a test leaves it off.
+        self._check_managed_requirements = check_managed_requirements
 
     # --- resolution the adapter and the classifier must agree on ----------------------------
     def _sandbox(self, request: RunRequest) -> str:
@@ -74,7 +74,7 @@ class CodexBackend:
 
     async def validate_request_async(self, request: RunRequest) -> ClassifiedFailure | None:
         """The managed-requirements probe, awaited so a job cancel kills it (#713)."""
-        return await self._approval_requirements_refusal(request)
+        return await self._managed_requirements_refusal(request)
 
     def _local_refusal(self, request: RunRequest) -> ClassifiedFailure | None:
         """The checks that spawn nothing; prepare repeats only these, so a run probes its
@@ -91,6 +91,25 @@ class CodexBackend:
                         "Set CODEX_HOME to an absolute path (or unset it) in the environment "
                         "the amicus server starts with, restart the server, then rerun "
                         "amicus_backends."
+                    ),
+                ),
+            )
+        extra_args = self._config.extra_args
+        if not extra_args.valid:
+            # Refused rather than run without them (#811): an invalid value yields no tokens
+            # at all, so one bad entry would silently drop every other, such as a profile.
+            return ClassifiedFailure(
+                code="extra_args_rejected",
+                detail=(
+                    f"AMICUS_CODEX_EXTRA_ARGS is invalid: {extra_args.error}. amicus will not "
+                    "run codex without the arguments you configured. No model call was made."
+                ),
+                repair=RepairHint(
+                    next_step="correct_config",
+                    alternative=(
+                        "Fix or remove the offending entry in AMICUS_CODEX_EXTRA_ARGS in the "
+                        "environment the amicus server starts with, restart the server, then "
+                        "rerun amicus_backends."
                     ),
                 ),
             )
@@ -143,11 +162,12 @@ class CodexBackend:
                 )
         return None
 
-    async def _approval_requirements_refusal(self, request: RunRequest) -> ClassifiedFailure | None:
-        """Every codex run is model-bearing and carries the approval pin, so every run is
-        checked. A legacy release without the probe (codex 0.152-0.169) runs as before: the
+    async def _managed_requirements_refusal(self, request: RunRequest) -> ClassifiedFailure | None:
+        """Every codex run is model-bearing and carries the approval and memories pins, so
+        every run is checked.
+        A legacy release without the probe (codex 0.152-0.169) runs as before: the
         disclosure names that gap. An unresolved binary is left to backend_not_found."""
-        if not self._check_approval_requirements:
+        if not self._check_managed_requirements:
             return None
         if not Path(request.cwd).is_absolute():
             # Only a run's own resolved directory is a place to read requirements from: the
@@ -162,7 +182,7 @@ class CodexBackend:
         version = await cli.codex_version_async(binary, cwd=request.cwd)
         if contract.predates_requirements_probe(version):
             return None
-        return await cli.check_approval_requirements(
+        return await cli.check_managed_requirements(
             binary,
             cwd=request.cwd,
             env=self.scrub_env(dict(os.environ), request.config_mode),

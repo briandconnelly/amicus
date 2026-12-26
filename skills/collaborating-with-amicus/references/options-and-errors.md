@@ -186,14 +186,21 @@ job returns its terminal error, and `meta.consume` reports its discard too.
 
 ## Backend-local codes
 
+`extra_args_rejected` (codex) is the operator's to fix: codex refused an argument from
+`AMICUS_CODEX_EXTRA_ARGS`, or the variable is invalid and amicus refused the run before starting
+codex. Changing the call does not help; report the message and the repair.
+
 Some codes belong to particular backends and are preserved verbatim rather than generalized:
 `user_config_rejected` (codex — the user's own CLI config carries something the installed CLI
 refuses at startup, or `CODEX_HOME` is a relative path; pi — `PI_CODING_AGENT_DIR` is a
 relative path; zero spend on either, and
 the repair says which fix applies), `approval_pin_overridden` (codex 0.170 and later — the
 administrator's managed requirements disallow the `approval_policy=never` pin, or could not be
-read to confirm it; zero spend, and `details.reason` is `disallowed`, `probe_failed`,
+read to confirm amicus's pins; zero spend, and `details.reason` is `disallowed`, `probe_failed`,
 `probe_timeout` or `probe_malformed`; report it rather than retrying on a timer),
+`feature_pin_overridden` (codex 0.170 and later — those requirements turn on the memories feature
+amicus disables; `details.reason` is `memories_required`; zero spend, and only the administrator
+can lift it),
 `budget_exceeded` (claude, pi), and
 `claude_permission_error`, `api_key_invalid`, `api_key_missing` (claude). `budget_exceeded` is
 the one to read carefully: the best-effort spend threshold stopped the run, and it **may already

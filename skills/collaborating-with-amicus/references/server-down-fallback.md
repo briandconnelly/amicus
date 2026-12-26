@@ -51,7 +51,9 @@ archived; neither is a fallback. Restore amicus, or use the one direct route bel
 
 `codex` is the only direct CLI fallback documented here. Its prompt travels on **stdin**, so a
 hand-rolled call can keep prompt text off disk and off the command line, as the rule above
-requires. Read-only consult only:
+requires. Read-only consult only. An administrator's codex layer can override its pins, unchecked
+on this route: requirements can turn memories on (amicus refuses that on codex 0.170 and later),
+and a legacy `managed_config.toml` can turn on memories or live web search.
 
 ```sh
 codex exec \

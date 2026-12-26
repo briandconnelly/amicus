@@ -43,13 +43,23 @@ LOCAL_CODES: dict[str, RepairRule] = {
         "correct_config",
         None,
         False,
-        "amicus pins codex's approval_policy to never, and codex's managed requirements "
-        "(an administrator's requirements.toml, MDM or cloud policy) disallow that or could "
-        "not be read, so the run was refused. details.reason says which: disallowed, "
-        "probe_failed, probe_timeout or probe_malformed. Ask the administrator to allow "
-        "never, or use another backend. A probe failure can also come from a config.toml "
+        "Before a run amicus reads codex's managed requirements (an administrator's "
+        "requirements.toml, MDM or cloud policy) to confirm that its pins hold, and it refused "
+        "this one; details.reason says why. disallowed: they disallow the approval_policy=never "
+        "amicus pins, so ask the administrator to allow never. probe_failed, probe_timeout or "
+        "probe_malformed: they could not be read, so check that the installed codex runs and is "
+        "a version amicus supports. A probe failure can also come from a config.toml "
         "codex cannot load, which the probe reads whatever backend_options.isolation says; "
-        "fix it and retry. No model call was made.",
+        "fix it and retry. Or use another backend. No model call was made.",
+    ),
+    contract.FEATURE_PIN_OVERRIDDEN_CODE: RepairRule(
+        "correct_config",
+        None,
+        False,
+        "amicus disables codex's memories feature, and codex's managed requirements (an "
+        "administrator's requirements.toml, MDM or cloud policy) turn it on, so the run was "
+        "refused; details.reason is memories_required. Ask the administrator to remove that "
+        "feature requirement, or use another backend. No model call was made.",
     ),
 }
 EGRESS = (
@@ -87,7 +97,7 @@ def plugin(environ: Mapping[str, str] | None = None) -> BackendPlugin:
     )
     return BackendPlugin(
         contract=contract.CONTRACT,
-        backend=CodexBackend(cfg, binary, help_probe, check_approval_requirements=True),
+        backend=CodexBackend(cfg, binary, help_probe, check_managed_requirements=True),
         options=options_for(cfg),
         status=CodexStatus(cfg, binary, help_probe),
         models=CodexModels(cfg),

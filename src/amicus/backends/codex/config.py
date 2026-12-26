@@ -35,7 +35,8 @@ ENV = EnvNamespace(
             f"{PREFIX}EXTRA_ARGS",
             "Operator-only extra global codex options (-c/--config, -p/--profile, "
             "--enable/--disable, and --service-tier, --verbosity, --reasoning-summary, which "
-            "need codex 0.180+) added to every paid run; allowlisted, never echoed.",
+            "need codex 0.180+) added to every paid run; allowlisted, never echoed. An invalid "
+            "value refuses every codex run.",
             None,
             removed=(f"{_RETIRED}EXTRA_ARGS",),
         ),
@@ -139,13 +140,13 @@ _PLUGIN_OWNED_FEATURE_REASONS: dict[str, str] = {
         "operator override cannot re-enable it"
     ),
     contract.MEMORIES_FEATURE: (
-        "amicus disables codex's memories feature on every model-bearing run so codex "
-        "loads no saved memories from earlier sessions into it; an operator override "
+        "amicus disables codex's memories feature on every model-bearing run to keep "
+        "saved memories from earlier sessions out of it; an operator override "
         "cannot re-enable the feature"
     ),
     contract.MEMORY_TOOL_FEATURE: (
         "amicus disables codex's memories feature, under this legacy name too, on every "
-        "model-bearing run so codex loads no saved memories from earlier sessions into it; "
+        "model-bearing run to keep saved memories from earlier sessions out of it; "
         "an operator override cannot re-enable the feature"
     ),
 }
@@ -313,7 +314,13 @@ def _unsupported_argument(tok: str) -> str:
             f"{name} is reserved — it would contradict the provenance reported in result "
             f"envelopes ({meta_field}); set {env_var} or the per-call {param} parameter instead"
         )
-    # Never the text after `=`: an attached value is the operator's, and may be secret.
+    # Never a value: text with no leading `-` is usually one an unquoted space cut loose, and
+    # a short flag can have its value attached. The refusal reaches callers (#811).
+    if not name.startswith("-"):
+        return "unsupported argument that is not a flag (withheld; check the quoting)"
+    if not name.startswith("--"):
+        name = name[:2]
+    # Nor the text after `=`: an attached value is the operator's, and may be secret.
     return f"unsupported argument: {_safe_token(name)}"
 
 

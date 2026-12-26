@@ -111,10 +111,13 @@ VALID_SANDBOXES = (SANDBOX_READ_ONLY, SANDBOX_WORKSPACE_WRITE, SANDBOX_DANGER_FU
 # against the alias, the feature, both with `memories.use_memories = true`, and an operator's
 # `--enable memory_tool` or `-c features.memory_tool=true` after it (same probe, same day).
 # `features list` does not show an alias, so a consumer that asks what a binary supports
-# reads FEATURE_ALIASES. Neither disable reaches a layer codex ranks above the command line:
-# a legacy managed_config.toml, MDM, or a requirements file that pins a feature
+# reads FEATURE_ALIASES. Neither disable reaches a layer codex ranks above the command line
 # (`config/src/loader/README.md`, `core/src/config/managed_features.rs` at rust-v0.180.0).
-# Those need root or device management to create and were not observed.
+# Observed in a container as root on 0.152.0, 0.171.0, 0.179.0 and 0.180.0 (same fake server,
+# 2026-12-26, #812): `[features] memories = true` or `memory_tool = true` in
+# /etc/codex/requirements.toml brought the marker back, and so did `memory_tool = true` in a
+# legacy /etc/codex/managed_config.toml, where `memories = true` alone did not. amicus reads
+# the requirements before a run and refuses the first case; the second is only disclosed.
 # `--disable X` == `-c features.X=false`, wins over any `--enable` in either order, and an
 # unknown feature name fails loud as `Error: Unknown feature flag` (classified
 # cli_contract_changed). One `--disable` per entry, in this order, emitted before operator
@@ -150,12 +153,23 @@ SKILL_BODY_FACT = (
     "its body, which can reach OpenAI even if your inputs never mention it."
 )
 SKILLS_DISCOVERY_FACT_FULL = f"{SKILLS_DISCOVERY_FACT} {SKILLS_ISOLATION_NOTE}"
+# The probe takes neither --profile nor --ignore-user-config, and `codex exec` bootstraps its
+# cloud policy with both (`exec/src/lib.rs` at rust-v0.180.0). Read from source, not observed.
+REQUIREMENTS_PROBE_CONFIG_GAP = (
+    "on a run with isolation ignore-config or an operator profile, Codex can pick its cloud "
+    "policy by login settings the check did not read"
+)
 MEMORIES_FACT = (
-    "amicus disables Codex's memories feature on every run, so Codex does not load saved "
-    "memories into a run even where your Codex config enables them; the memory files stay "
-    "readable like any other file. A layer Codex ranks above the command line (a legacy "
-    "managed_config.toml, MDM, or managed requirements that pin the feature on) can "
-    "re-enable memories, which amicus does not detect."
+    "amicus disables Codex's memories feature on every run, over your Codex config and "
+    "AMICUS_CODEX_EXTRA_ARGS, so that saved memories are not loaded; the memory files stay "
+    "readable like any other file. Managed requirements (an administrator's "
+    "requirements.toml, MDM or cloud policy) that pin the feature on would override that, so "
+    "on codex 0.170 and later amicus reads the composed requirements before each run and "
+    "refuses it, pre-spend, when they do. Three gaps remain: on codex 0.152 through 0.169, "
+    "which cannot report its requirements, amicus does not check; "
+    f"{REQUIREMENTS_PROBE_CONFIG_GAP}; and a legacy "
+    "managed_config.toml, from a file or MDM, can re-enable memories, which amicus does not "
+    "detect."
 )
 IMPLICIT_CONTEXT_DISCLOSURE = f"{SKILLS_DISCOVERY_FACT_FULL} {SKILL_BODY_FACT} {MEMORIES_FACT}"
 
@@ -273,13 +287,14 @@ APPROVAL_POLICY_FACT = (
     "config or isolation option says, so a command that would need approval is declined. "
     "Managed requirements (an administrator's requirements.toml, MDM or cloud policy) that "
     "disallow never would override the pin, so on codex 0.170 and later amicus reads the "
-    "composed requirements before each run and refuses it, pre-spend, when they do. Two "
+    "composed requirements before each run and refuses it, pre-spend, when they do. Three "
     "gaps remain: on codex 0.152 through 0.169, which cannot report its requirements, amicus "
-    "does not check; and a legacy managed_config.toml can still make another policy "
-    "effective while the requirements permit never, which amicus does not detect."
+    f"does not check; {REQUIREMENTS_PROBE_CONFIG_GAP}; and a legacy "
+    "managed_config.toml can still make another policy effective while the requirements "
+    "permit never, which amicus does not detect."
 )
 
-# --- Managed-requirements probe (#672) ---------------------------------------------------
+# --- Managed-requirements probe (#672, #812) ---------------------------------------------------
 # `codex app-server --print-startup-config` (codex 0.170+) composes every managed
 # requirements layer, starts no thread and makes no model request, and prints one JSON
 # object. It reads requirements from its cwd, so it runs in the run's own cwd. It is waived
@@ -309,7 +324,10 @@ PRINT_STARTUP_CONFIG_FLAG = "--print-startup-config"
 REQUIREMENTS_PROBE_TIMEOUT_SECONDS = 30  # codex's own cloud-policy startup timeout is 20 s
 REQUIREMENTS_PROBE_MAX_BYTES = 256 * 1024
 APPROVAL_PIN_OVERRIDDEN_CODE = "approval_pin_overridden"
+FEATURE_PIN_OVERRIDDEN_CODE = "feature_pin_overridden"
+MEMORIES_REQUIRED_REASON = "memories_required"
 NEVER_APPROVAL_POLICY = "never"
+_READ_REQUIREMENTS = frozenset({"allowedApprovalPolicies", "featureRequirements"})
 
 
 _PROBE_FORWARDED_FLAGS = frozenset({"-c", "--config", "--enable", "--disable"})
@@ -335,33 +353,55 @@ def requirements_probe_args(extra_args: tuple[str, ...] = ()) -> tuple[str, ...]
     )
 
 
-def parse_allowed_approval_policies(stdout: str) -> tuple[str, list[object] | None]:
-    """Read a startup-config probe's stdout.
+@dataclass(frozen=True)
+class ManagedRequirements:
+    """What a startup-config probe says of the pins a requirements layer can override."""
 
-    Returns ("ok", allowlist) where allowlist is None when no requirement restricts the
-    policy, or ("malformed", None) when the output is not the documented shape. A key that
-    is missing is malformed; a key that is present and null is unrestricted.
-    """
+    # None when no requirement restricts the policy.
+    allowed_approval_policies: list[object] | None = None
+    forces_memories: bool = False
+
+
+def _forces_memories(features: dict[str, object]) -> bool | None:
+    """Whether a `featureRequirements` object turns memories on; None when it is unreadable.
+
+    Codex prints the keys as the administrator wrote them. Where both names are pinned the
+    legacy one wins, whichever way it points: codex folds them in key order, and the request
+    it sent agreed on every release observed (#812)."""
+    pins = [features[k] for k in (MEMORIES_FEATURE, MEMORY_TOOL_FEATURE) if k in features]
+    if not all(isinstance(pin, bool) for pin in pins):
+        return None
+    return bool(pins and pins[-1])
+
+
+def parse_managed_requirements(stdout: str) -> ManagedRequirements | None:
+    """Read a startup-config probe's stdout, or None when it is not the documented shape.
+
+    A key that is missing is malformed; a key that is present and null is unrestricted. Web
+    search is not read: codex adds `disabled` to every `allowedWebSearchModes` (#812)."""
     try:
         doc = json.loads(stdout)
     except (ValueError, RecursionError):  # a deeply nested document raises the latter
-        return "malformed", None
+        return None
     if not isinstance(doc, dict) or "configRequirements" not in doc:
-        return "malformed", None
+        return None
     reqs_read = doc["configRequirements"]
     if not isinstance(reqs_read, dict) or "requirements" not in reqs_read:
-        return "malformed", None
+        return None
     reqs = reqs_read["requirements"]
     if reqs is None:
-        return "ok", None
-    if not isinstance(reqs, dict) or "allowedApprovalPolicies" not in reqs:
-        return "malformed", None
-    allowed = reqs["allowedApprovalPolicies"]
-    if allowed is None:
-        return "ok", None
-    if not isinstance(allowed, list):
-        return "malformed", None
-    return "ok", allowed
+        return ManagedRequirements()
+    if not isinstance(reqs, dict) or not reqs.keys() >= _READ_REQUIREMENTS:
+        return None
+    allowed, features = reqs["allowedApprovalPolicies"], reqs["featureRequirements"]
+    if allowed is not None and not isinstance(allowed, list):
+        return None
+    if features is not None and not isinstance(features, dict):
+        return None
+    forces = _forces_memories(features or {})
+    if forces is None:
+        return None
+    return ManagedRequirements(allowed_approval_policies=allowed, forces_memories=forces)
 
 
 @dataclass(frozen=True)
