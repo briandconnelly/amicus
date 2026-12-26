@@ -326,11 +326,22 @@ def repair_rules(
         "job_failed": RepairRule(
             "inspect_and_retry", None, False, "Inspect the stored failure, then start a new job."
         ),
+        # Not start_new_job (#816): the code is raised for a record stamped older, newer or
+        # not at all, and the record is kept, so a release that reads its format can still
+        # deliver it. Recovery comes first and promises nothing: the record can expire, and
+        # an unstamped one may name no producer.
         "job_result_incompatible": RepairRule(
-            "start_new_job",
+            "inspect_and_retry",
             None,
             False,
-            "The stored result predates this server version; start a new job.",
+            "The stored result was written under another result format, or records none: "
+            "this release cannot deliver it, reading it again here returns this same error, "
+            "and a consume here keeps the record. Do not start a new job first. While the "
+            "record lasts (AMICUS_JOB_TTL expires it), an amicus release that reads its "
+            "format can deliver it from a server sharing this AMICUS_STATE_DIR and "
+            "workspace; the message names the recorded format and, where known, the "
+            "producer's server_version. Tell the user, who can run that release. A new job "
+            "is a new paid run: start one only if the result cannot be recovered that way.",
         ),
         "idempotency_conflict": RepairRule(
             "use_new_idempotency_key",

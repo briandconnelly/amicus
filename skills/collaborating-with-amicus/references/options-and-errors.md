@@ -32,6 +32,9 @@ failed amicus response, a failed resource read or a host's denial, and before pa
 - **Follow `repair.next_step` when a repair is present**, and use `repair.tool` /
   `repair.arguments` when they are present rather than composing a retry yourself.
 - **With no `error.repair`, fix what `error.details` names before retrying.**
+- **On `job_result_incompatible`, never start a new job before the user has had the chance to
+  recover the stored one.** The result is kept and this release cannot read it: another read
+  here fails the same way, and a release that reads its format can still deliver it.
 - **Use `invalid_arguments[].allowed_values` to pick a corrected value** rather than guessing one.
 - **On `model_denied`, never retry the same `model`, and never drop `model` to reach the
   harness default.** Pick a model `amicus_models(backend)` still lists, or, when
@@ -107,7 +110,7 @@ with the diff pasted in instead loses the structured review.
 | `authenticate` / `install_backend` | The backend is not ready. `amicus_backends` reports the same thing for free. |
 | `poll_job_status` / `list_jobs` | The work exists; find or wait for it rather than starting another. |
 | `fetch_job_result` | The job is already terminal: call `amicus_job_result`, do not poll. A replayed keyed `_async` handle carries it. |
-| `start_new_job` | The prior job is unrecoverable; a new one is the correct action. |
+| `start_new_job` | The prior job will return nothing more; a new one is a new paid run. Review a `partial` diff the error carries first. |
 | `reduce_input` | Make the next attempt smaller. It is a recovery action, **not** a statement about spend — `budget_exceeded` maps here and may already have spent. Read `error.code`. |
 | `retry_after_delay` | Transient; honor `retry_after_ms` when present. |
 | `inspect_and_retry` / `retry_then_report` | No mechanical fix — look before retrying, and report if it recurs: tell the user, who decides whether it goes to the `issues_url` that `amicus_capabilities` reports (the defect rule above). |

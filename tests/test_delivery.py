@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from typing import get_args
 
+import pytest
+
 from amicus.errors import error_envelope
 from amicus.jobs import delivery
 from amicus.jobs.store import DiscardOutcome as StoreDiscardOutcome
@@ -240,6 +242,49 @@ def test_the_format_gate_covers_a_stored_error_too():
         _rec(fmt=RESULT_FORMAT - 1), stored, _JOB, "consult", Meta(), "full", None
     )
     assert not delivered and env["error"]["code"] == "job_result_incompatible"
+
+
+@pytest.mark.parametrize("stamp", ["older", "newer", "unstamped"])
+@pytest.mark.parametrize("stored", ["success", "error"])
+def test_an_incompatible_results_repair_recovers_before_it_spends(stamp, stored):
+    """The record is usually still deliverable by a release that reads its format, so the
+    repair must not send a caller to pay for the same work first, and must be true whichever
+    way the formats differ: an older stamp, a newer one, or none (#816)."""
+    extra = {
+        "older": {"result_format": RESULT_FORMAT - 1},
+        "newer": {"result_format": RESULT_FORMAT + 1},
+        "unstamped": {},
+    }[stamp]
+    payload = (
+        _stored_success()
+        if stored == "success"
+        else error_envelope("timeout", "t", Meta(backend="codex"))
+    )
+    env, delivered = delivery.finished_job_envelope(
+        {"status": "done", "extra": extra, "poll_after_ms": 1500},
+        payload,
+        _JOB,
+        "consult",
+        Meta(),
+        "full",
+        None,
+    )
+    error = env["error"]
+    assert not delivered and error["code"] == "job_result_incompatible"
+    assert error["temporary"] is False and error["retry_after_ms"] is None
+    repair = error["repair"]
+    assert repair["next_step"] == "inspect_and_retry" and repair.get("tool") is None
+    alternative = repair["alternative"]
+    # Direction-neutral: "predates" was true of an older record only.
+    assert "predates" not in alternative and "older" not in alternative
+    assert "another result format, or records none" in alternative
+    # Recovery first, and the paid run named as one, after it.
+    recover = alternative.index("can deliver it")
+    assert recover < alternative.index("new paid run")
+    assert "Do not start a new job first" in alternative
+    assert "consume here keeps the record" in alternative and "AMICUS_JOB_TTL" in alternative
+    # No promise: the record can expire, and an unstamped one may name no producer.
+    assert "While the record lasts" in alternative and "where known" in alternative
 
 
 def test_the_wire_outcomes_are_exactly_the_stores():

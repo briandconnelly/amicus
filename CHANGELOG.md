@@ -149,6 +149,16 @@ per-change, as its own lead says.
 
 ### Fixed
 
+- **Breaking:** `job_result_incompatible` carries `repair.next_step: inspect_and_retry`, where
+  it said `start_new_job` with the text "The stored result predates this server version; start
+  a new job." The code is returned for a result stored under any result format but this
+  release's, older, newer or unrecorded, and the record is kept, so a release that reads its
+  format can usually still deliver it from the same `AMICUS_STATE_DIR`; the old repair sent a
+  caller to pay for the same work first. The new text says the record is kept, that reading it
+  again here fails the same way, how it can still be recovered while it lasts, and that a new
+  job is a new paid run to start only when it cannot. `job_cap_reached`'s text names the result
+  format rather than the release, since a release that shares a format reads the record
+  (#816).
 - An invalid value in a Codex config file is now reported as `user_config_rejected` with the
   file and line codex named, where it was a generic `nonzero_exit` or, on codex 0.170 and
   later, an `approval_pin_overridden` with `reason: probe_failed`. An unknown key in the same

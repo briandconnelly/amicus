@@ -1206,8 +1206,9 @@ _REFERENCE_CEILINGS: dict[str, int] = {
     "choosing-a-backend.md": 20_000,
     "independent-attempt.md": 7_000,
     # Raised from 16_000 for `extra_args_rejected`, which a dry run can now return (#811),
-    # and from 16_300 for `feature_pin_overridden` (#812).
-    "options-and-errors.md": 16_500,
+    # and from 16_300 for `feature_pin_overridden` (#812). Raised from 16_500 for the rule
+    # that a `job_result_incompatible` result is recovered before a new job is paid for (#816).
+    "options-and-errors.md": 17_000,
     "pi-routes-and-models.md": 13_500,
     "reading-results.md": 20_500,
     "review-revise.md": 4_000,
