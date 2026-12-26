@@ -17,6 +17,7 @@ beside itself instead (`codex` reads `codex.json`), which a test writes:
     override_form    "0.177" prints that rejection in codex 0.177's wording instead
     accept_unknown_feature   an unknown `--disable` name is not rejected
     reject_keys      `-c` keys rejected as unknown under `--strict-config`
+    file_value_message   replaces what the file form of an invalid value says is wrong
     exec_exit        how a run that gets past config loading exits (default 1, the 401)
     exec_end         replaces that run's ending outright: {"stdout", "stderr", "exit"}
     models           what `debug models` prints
@@ -159,7 +160,22 @@ def _exec(args: list[str]) -> int:
             )
     config = Path(os.environ.get("CODEX_HOME", "/nonexistent")) / "config.toml"
     if strict and not ignore_user_config and config.is_file():
-        key = config.read_text(encoding="utf-8").split("=")[0].strip()
+        line = config.read_text(encoding="utf-8").splitlines()[0]
+        key, _, raw = (part.strip() for part in line.partition("="))
+        if key == "sandbox_mode" and raw.strip('"') not in _SANDBOXES:
+            # The file form of an invalid value: the location, never the key, then an
+            # excerpt of the source (codex 0.152 through 0.180).
+            choices = ", ".join(f"`{s}`" for s in _SANDBOXES)
+            column = len(line) - len(raw) + 1
+            variant = raw.strip('"')
+            message = _SPEC.get(
+                "file_value_message",
+                f"unknown variant `{variant}`, expected one of {choices}",
+            )
+            return _fail(
+                f"Error loading config.toml:\n{config}:1:{column}: {message}\n"
+                f"  |\n1 | {line}\n  | {' ' * (column - 1)}{'^' * len(raw)}\n"
+            )
         if key not in _KNOWN_KEYS:
             return _fail(
                 f"Error loading config.toml:\n{config}:1:1: unknown configuration field `{key}`\n"

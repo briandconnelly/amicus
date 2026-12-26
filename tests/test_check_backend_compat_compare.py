@@ -559,6 +559,58 @@ def test_a_reworded_effort_deprecation_warning_fails_the_probes_that_meet_it(tmp
     assert not any("probe invalid value on the new binary" in f for f in fails), fails
 
 
+def test_the_file_form_of_an_invalid_value_is_probed_on_both_binaries(tmp_path, capsys):
+    """#804: an invalid value in the scratch config.toml must be rejected in the grammar
+    parse_invalid_config_file_value reads, alone and on a run that carries the effort key."""
+    old = _fake(tmp_path, "old", version="0.163.0")
+    new = _fake(
+        tmp_path,
+        "new",
+        version="0.164.0",
+        deprecated_keys={"model_reasoning_effort": "--effort <LEVEL>"},
+        exec_end={"stderr": f"{compat.NOT_LOGGED_IN_0_177}\n"},
+    )
+    docs = tmp_path / "docs"
+    _commit_capture(docs, "0.163.0", _exec_help(old))
+    assert compat.main(_compare(old, new, docs)) == 0
+    checked = _section(capsys.readouterr().out, "CHECKED")
+    assert "probe invalid value in config.toml: both binaries" in checked
+    assert "probe invalid value in config.toml beside the effort pin: both binaries" in checked
+    # Control: the fake printed the file form, behind the warning, and it names the location.
+    with compat.Scratch() as scratch:
+        (scratch.codex_home / "config.toml").write_text('sandbox_mode = "yolo"\n', "utf-8")
+        run = scratch.run(
+            [str(new), "exec", "--strict-config", "-c", 'model_reasoning_effort="low"', "-"]
+        )
+        found = codex_contract.parse_invalid_config_file_value(run.stderr)
+        assert run.stderr.startswith(_EFFORT_DEPRECATED_0_180), run.stderr
+        assert found is not None and found.line == 1
+        assert found.source_path == str(scratch.codex_home / "config.toml")
+
+
+def test_a_reworded_file_form_fails_its_probes(tmp_path, capsys):
+    """The negative control for the test above: a wording nobody has observed is a FAIL on
+    the binary that prints it, and the override form's own probes are untouched."""
+    old = _fake(tmp_path, "old", version="0.163.0")
+    new = _fake(
+        tmp_path,
+        "new",
+        version="0.164.0",
+        file_value_message="value `yolo` is not allowed here",
+    )
+    docs = tmp_path / "docs"
+    _commit_capture(docs, "0.163.0", _exec_help(old))
+    assert compat.main(_compare(old, new, docs)) == 1
+    fails = [line for line in capsys.readouterr().out.splitlines() if line.startswith("FAIL")]
+    for name in (
+        "invalid value in config.toml",
+        "invalid value in config.toml beside the effort pin",
+    ):
+        assert any(f"probe {name} on the new binary" in f for f in fails), fails
+        assert not any(f"probe {name} on the old binary" in f for f in fails), fails
+    assert not any("probe invalid value on the new binary" in f for f in fails), fails
+
+
 _SLEEPER = """#!/usr/bin/env python3
 import subprocess, sys, time
 child = subprocess.Popen(
