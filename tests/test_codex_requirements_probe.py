@@ -768,6 +768,7 @@ def features_env(probe_env, tmp_path):
     for key in (
         "FAKE_CODEX_FEATURES",
         "FAKE_CODEX_FEATURES_STDOUT",
+        "FAKE_CODEX_FEATURES_PAD_BYTES",
         "FAKE_CODEX_FEATURES_STDERR",
         "FAKE_CODEX_FEATURES_EXIT",
         "FAKE_CODEX_FEATURES_SLEEP",
@@ -826,7 +827,8 @@ async def test_sleep_tool_and_goals_resolving_on_are_not_refused(
         ({"FAKE_CODEX_FEATURES_STDOUT": "garbage"}, "probe_malformed"),
         ({"FAKE_CODEX_FEATURES_STDOUT": ""}, "probe_malformed"),
         ({"FAKE_CODEX_FEATURES_STDOUT": _ROWS.replace("memories", "memoriez")}, "probe_malformed"),
-        ({"FAKE_CODEX_FEATURES_STDOUT": "x" * 300_000 + "\n" + _ROWS}, "probe_malformed"),
+        # More than the probe's capture keeps, with a well-formed listing after it.
+        ({"FAKE_CODEX_FEATURES_PAD_BYTES": "300000"}, "probe_malformed"),
     ],
 )
 async def test_a_features_probe_that_cannot_answer_fails_closed(
