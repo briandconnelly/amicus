@@ -1921,7 +1921,7 @@
                 "type": "integer"
               },
               "fingerprint": {
-                "default": "amicus/0.1/schema-110",
+                "default": "amicus/0.1/schema-111",
                 "title": "Fingerprint",
                 "type": "string"
               },
@@ -2956,7 +2956,7 @@
       "job_result_incompatible": {
         "repair": {
           "arguments": null,
-          "next_step": "start_new_job",
+          "next_step": "inspect_and_retry",
           "tool": null
         },
         "temporary": false
@@ -3406,7 +3406,7 @@
       "job_result_incompatible": {
         "repair": {
           "arguments": null,
-          "next_step": "start_new_job",
+          "next_step": "inspect_and_retry",
           "tool": null
         },
         "temporary": false
@@ -3855,7 +3855,7 @@
       "job_result_incompatible": {
         "repair": {
           "arguments": null,
-          "next_step": "start_new_job",
+          "next_step": "inspect_and_retry",
           "tool": null
         },
         "temporary": false
@@ -4301,7 +4301,7 @@
       "job_result_incompatible": {
         "repair": {
           "arguments": null,
-          "next_step": "start_new_job",
+          "next_step": "inspect_and_retry",
           "tool": null
         },
         "temporary": false
@@ -5039,7 +5039,7 @@
             "type": "integer"
           },
           "fingerprint": {
-            "default": "amicus/0.1/schema-110",
+            "default": "amicus/0.1/schema-111",
             "title": "Fingerprint",
             "type": "string"
           },

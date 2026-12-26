@@ -1405,8 +1405,8 @@
         "code": "job_result_incompatible",
         "message": "stored job result was written under a different result format (result_format 16; this release reads 15, producer server_version 0.0.0): stored under another result format",
         "repair": {
-          "alternative": "The stored result predates this server version; start a new job.",
-          "next_step": "start_new_job"
+          "alternative": "The stored result was written under another result format, or records none: this release cannot deliver it, reading it again here returns this same error, and a consume here keeps the record. Do not start a new job first. While the record lasts (AMICUS_JOB_TTL expires it), an amicus release that reads its format can deliver it from a server sharing this AMICUS_STATE_DIR and workspace; the message names the recorded format and, where known, the producer's server_version. Tell the user, who can run that release. A new job is a new paid run: start one only if the result cannot be recovered that way.",
+          "next_step": "inspect_and_retry"
         },
         "request_id": "00000000000000000000000000000000",
         "retry_after_ms": null,
