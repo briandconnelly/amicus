@@ -54,8 +54,12 @@ Whether a host that can read a range does stop at the line has not been measured
 `tests/test_skill_contract.py` holds what makes the short read safe.
 Every reference must open with its `Rules` block.
 Each stated line must equal the last line of the section it is meant to cover, so an edit to a block fails until the line is corrected, with the right number in the failure.
-The references read whole are a fixed set, and for every other reference the number of lines in its block that point further down the file is pinned, so a new "below" fails until someone has read it and either moved the line to cover what it names or listed the reference as `all`.
+The references read whole are a fixed set, and for every other reference the number of lines in its block that say "below" or "next section" is pinned, so a new one fails until someone has read it and either moved the line to cover what it names or listed the reference as `all`.
+That guard is narrower than the property it protects.
+It sees those two phrasings and no other, so a rule that names a later section by its heading passes it, and an edit that leaves a block's line count unchanged does not trip the stated-line test either.
+What holds the property in those cases is review: a change to a `Rules` block is read for whether it sends a host below the stated line.
+Two of the three pointers pinned for `reading-results.md` lead past its stated line, to the field explanations and to why `diffstat` is not a checksum; both are explanation that no rule needs in order to be followed, and the third, to the verification table, is inside it.
 
 No rule was cut, moved between files or reworded, except that `reading-results.md` now says "the next section" where it said "the last section below".
-The body ceiling rose from 19,100 to 19,800 bytes and the plain-consult ceiling from 49,500 to 50,200, each by the bytes this change added and no others; both still count whole files, which is what a host without a ranged read loads.
+The body ceiling rose from 19,100 to 19,800 bytes and the plain-consult ceiling from 49,500 to 50,200, each set just above the size it guards, which is 19,748 bytes for the body and 50,130 for a plain consult; both still count whole files, which is what a host without a ranged read loads.
 ADR 0048's rule that a block binds only through a Required reading rule at least as wide as every rule in it is unchanged, and so is the test that every block is named by one.

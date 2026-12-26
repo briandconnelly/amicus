@@ -117,7 +117,8 @@ Through its result, a plain consult or a review reads 29.1 KB ranged, against 49
 The `_async` consult reads 31.0 KB against 63.0 KB before, the delegate 54.7 KB against 100.4 KB, and the `pi` delegate 59.4 KB against 113.9 KB.
 Before the first paid call, a plain consult reads 24.1 KB ranged against 29.2 KB before.
 
-The whole-file figures rose by 656 bytes on the paid routes and on the discovery-only route, which is what the sentence under Required reading and the list of lines under Semantics added to `SKILL.md`.
+The whole-file figures rose by 656 bytes on the discovery-only route and before the call on every paid route, which is what the sentence under Required reading and the list of lines under Semantics added to `SKILL.md`.
+Through the result they rose by 650 bytes, because every paid route reads `reading-results.md` there and that file is six bytes smaller.
 A host with no ranged read pays that and saves nothing; the skill served over MCP resources is fetched a file at a time, so such a host is in that position.
 Outside `SKILL.md`, no reference grew: `reading-results.md` had one section moved up and one phrase reworded, and is six bytes smaller.
 

@@ -1196,7 +1196,8 @@ _BODY_CEILING = 19_800
 # Raised from 49_400 for the host-limit rule on sync calls, moved into active-workflows.md: an
 # unkeyed sync call is bound by it and does not load sync-vs-async.md. Widening that file's
 # trigger instead would cost a plain consult 13 KB (review of #795).
-# #820: raised from 49_500 by the same bytes as the body ceiling above, and by no others.
+# #820: raised from 49_500 for the bytes added to the body, less six that reading-results.md
+# lost when its verification table moved up; like the body ceiling, set just above the size.
 _PLAIN_CONSULT_CEILING = 50_200
 # Regrowth guards like the two above, one per reference: each is that file's size when the
 # guard was written, rounded up to the next 500 bytes. Raise one only with a reason beside it.
@@ -1460,9 +1461,12 @@ _READ_WHOLE = {
     "server-down-fallback.md",
 }
 # How many lines of each ranged reference's Rules block say "below" or "next section". Each
-# was read when this was written and points inside the stated range. A new one fails here
-# until it has been read the same way: either the stated line moves to cover what it names,
-# or the reference joins _READ_WHOLE.
+# was read when this was written: it either points inside the stated range or points at
+# explanation no rule needs in order to be followed (reading-results.md's field sections and
+# its note on `diffstat`). A new one fails here until it has been read the same way: either
+# the stated line moves to cover what it names, or the reference joins _READ_WHOLE.
+# This is a tripwire for those two phrasings, not a proof: a rule that names a later section
+# by its heading passes it, so a change to a Rules block is still read for that (ADR 0060).
 _POINTERS_DOWN: dict[str, int] = {
     "active-workflows.md": 1,
     "choosing-a-backend.md": 0,
@@ -1511,7 +1515,8 @@ def test_the_stated_line_of_every_reference_is_where_its_rules_end():
         through = _READS_ON_TO.get(name, "Rules")
         assert int(stated[name]) == _last_line_of(lines, through), (
             f"SKILL.md says {name} may be read through line {stated[name]}; its "
-            f"`{through}` section ends at line {_last_line_of(lines, through)}"
+            f"`{through}` section ends at line {_last_line_of(lines, through)}. Before "
+            "correcting the line, read the edited block for a rule that needs text below it"
         )
         assert int(stated[name]) >= _last_line_of(lines, "Rules")
 
@@ -1521,7 +1526,7 @@ def test_a_ranged_references_rules_point_no_further_down_than_its_stated_line():
         block = _reference_rules(name)
         found = [line for line in block.splitlines() if re.search(r"\bbelow\b|next section", line)]
         assert len(found) == expected, (name, found)
-    # Each one that exists names text inside the range the stated line covers.
+    # The two a rule depends on name text inside the range the stated line covers.
     active = _reference_rules("active-workflows.md")
     assert "see the checklist below" in active
     workflows = (_SKILL / "references" / "active-workflows.md").read_text("utf-8").splitlines()
