@@ -28,7 +28,7 @@ per-change, as its own lead says.
 
 ### Changed
 
-- **Breaking for a deployment that relied on either:** every codex run now disables codex's
+- **Breaking:** for a deployment that relied on either, every codex run now disables codex's
   memories feature (`--disable memories`) and sets its built-in web search to disabled
   (`--web-search=disabled` where the installed codex declares that flag, `-c
   web_search="disabled"` elsewhere). Until now a run read saved memories where the user's
@@ -68,7 +68,7 @@ per-change, as its own lead says.
 - **Surface:** `amicus://params` gains a `cursor` contract for `amicus_job_list`: a cursor
   never expires by itself, a walk is best-effort and not a snapshot, omitting `cursor`
   restarts it, and the cursor is unsigned (ADR 0042). Paging itself is unchanged.
-- The fingerprint moves to `amicus/0.1/schema-107`.
+- The fingerprint moves to `amicus/0.1/schema-108`.
 - pi 1.12 is a supported version, so `amicus_backends` no longer warns on it unless
   `AMICUS_PI_SUPPORTED_VERSIONS` is set to a list without it.
   `docs/pi-help/1.12.0/` records its `--help`, which is unchanged from 1.11.0. The live suite
