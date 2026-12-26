@@ -153,14 +153,21 @@ SKILL_BODY_FACT = (
     "its body, which can reach OpenAI even if your inputs never mention it."
 )
 SKILLS_DISCOVERY_FACT_FULL = f"{SKILLS_DISCOVERY_FACT} {SKILLS_ISOLATION_NOTE}"
+# The probe takes neither --profile nor --ignore-user-config, and `codex exec` bootstraps its
+# cloud policy with both (`exec/src/lib.rs` at rust-v0.180.0). Read from source, not observed.
+REQUIREMENTS_PROBE_CONFIG_GAP = (
+    "on a run with isolation ignore-config or an operator profile, Codex can pick its cloud "
+    "policy by login settings the check did not read"
+)
 MEMORIES_FACT = (
-    "amicus disables Codex's memories feature on every run, so Codex does not load saved "
-    "memories into a run even where your Codex config enables them; the memory files stay "
+    "amicus disables Codex's memories feature on every run, over your Codex config and "
+    "AMICUS_CODEX_EXTRA_ARGS, so that saved memories are not loaded; the memory files stay "
     "readable like any other file. Managed requirements (an administrator's "
     "requirements.toml, MDM or cloud policy) that pin the feature on would override that, so "
     "on codex 0.170 and later amicus reads the composed requirements before each run and "
-    "refuses it, pre-spend, when they do. Two gaps remain: on codex 0.152 through 0.169, "
-    "which cannot report its requirements, amicus does not check; and a legacy "
+    "refuses it, pre-spend, when they do. Three gaps remain: on codex 0.152 through 0.169, "
+    "which cannot report its requirements, amicus does not check; "
+    f"{REQUIREMENTS_PROBE_CONFIG_GAP}; and a legacy "
     "managed_config.toml, from a file or MDM, can re-enable memories, which amicus does not "
     "detect."
 )
@@ -280,10 +287,11 @@ APPROVAL_POLICY_FACT = (
     "config or isolation option says, so a command that would need approval is declined. "
     "Managed requirements (an administrator's requirements.toml, MDM or cloud policy) that "
     "disallow never would override the pin, so on codex 0.170 and later amicus reads the "
-    "composed requirements before each run and refuses it, pre-spend, when they do. Two "
+    "composed requirements before each run and refuses it, pre-spend, when they do. Three "
     "gaps remain: on codex 0.152 through 0.169, which cannot report its requirements, amicus "
-    "does not check; and a legacy managed_config.toml can still make another policy "
-    "effective while the requirements permit never, which amicus does not detect."
+    f"does not check; {REQUIREMENTS_PROBE_CONFIG_GAP}; and a legacy "
+    "managed_config.toml can still make another policy effective while the requirements "
+    "permit never, which amicus does not detect."
 )
 
 # --- Managed-requirements probe (#672, #812) ---------------------------------------------------

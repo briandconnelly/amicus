@@ -236,6 +236,7 @@ They guard the case `--strict-config` cannot see: a key that keeps its name whil
   In `managed_config.toml`, `web_search = "live"` puts the tool back with live access and `memory_tool = true` brings the marker back, while `memories = true` alone does not, because amicus's own `memory_tool` disable still applies after it; the probe shows none of the three, so both facts on `amicus_backends` disclose the gap.
   That layer can be read without a spend: an `app-server` stdio session that sends `initialize` and then `config/read` with `includeLayers` returned the effective `web_search`, its origin and every layer on all four.
   amicus does not do that yet: the server answers only while stdin stays open, which amicus's runner does not support, and it is a full app-server start in the user's `CODEX_HOME`.
+  The probe takes neither `--profile` nor `--ignore-user-config`, while `codex exec` bootstraps its cloud policy with both (`exec/src/lib.rs` at rust-v0.180.0), so a run with either can load another policy than the one checked; that is read from source, not observed, and disclosed.
   On a new minor, repeat the requirements cases, with the unpinned run as the positive control.
   The key does not beat a later `-c` of the same key, which is why `AMICUS_CODEX_EXTRA_ARGS` refuses it.
   What a catalog model in code mode is offered inside its `exec` tool was not read, and a model that needs a login to list was not captured.

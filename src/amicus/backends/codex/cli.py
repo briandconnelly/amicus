@@ -220,7 +220,7 @@ def _memories_pin_refusal() -> ClassifiedFailure:
         code=contract.FEATURE_PIN_OVERRIDDEN_CODE,
         detail=(
             "An administrator's codex requirements turn codex's memories feature on, which "
-            "overrides amicus's disable, so codex would load saved memories into the run. No "
+            "overrides amicus's disable, so codex could load saved memories into the run. No "
             "model call was made."
         ),
         details={"reason": contract.MEMORIES_REQUIRED_REASON},

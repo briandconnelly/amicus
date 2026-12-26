@@ -140,13 +140,13 @@ _PLUGIN_OWNED_FEATURE_REASONS: dict[str, str] = {
         "operator override cannot re-enable it"
     ),
     contract.MEMORIES_FEATURE: (
-        "amicus disables codex's memories feature on every model-bearing run so codex "
-        "loads no saved memories from earlier sessions into it; an operator override "
+        "amicus disables codex's memories feature on every model-bearing run to keep "
+        "saved memories from earlier sessions out of it; an operator override "
         "cannot re-enable the feature"
     ),
     contract.MEMORY_TOOL_FEATURE: (
         "amicus disables codex's memories feature, under this legacy name too, on every "
-        "model-bearing run so codex loads no saved memories from earlier sessions into it; "
+        "model-bearing run to keep saved memories from earlier sessions out of it; "
         "an operator override cannot re-enable the feature"
     ),
 }

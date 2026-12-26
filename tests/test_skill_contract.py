@@ -1214,8 +1214,8 @@ _REFERENCE_CEILINGS: dict[str, int] = {
     # Raised from 17_500 for what to do when no client root lies outside the user's checkout,
     # where the worktree rule and the roots check left no valid path (review of #795).
     "reviewing-a-returned-diff.md": 18_000,
-    # Raised from 7_500: this route skips amicus's check for forced memories (#812).
-    "server-down-fallback.md": 7_600,
+    # Raised from 7_500: the managed layers that override this route's pins (#812).
+    "server-down-fallback.md": 7_800,
     "sync-vs-async.md": 13_500,
 }
 

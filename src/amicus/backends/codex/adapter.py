@@ -49,8 +49,8 @@ class CodexBackend:
         self._config = config
         self._binary = binary
         self._help_probe = help_probe
-        # The managed-requirements check of the approval pin (#672); the plugin factory
-        # turns it on, and only a direct construction in a test leaves it off.
+        # The managed-requirements check of the approval (#672) and memories (#812) pins; the plugin
+        # factory turns it on, and only a direct construction in a test leaves it off.
         self._check_managed_requirements = check_managed_requirements
 
     # --- resolution the adapter and the classifier must agree on ----------------------------
@@ -163,8 +163,9 @@ class CodexBackend:
         return None
 
     async def _managed_requirements_refusal(self, request: RunRequest) -> ClassifiedFailure | None:
-        """Every codex run is model-bearing and carries the approval pin, so every run is
-        checked. A legacy release without the probe (codex 0.152-0.169) runs as before: the
+        """Every codex run is model-bearing and carries the approval and memories pins, so
+        every run is checked.
+        A legacy release without the probe (codex 0.152-0.169) runs as before: the
         disclosure names that gap. An unresolved binary is left to backend_not_found."""
         if not self._check_managed_requirements:
             return None

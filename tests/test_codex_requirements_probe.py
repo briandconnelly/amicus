@@ -491,18 +491,20 @@ async def test_a_cli_older_than_the_probe_runs_unchecked(make_app, tmp_path, pro
     assert not (tmp_path / "probe.jsonl").exists()
 
 
-def test_the_disclosure_names_the_check_and_both_gaps():
+def test_the_disclosure_names_the_check_and_every_gap():
     fact = contract.APPROVAL_POLICY_FACT
-    assert "amicus does not detect that." not in fact.split("Two gaps remain")[0]
+    assert "amicus does not detect that." not in fact.split("Three gaps remain")[0]
+    assert contract.REQUIREMENTS_PROBE_CONFIG_GAP in fact
     assert "0.170" in fact and "0.152 through 0.169" in fact and "managed_config.toml" in fact
     assert fact in contract.CONTRACT.readonly_honesty_statement
     assert "approval_pin_overridden" in codex_backend.LOCAL_CODES
 
 
-def test_the_memories_disclosure_names_the_check_and_both_gaps():
+def test_the_memories_disclosure_names_the_check_and_every_gap():
     fact = contract.MEMORIES_FACT
     assert "0.170" in fact and "0.152 through 0.169" in fact
     assert "managed_config.toml" in fact and "does not detect" in fact
+    assert contract.REQUIREMENTS_PROBE_CONFIG_GAP in fact
     assert "feature_pin_overridden" in codex_backend.LOCAL_CODES
 
 
