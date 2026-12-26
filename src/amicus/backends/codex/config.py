@@ -122,6 +122,11 @@ _PLUGIN_OWNED_FEATURE_REASONS: dict[str, str] = {
         "loads no saved memories from earlier sessions into it; an operator override "
         "cannot re-enable the feature"
     ),
+    contract.MEMORY_TOOL_FEATURE: (
+        "amicus disables codex's memories feature, under this legacy name too, on every "
+        "model-bearing run so codex loads no saved memories from earlier sessions into it; "
+        "an operator override cannot re-enable the feature"
+    ),
 }
 _FEATURES_NAMESPACE = "features"
 _DENIED_CONFIG_KEY_ROOTS = frozenset({"sandbox", "approval_policy", "shell_environment_policy"})

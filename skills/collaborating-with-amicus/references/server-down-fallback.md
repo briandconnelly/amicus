@@ -66,6 +66,7 @@ codex exec \
   --disable sleep_tool \
   --disable goals \
   --disable memories \
+  --disable memory_tool \
   -c 'approval_policy="never"' \
   -c 'web_search="disabled"' \
   --strict-config \
@@ -95,10 +96,9 @@ command is deliberately stricter than the default paid path, not a reproduction 
 
 `--disable sleep_tool` is spend hygiene, not a guarantee: it removes a native sleep of up to
 12 hours, and no server deadline bounds this route. `--disable goals` is
-the same: it removes codex's goal tools, whose active goal can start another turn after the
-answer. `--disable memories` and the `web_search`
-pin, added since and accepted on 0.180.0 but not run end to end, turn off memory loading and
-built-in web search.
+the same: its goal tools can start another turn after the answer. The memory disables and
+the `web_search` pin, added since and accepted on 0.180.0 but not run end to end, turn off
+memory loading and built-in web search.
 
 **Verification status of this command.** Every flag was checked against `codex exec --help` on
 codex-cli 0.174.0 with a negative control, and the full command was run end to end once on that

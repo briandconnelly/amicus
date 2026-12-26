@@ -30,7 +30,13 @@ def test_forbidden_phrases_exclude_sibling_names_but_ban_the_mechanisms_amicus_l
 
 
 def test_disabled_features_are_ordered_and_always_send():
-    assert c.MODEL_RUN_DISABLED_FEATURES == ("remote_plugin", "sleep_tool", "goals", "memories")
+    assert c.MODEL_RUN_DISABLED_FEATURES == (
+        "remote_plugin",
+        "sleep_tool",
+        "goals",
+        "memories",
+        "memory_tool",
+    )
     assert c.DISABLE_FEATURE_FLAG in c.ALWAYS_SEND_FLAGS
     assert c.STRICT_CONFIG_FLAG in c.ALWAYS_SEND_FLAGS
     assert not set(c.ALWAYS_SEND_FLAGS) & set(c.HELP_GATED_FLAGS)

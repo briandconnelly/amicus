@@ -96,7 +96,8 @@ def _exec(argv: list[str], stdin: str) -> int:
     disabled = _values(argv, "--disable")
     rejected = set(_SPEC.get("reject_features", []))
     for feature in disabled:
-        if feature not in features or feature in rejected:
+        # A legacy alias is accepted where the feature it names is listed, as codex does.
+        if {"memory_tool": "memories"}.get(feature, feature) not in features or feature in rejected:
             print(f"Error: Unknown feature flag: {feature}", file=sys.stderr)
             return 1
     if _SPEC.get("no_request"):

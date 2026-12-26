@@ -60,7 +60,7 @@ def test_build_core_and_ordering():
     assert cmd[cmd.index("--output-last-message") + 1] == "/TMP/last.txt"
     assert "--ephemeral" in cmd and cmd[cmd.index("--model") + 1] == "gpt-5.4"
     assert cmd[-1] == contract.STDIN_PROMPT and dropped == []
-    assert _disabled(cmd) == ["remote_plugin", "sleep_tool", "goals", "memories"]
+    assert _disabled(cmd) == ["remote_plugin", "sleep_tool", "goals", "memories", "memory_tool"]
     # The approval pin (#650) rides every model-bearing run, so even a default consult is
     # strict, and it precedes any operator token.
     pin = f"{contract.APPROVAL_POLICY_CONFIG_KEY}={contract.APPROVAL_POLICY_PINNED_VALUE}"
@@ -81,7 +81,7 @@ def test_workspace_write_pins_exactly(sandbox, isolation):
         assert len(pairs) == (1 if sandbox == "workspace-write" else 0)
     assert cmd.count(contract.STRICT_CONFIG_FLAG) == 1  # the approval pin arms it always
     assert 'approval_policy="never"' in cmd
-    assert _disabled(cmd) == ["remote_plugin", "sleep_tool", "goals", "memories"]
+    assert _disabled(cmd) == ["remote_plugin", "sleep_tool", "goals", "memories", "memory_tool"]
     if isolation == "ignore-rules":
         assert "--ignore-user-config" in cmd and "--ignore-rules" in cmd
 

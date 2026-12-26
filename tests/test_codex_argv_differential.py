@@ -24,7 +24,7 @@ from amicus.sdk.backend.protocol import RunRequest
 SIBLING_HOST = "Claude Code"
 # Features amicus disables that the captured sibling argv does not; each must appear exactly
 # once, straight after the sibling's own disables, and is then compared away.
-AMICUS_ONLY_DISABLED_FEATURES = ("goals", "memories")
+AMICUS_ONLY_DISABLED_FEATURES = ("goals", "memories", "memory_tool")
 
 
 def _strip_amicus_only_disables(argv: list[str]) -> list[str]:

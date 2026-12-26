@@ -189,7 +189,7 @@ def test_the_old_binary_gets_only_the_disables_it_lists(tmp_path, capsys):
             for e in _exec_runs(path)
         }
 
-    assert disables(log_old) == {(), ("remote_plugin", "goals", "memories")}
+    assert disables(log_old) == {(), ("remote_plugin", "goals", "memories", "memory_tool")}
     assert disables(log_new) == {(), codex_contract.MODEL_RUN_DISABLED_FEATURES}
 
 

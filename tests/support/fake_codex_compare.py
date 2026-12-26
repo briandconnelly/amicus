@@ -136,7 +136,9 @@ def _exec(args: list[str]) -> int:
         i += 2
     features = _SPEC.get("features", _FEATURES)
     for name in disabled:
-        if name not in features and not _SPEC.get("accept_unknown_feature"):
+        # A legacy alias is accepted where the feature it names is listed, as codex does.
+        listed = {"memory_tool": "memories"}.get(name, name) in features
+        if not listed and not _SPEC.get("accept_unknown_feature"):
             return _fail(f"Error: Unknown feature flag: {name}\n")
     for key, _raw in overrides:
         # codex 0.180: one line per migrating key, ahead of any config error.

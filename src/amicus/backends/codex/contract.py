@@ -104,6 +104,17 @@ VALID_SANDBOXES = (SANDBOX_READ_ONLY, SANDBOX_WORKSPACE_WRITE, SANDBOX_DANGER_FU
 # with `--disable memories` it did not, and no version warns about that flag (a loopback
 # fake Responses server, logged out, 2026-12-25). 0.180's `--no-read-memories` does the same
 # on that release alone, so the feature is disabled instead and nothing is version-gated.
+# `memory_tool` is codex's legacy alias for the same feature (`features/src/legacy.rs` at
+# rust-v0.180.0) and is applied after it: with `memory_tool = true` in the user's config, or
+# `--enable memory_tool` from the operator, the marker was back in the request on all three
+# releases despite `--disable memories`. `--disable memory_tool` beside it removed the marker
+# against the alias, the feature, both with `memories.use_memories = true`, and an operator's
+# `--enable memory_tool` or `-c features.memory_tool=true` after it (same probe, same day).
+# `features list` does not show an alias, so a consumer that asks what a binary supports
+# reads FEATURE_ALIASES. Neither disable reaches a layer codex ranks above the command line:
+# a legacy managed_config.toml, MDM, or a requirements file that pins a feature
+# (`config/src/loader/README.md`, `core/src/config/managed_features.rs` at rust-v0.180.0).
+# Those need root or device management to create and were not observed.
 # `--disable X` == `-c features.X=false`, wins over any `--enable` in either order, and an
 # unknown feature name fails loud as `Error: Unknown feature flag` (classified
 # cli_contract_changed). One `--disable` per entry, in this order, emitted before operator
@@ -113,12 +124,17 @@ REMOTE_PLUGIN_FEATURE = "remote_plugin"
 SLEEP_TOOL_FEATURE = "sleep_tool"
 GOALS_FEATURE = "goals"
 MEMORIES_FEATURE = "memories"
+MEMORY_TOOL_FEATURE = "memory_tool"
 MODEL_RUN_DISABLED_FEATURES: tuple[str, ...] = (
     REMOTE_PLUGIN_FEATURE,
     SLEEP_TOOL_FEATURE,
     GOALS_FEATURE,
     MEMORIES_FEATURE,
+    MEMORY_TOOL_FEATURE,
 )
+# A legacy name codex accepts for another feature: absent from `features list`, accepted by
+# `--disable`, and it fails loud as an unknown feature flag if a release retires it.
+FEATURE_ALIASES: dict[str, str] = {MEMORY_TOOL_FEATURE: MEMORIES_FEATURE}
 
 # --- Implicit Codex context (disclosed on every egress carrier) ---------------------
 SKILLS_DISCOVERY_FACT = (
@@ -137,14 +153,18 @@ SKILLS_DISCOVERY_FACT_FULL = f"{SKILLS_DISCOVERY_FACT} {SKILLS_ISOLATION_NOTE}"
 MEMORIES_FACT = (
     "amicus disables Codex's memories feature on every run, so Codex does not load saved "
     "memories into a run even where your Codex config enables them; the memory files stay "
-    "readable like any other file."
+    "readable like any other file. A layer Codex ranks above the command line (a legacy "
+    "managed_config.toml, MDM, or managed requirements that pin the feature on) can "
+    "re-enable memories, which amicus does not detect."
 )
 IMPLICIT_CONTEXT_DISCLOSURE = f"{SKILLS_DISCOVERY_FACT_FULL} {SKILL_BODY_FACT} {MEMORIES_FACT}"
 
 # --- Built-in web search (pinned off, #805) ---------------------------------------------
 WEB_SEARCH_FACT = (
     "amicus sets Codex's built-in web search to disabled on every run, over your Codex "
-    "config and AMICUS_CODEX_EXTRA_ARGS; that covers the built-in search tool only."
+    "config and AMICUS_CODEX_EXTRA_ARGS; that covers the built-in search tool only. A "
+    "legacy managed_config.toml or MDM layer, which Codex ranks above the command line, "
+    "can set another search mode, which amicus does not detect."
 )
 
 # --- Read scope: the sandbox bounds writes, not reads ------------------------------
