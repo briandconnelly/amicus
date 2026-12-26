@@ -1,6 +1,6 @@
-"""The managed-requirements check of codex's approval pin (#672), spend-free: the parser, the
-probe against the fake codex, the legacy-version waiver, and an MCP call that is refused
-before exec."""
+"""The managed-requirements check of codex's approval (#672) and memories (#812) pins,
+spend-free: the parser, the probe against the fake codex, the legacy-version waiver, and an
+MCP call that is refused before exec."""
 
 from __future__ import annotations
 
@@ -18,49 +18,93 @@ from amicus.registry import BackendRegistry
 _ALLOWS_ONLY_ON_REQUEST = json.dumps(
     {
         "appServerVersion": "0.177.4",
-        "configRequirements": {"requirements": {"allowedApprovalPolicies": ["on-request"]}},
+        "configRequirements": {
+            "requirements": {
+                "allowedApprovalPolicies": ["on-request"],
+                "featureRequirements": None,
+            }
+        },
     }
 )
 _ALLOWS_NEVER = json.dumps(
     {
         "appServerVersion": "0.177.4",
         "configRequirements": {
-            "requirements": {"allowedApprovalPolicies": ["on-request", "never"]}
+            "requirements": {
+                "allowedApprovalPolicies": ["on-request", "never"],
+                "featureRequirements": None,
+            }
         },
     }
 )
 
 
+def _pinned(features: object, approvals: object = None) -> str:
+    """The shape codex 0.170.0, 0.171.0, 0.179.0 and 0.180.0 printed for a root-owned
+    /etc/codex/requirements.toml (#812), reduced to the keys amicus reads and one it ignores."""
+    return json.dumps(
+        {
+            "appServerVersion": "0.180.0",
+            "configRequirements": {
+                "requirements": {
+                    "allowedApprovalPolicies": approvals,
+                    "allowedWebSearchModes": ["live", "disabled"],
+                    "featureRequirements": features,
+                }
+            },
+        }
+    )
+
+
+_FORCES_MEMORIES = _pinned({"memories": True})
+
+
 # --- the parser ------------------------------------------------------------------------------
+
+
+def _reqs(approvals=None, memories=False):
+    return contract.ManagedRequirements(
+        allowed_approval_policies=approvals, forces_memories=memories
+    )
 
 
 @pytest.mark.parametrize(
     ("stdout", "expected"),
     [
-        ('{"configRequirements": {"requirements": null}}', ("ok", None)),
-        (
-            '{"configRequirements": {"requirements": {"allowedApprovalPolicies": null}}}',
-            ("ok", None),
-        ),
-        (_ALLOWS_ONLY_ON_REQUEST, ("ok", ["on-request"])),
-        (_ALLOWS_NEVER, ("ok", ["on-request", "never"])),
+        ('{"configRequirements": {"requirements": null}}', _reqs()),
+        (_pinned(None), _reqs()),
+        (_ALLOWS_ONLY_ON_REQUEST, _reqs(["on-request"])),
+        (_ALLOWS_NEVER, _reqs(["on-request", "never"])),
+        # Memories, as observed: either name forces the feature, and where both are pinned
+        # codex takes `memory_tool`, whichever way it points.
+        (_pinned({}), _reqs()),
+        (_pinned({"memories": True}), _reqs(memories=True)),
+        (_pinned({"memory_tool": True}), _reqs(memories=True)),
+        (_pinned({"memories": False}), _reqs()),
+        (_pinned({"memories": True, "memory_tool": False}), _reqs()),
+        (_pinned({"memories": False, "memory_tool": True}), _reqs(memories=True)),
+        # Another feature's pin is not this check's business, whatever its shape.
+        (_pinned({"goals": True, "other": "x"}), _reqs()),
         # A key that is missing is not the same as a key that is null.
-        ("{}", ("malformed", None)),
-        ('{"configRequirements": {}}', ("malformed", None)),
-        ('{"configRequirements": {"requirements": {}}}', ("malformed", None)),
-        (
-            '{"configRequirements": {"requirements": {"allowedApprovalPolicies": "never"}}}',
-            ("malformed", None),
-        ),
-        ('{"error": {"message": "cloud policy unavailable"}}', ("malformed", None)),
-        ("not json", ("malformed", None)),
-        ("[]", ("malformed", None)),
+        ("{}", None),
+        ('{"configRequirements": {}}', None),
+        ('{"configRequirements": {"requirements": {}}}', None),
+        ('{"configRequirements": {"requirements": {"allowedApprovalPolicies": null}}}', None),
+        ('{"configRequirements": {"requirements": {"featureRequirements": null}}}', None),
+        (_pinned(None, approvals="never"), None),
+        (_pinned(["memories"]), None),
+        (_pinned({"memories": "true"}), None),
+        (_pinned({"memories": 1}), None),
+        (_pinned({"memories": None, "memory_tool": False}), None),
+        ('{"error": {"message": "cloud policy unavailable"}}', None),
+        ("not json", None),
+        ("[]", None),
         # Deeply nested, yet well inside the capture bound: RecursionError, not a crash.
-        ("[" * 100_000 + "]" * 100_000, ("malformed", None)),
+        ("[" * 100_000 + "]" * 100_000, None),
     ],
 )
-def test_parse_allowed_approval_policies(stdout, expected):
-    assert contract.parse_allowed_approval_policies(stdout) == expected
+def test_parse_managed_requirements(stdout, expected):
+    assert contract.parse_managed_requirements(stdout) == expected
 
 
 def test_probe_forwards_operator_config_and_feature_overrides_but_not_profiles():
@@ -102,7 +146,7 @@ def probe_env(monkeypatch, tmp_path):
 
 
 async def _check(fake_codex, tmp_path):
-    return await cli.check_approval_requirements(
+    return await cli.check_managed_requirements(
         str(fake_codex), cwd=str(tmp_path), env=dict(os.environ)
     )
 
@@ -129,6 +173,32 @@ async def test_an_allowlist_without_never_is_refused(fake_codex, tmp_path, probe
     assert failure.details == {"reason": "disallowed"}
     assert '"on-request"' in failure.detail
     assert "No model call was made." in failure.detail
+
+
+@pytest.mark.parametrize("key", ["memories", "memory_tool"])
+async def test_requirements_that_force_memories_are_refused(fake_codex, tmp_path, probe_env, key):
+    """#812: codex applies the requirement over `--disable memories --disable memory_tool`."""
+    probe_env.setenv("FAKE_CODEX_STARTUP_CONFIG", _pinned({key: True}, approvals=["never"]))
+    failure = await _check(fake_codex, tmp_path)
+    assert failure is not None
+    assert failure.code == "feature_pin_overridden"
+    assert failure.details == {"reason": "memories_required"}
+    assert "memories" in failure.detail and "No model call was made." in failure.detail
+
+
+async def test_requirements_that_leave_the_pins_alone_pass(fake_codex, tmp_path, probe_env):
+    # Live search in the allowlist does not matter: codex always allows `disabled` too.
+    probe_env.setenv("FAKE_CODEX_STARTUP_CONFIG", _pinned({"memories": False, "goals": True}))
+    assert await _check(fake_codex, tmp_path) is None
+
+
+async def test_the_approval_conflict_is_reported_first(fake_codex, tmp_path, probe_env):
+    probe_env.setenv(
+        "FAKE_CODEX_STARTUP_CONFIG", _pinned({"memories": True}, approvals=["on-request"])
+    )
+    failure = await _check(fake_codex, tmp_path)
+    assert failure is not None and failure.code == "approval_pin_overridden"
+    assert failure.details == {"reason": "disallowed"}
 
 
 @pytest.mark.parametrize(
@@ -255,7 +325,7 @@ async def test_a_probe_that_times_out_fails_closed(fake_codex, tmp_path, probe_e
 async def test_a_probe_that_cannot_start_fails_closed(tmp_path):
     # The run resolves its binary again, so a probe that could not start is never success.
     missing = tmp_path / "no-such-codex"
-    failure = await cli.check_approval_requirements(str(missing), cwd=str(tmp_path), env={})
+    failure = await cli.check_managed_requirements(str(missing), cwd=str(tmp_path), env={})
     assert failure is not None
     assert failure.details == {"reason": "probe_failed"}
 
@@ -291,7 +361,7 @@ async def test_a_failed_spawn_of_a_real_binary_fails_closed(fake_codex, tmp_path
         return runtime.CommandRun("", runtime.BINARY_NOT_FOUND, 127, 0, False)
 
     monkeypatch.setattr(runtime, "run_async", spawn_failed)
-    failure = await cli.check_approval_requirements(str(fake_codex), cwd=str(tmp_path), env={})
+    failure = await cli.check_managed_requirements(str(fake_codex), cwd=str(tmp_path), env={})
     assert failure is not None
     assert failure.details == {"reason": "probe_failed"}
 
@@ -347,6 +417,46 @@ async def test_a_disallowed_pin_is_refused_before_exec(make_app, tmp_path, probe
     assert not (tmp_path / "prompt.txt").exists()
 
 
+async def test_forced_memories_are_refused_before_exec(make_app, tmp_path, probe_env):
+    from amicus.tools.discovery import TOOL_DETAILS
+
+    probe_env.setenv("FAKE_CODEX_STARTUP_CONFIG", _FORCES_MEMORIES)
+    app = make_app()
+    result = await _consult(app, tmp_path)
+    async with Client(app) as c:
+        preview = await c.call_tool(
+            "amicus_consult_dry_run",
+            {"backend": "codex", "question": "why?", "workspace_root": str(tmp_path)},
+            raise_on_error=False,
+        )
+        started = await c.call_tool(
+            "amicus_consult_async",
+            {"backend": "codex", "question": "why?", "workspace_root": str(tmp_path)},
+        )
+        stored = await c.call_tool(
+            "amicus_job_result",
+            {
+                "job_id": started.structured_content["job_id"],
+                "workspace_root": str(tmp_path),
+                "wait_seconds": 30,
+            },
+            raise_on_error=False,
+        )
+    for tool, got in (
+        ("amicus_consult", result),
+        ("amicus_consult_dry_run", preview),
+        ("amicus_job_result", stored),
+    ):
+        assert got.is_error, tool
+        error = got.structured_content["error"]
+        assert error["code"] == "feature_pin_overridden", tool
+        assert error["details"]["reason"] == "memories_required"
+        assert error["repair"]["next_step"] == "correct_config"
+        assert error["code"] in TOOL_DETAILS[tool]["error_codes"], tool
+    assert _exec_lines(tmp_path) == []
+    assert not (tmp_path / "prompt.txt").exists()
+
+
 async def test_a_config_the_probe_cannot_load_is_refused_before_exec(make_app, tmp_path, probe_env):
     probe_env.setenv("FAKE_CODEX_STARTUP_CONFIG", _config_load_failure())
     probe_env.setenv("FAKE_CODEX_STARTUP_EXIT", "1")
@@ -381,12 +491,21 @@ async def test_a_cli_older_than_the_probe_runs_unchecked(make_app, tmp_path, pro
     assert not (tmp_path / "probe.jsonl").exists()
 
 
-def test_the_disclosure_names_the_check_and_both_gaps():
+def test_the_disclosure_names_the_check_and_every_gap():
     fact = contract.APPROVAL_POLICY_FACT
-    assert "amicus does not detect that." not in fact.split("Two gaps remain")[0]
+    assert "amicus does not detect that." not in fact.split("Three gaps remain")[0]
+    assert contract.REQUIREMENTS_PROBE_CONFIG_GAP in fact
     assert "0.170" in fact and "0.152 through 0.169" in fact and "managed_config.toml" in fact
     assert fact in contract.CONTRACT.readonly_honesty_statement
     assert "approval_pin_overridden" in codex_backend.LOCAL_CODES
+
+
+def test_the_memories_disclosure_names_the_check_and_every_gap():
+    fact = contract.MEMORIES_FACT
+    assert "0.170" in fact and "0.152 through 0.169" in fact
+    assert "managed_config.toml" in fact and "does not detect" in fact
+    assert contract.REQUIREMENTS_PROBE_CONFIG_GAP in fact
+    assert "feature_pin_overridden" in codex_backend.LOCAL_CODES
 
 
 async def test_an_unreadable_version_still_probes(make_app, tmp_path, probe_env):

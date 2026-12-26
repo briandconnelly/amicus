@@ -196,8 +196,11 @@ refuses at startup, or `CODEX_HOME` is a relative path; pi — `PI_CODING_AGENT_
 relative path; zero spend on either, and
 the repair says which fix applies), `approval_pin_overridden` (codex 0.170 and later — the
 administrator's managed requirements disallow the `approval_policy=never` pin, or could not be
-read to confirm it; zero spend, and `details.reason` is `disallowed`, `probe_failed`,
+read to confirm amicus's pins; zero spend, and `details.reason` is `disallowed`, `probe_failed`,
 `probe_timeout` or `probe_malformed`; report it rather than retrying on a timer),
+`feature_pin_overridden` (codex 0.170 and later — those requirements turn on the memories feature
+amicus disables; `details.reason` is `memories_required`; zero spend, and only the administrator
+can lift it),
 `budget_exceeded` (claude, pi), and
 `claude_permission_error`, `api_key_invalid`, `api_key_missing` (claude). `budget_exceeded` is
 the one to read carefully: the best-effort spend threshold stopped the run, and it **may already

@@ -60,6 +60,9 @@ LOCAL_CODES = frozenset(
         # Codex-local (#672): codex's managed requirements disallow the approval_policy=never
         # pin, or could not be read to confirm it; refused pre-spend.
         "approval_pin_overridden",
+        # Codex-local (#812): codex's managed requirements turn on a feature amicus disables
+        # (memories); refused pre-spend.
+        "feature_pin_overridden",
         # Claude-local (M4), all preserved verbatim: the best-effort spend threshold stopped
         # the run (a failure envelope on either exit code; MAY have spent, past the threshold) ...
         "budget_exceeded",
@@ -99,6 +102,7 @@ ErrorCode = Literal[
     "empty_response",
     "export_failed",
     "extra_args_rejected",
+    "feature_pin_overridden",
     "feature_unsupported",
     "git_unavailable",
     "idempotency_conflict",

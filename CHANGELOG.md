@@ -50,9 +50,23 @@ per-change, as its own lead says.
   backend's implicit context and egress. On codex-cli 0.152.0, 0.179.0 and 0.180.0, a
   zero-spend capture of the request a run sends showed no memory text and no search tool with
   the pins, against each of those ways of enabling them; what a code-mode model is offered
-  inside its `exec` tool was not read. A layer codex ranks above the command line (a legacy
-  `managed_config.toml`, MDM, or managed requirements that pin the feature) can override
-  either pin, which amicus does not detect and now discloses. The memory files themselves stay readable like any other file (#805).
+  inside its `exec` tool was not read. A legacy `managed_config.toml`, from a
+  file or MDM, ranks above the command line and can override either pin, which amicus does not
+  detect and now discloses; for managed requirements, see the next entry. The memory files themselves stay readable like any other file (#805).
+- **Breaking:** on codex 0.170 and later, a run is refused before spending as the new
+  `feature_pin_overridden`, with `details.reason: memories_required`, when the administrator's
+  managed requirements leave codex's memories feature on, because that overrides the disables
+  above. The feature has two names there, `memories` and `memory_tool`, and `memory_tool` wins
+  where both are pinned. Requirements that also disallow `approval_policy = "never"` are still
+  reported as `approval_pin_overridden`, whose repair now says what to do when the requirements
+  could not be read. The override was observed on 0.152.0, 0.170.0, 0.171.0, 0.179.0 and
+  0.180.0, and the probe that reveals it on all of those but 0.152.0, as root in a container,
+  logged out and against a fake server. codex 0.152 through 0.169 cannot report its
+  requirements, so a run there is not checked. Requirements cannot override the web-search pin:
+  codex adds `disabled` to every list of allowed modes. `amicus_backends` also discloses that a
+  run with `isolation: ignore-config` or an operator profile can resolve a different cloud
+  policy from the one amicus checked. `RESULT_FORMAT` moves to 15, because a stored job result
+  can carry the new code (#812).
 - The codex backend sends a reasoning effort as `--effort=<value>` where the installed codex's
   `exec --help` declares that flag (0.180 and later), and as `-c model_reasoning_effort`, as
   before, everywhere else, including when the help could not be read. On 0.180 a run whose
@@ -88,7 +102,7 @@ per-change, as its own lead says.
   that would start codex reports the same refusal, and the dry-run tools' `error_codes` rows on `amicus_capabilities` list it. The
   message no longer repeats a stray word that is not a flag, or text attached to a short flag,
   since either can be a value (#811).
-- The fingerprint moves to `amicus/0.1/schema-109`.
+- The fingerprint moves to `amicus/0.1/schema-110`.
 - pi 1.12 is a supported version, so `amicus_backends` no longer warns on it unless
   `AMICUS_PI_SUPPORTED_VERSIONS` is set to a list without it.
   `docs/pi-help/1.12.0/` records its `--help`, which is unchanged from 1.11.0. The live suite

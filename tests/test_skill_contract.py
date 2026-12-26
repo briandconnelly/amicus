@@ -1205,15 +1205,17 @@ _REFERENCE_CEILINGS: dict[str, int] = {
     # and catalog rules bind for a candidate on any harness, so they moved back here.
     "choosing-a-backend.md": 20_000,
     "independent-attempt.md": 7_000,
-    # Raised from 16_000 for `extra_args_rejected`, which a dry run can now return (#811).
-    "options-and-errors.md": 16_300,
+    # Raised from 16_000 for `extra_args_rejected`, which a dry run can now return (#811),
+    # and from 16_300 for `feature_pin_overridden` (#812).
+    "options-and-errors.md": 16_500,
     "pi-routes-and-models.md": 13_500,
     "reading-results.md": 20_500,
     "review-revise.md": 4_000,
     # Raised from 17_500 for what to do when no client root lies outside the user's checkout,
     # where the worktree rule and the roots check left no valid path (review of #795).
     "reviewing-a-returned-diff.md": 18_000,
-    "server-down-fallback.md": 7_500,
+    # Raised from 7_500: the managed layers that override this route's pins (#812).
+    "server-down-fallback.md": 7_800,
     "sync-vs-async.md": 13_500,
 }
 
