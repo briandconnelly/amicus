@@ -203,6 +203,8 @@ class ExtraArgs:
         passes on and must not repeat (#806)."""
         pairs = zip(self.tokens[::2], self.tokens[1::2], strict=True)
         values = {value for flag, value in pairs if flag in self.setting_flags}
+        # As written and trimmed: a diagnostic may quote either.
+        values |= {value.strip() for value in values}
         return tuple(sorted(values, key=len, reverse=True))
 
     def owns_profile_file(self, path: str | None) -> bool:
@@ -297,6 +299,10 @@ def _unsupported_argument(tok: str) -> str:
 def _setting_flag_refusal(flag: str, value: str, seen: list[str]) -> str | None:
     if not value.strip():
         return f"{flag} requires a non-empty value"
+    if any(ord(ch) < 0x20 or 0x7F <= ord(ch) <= 0x9F for ch in value):
+        # codex quotes a value it refuses, and that diagnostic is read line by line: a
+        # value with a line break in it could not be told from the lines around it.
+        return f"{flag} value contains a control character"
     if flag in seen:
         return f"{flag} is given more than once, which codex refuses"
     return None

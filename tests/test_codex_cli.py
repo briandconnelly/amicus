@@ -723,6 +723,13 @@ def test_an_unrecognised_diagnostic_does_not_repeat_a_setting_value():
     assert "marker123 " not in _classify(run, extra_args=ea, sanitize=lambda t: t).detail
     assert "marker123 (" in _classify(run).detail
     assert cc.ExtraArgs().setting_values() == ()
+    # A value that ends in a space, quoted at the end of the text, where a trim would have
+    # taken the space before the mask looked for it; and quoted without it.
+    spaced = cc.parse_extra_args("--service-tier 'marker123 '")
+    assert spaced.setting_values() == ("marker123 ", "marker123")
+    for text in ("error: unsupported service tier marker123 \n", "error: tier marker123\n"):
+        out = _classify(CommandRun("", text, 1, 1, False), extra_args=spaced)
+        assert out.code == "nonzero_exit" and "marker123" not in out.detail, text
 
 
 def test_a_rejected_approval_pin_is_amicus_drift_but_a_retired_user_value_is_not():

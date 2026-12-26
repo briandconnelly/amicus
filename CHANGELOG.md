@@ -28,7 +28,7 @@ per-change, as its own lead says.
   in either `--flag value` or `--flag=value` form. A codex older than 0.180 refuses them, and
   the run fails as `extra_args_rejected` naming the flag and saying so; amicus neither drops
   the setting nor rewrites it as a `-c` key. A flag given twice, or beside the key it replaces,
-  is refused when the variable is read. `--effort` and `--model` are refused as reserved, like
+  or with a control character in its value, is refused when the variable is read. `--effort` and `--model` are refused as reserved, like
   their keys, and the other new flags (`--web-search`, the memory flags, `--subagents`,
   `--approvals-reviewer`) are not admitted. A refusal of an argument amicus does not admit no
   longer repeats the text after its `=`, and a codex diagnostic amicus does not recognise is

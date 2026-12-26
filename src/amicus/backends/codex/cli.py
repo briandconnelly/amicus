@@ -622,7 +622,8 @@ def classify_failure(
             detail="codex hit a usage/rate limit.",
             retry_after_ms=retry_after,
         )
-    raw = _mask_setting_values(extra_args, (event_error or run.stderr or diagnostics).strip())
+    # Masked before it is trimmed: a value may end in a space the trim would take first.
+    raw = _mask_setting_values(extra_args, event_error or run.stderr or diagnostics).strip()
     detail = (sanitize(raw) if sanitize is not None else redaction.sanitize_echo_prose(raw))[:300]
     message = f"codex exited {run.exit_code}: {detail}"
     if run.capture_failed:
