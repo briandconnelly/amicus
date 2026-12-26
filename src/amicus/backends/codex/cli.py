@@ -550,15 +550,17 @@ def classify_failure(
             extra=extra_args,
             plugin_config_keys=plugin_config_keys,
         )
-    if contract.is_auth_failure(run.stderr, diagnostics, event_error):
-        return ClassifiedFailure(code="codex_auth_required", detail="codex is not authenticated.")
     if reasoning_effort is not None and contract.is_effort_flag_value_rejection(run.stderr):
-        # clap names the flag, which only amicus sends, so the value is the caller's.
+        # clap names the flag, which only amicus sends, so the value is the caller's. Before
+        # the auth matcher, which reads the whole text: clap quotes the value, and a value
+        # can spell anything, `unauthorized` included.
         return ClassifiedFailure(
             code="invalid_reasoning_effort",
             detail="codex rejected the requested reasoning_effort before starting a run.",
             details={"field": "reasoning_effort"},
         )
+    if contract.is_auth_failure(run.stderr, diagnostics, event_error):
+        return ClassifiedFailure(code="codex_auth_required", detail="codex is not authenticated.")
     if contract.is_contract_drift(run.stderr, diagnostics, event_error):
         matched = _extra_args_drift_match(extra_args, run.stderr, diagnostics, event_error)
         if matched is not None and contract.is_reasoning_effort_rejection(*matched):
