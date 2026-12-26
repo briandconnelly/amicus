@@ -158,3 +158,51 @@ def test_a_timed_out_probe_fails_open_rather_than_reading_its_marker_as_help(mon
     monkeypatch.setattr(runtime, "run_sync_capture", fake)
     fs = _probe().flag_support()
     assert not fs.help_parsed and preflight.is_supported("--model", fs)
+
+
+# clap's layout, as codex prints it: rows indented by two or six columns, each description on
+# the line below at ten. `--effort` is declared once and mentioned in another's description.
+CLAP_HELP = """Usage: fakecli exec [OPTIONS] [PROMPT]
+
+Options:
+  -c, --config <key=value>
+          Deprecated. Prefer a dedicated flag such as --verbosity
+
+      --effort <LEVEL>
+          Reasoning effort for the conversation
+
+      --remote <ADDR>
+          Use --model and --effort to update those defaults
+
+  -m, --model <MODEL>
+          Model the agent should use
+"""
+
+
+def test_parse_declared_reads_option_rows_and_not_descriptions():
+    declared = preflight.parse_declared(CLAP_HELP)
+    assert declared == {"--config", "--effort", "--remote", "--model"}
+    # Control: the tolerant reader does take the mention.
+    assert "--verbosity" in preflight.parse_supported(CLAP_HELP)
+    assert "--verbosity" not in declared
+    # A one-line layout, description beside the flag, declares its flags too.
+    assert preflight.parse_declared(HELP_TEXT) == {"--prompt", "--output-format", "--model"}
+    assert preflight.parse_declared("") == frozenset()
+
+
+def test_is_declared_fails_closed_where_is_supported_fails_open(monkeypatch):
+    _stub_run(monkeypatch, stdout=CLAP_HELP)
+    parsed = _probe().flag_support()
+    assert parsed.declared == preflight.parse_declared(CLAP_HELP)
+    assert preflight.is_declared("--effort", parsed)
+    # Mentioned, not declared: supported by the tolerant reading, never declared.
+    assert preflight.is_supported("--verbosity", parsed)
+    assert not preflight.is_declared("--verbosity", parsed)
+    _stub_run(monkeypatch, missing=True)
+    unknown = _probe().flag_support()
+    assert not unknown.help_parsed
+    assert preflight.is_supported("--effort", unknown)
+    assert not preflight.is_declared("--effort", unknown)
+    # A FlagSupport built without the field declares nothing.
+    bare = preflight.FlagSupport(supported=frozenset({"--effort"}), help_parsed=True)
+    assert not preflight.is_declared("--effort", bare)

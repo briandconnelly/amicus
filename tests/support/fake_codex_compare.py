@@ -7,7 +7,9 @@ beside itself instead (`codex` reads `codex.json`), which a test writes:
 
     version          what `--version` reports (default 0.163.0)
     commands         subcommand names `--help` lists
-    exec_flags       extra option rows for `exec --help`
+    exec_flags       extra option rows for `exec --help`, such as `--effort <LEVEL>`; a
+                     run accepts each as one `--flag=value` token
+    reject_flags     flags of `exec_flags` a run rejects all the same
     features         {name: [stage, default]} for `features list`
     logged_in        `login status` reports a ChatGPT login (default false)
     login_status     replaces `login status` outright: {"stdout", "stderr", "exit"}, or
@@ -109,8 +111,14 @@ def _exec(args: list[str]) -> int:
             ignore_user_config |= arg == "--ignore-user-config"
             i += 1
             continue
+        name = arg.partition("=")[0]
+        declared = {row.split()[0] for row in _SPEC.get("exec_flags", [])}
+        if "=" in arg and name in declared and name not in _SPEC.get("reject_flags", []):
+            i += 1
+            continue
         if arg not in _VALUE_FLAGS:
-            return _fail(f"error: unexpected argument '{arg}' found\n\nUsage: codex exec\n", 2)
+            shown = name if "=" in arg else arg
+            return _fail(f"error: unexpected argument '{shown}' found\n\nUsage: codex exec\n", 2)
         value = args[i + 1]
         if arg == "--sandbox" and value not in _SANDBOXES:
             return _fail(

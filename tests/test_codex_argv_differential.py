@@ -80,10 +80,27 @@ def _decode_di(argv: list[str]) -> tuple[list[str], str | None]:
     return out, value
 
 
+# Captured cases amicus deliberately no longer stages. The sibling sent an explicit empty
+# effort to codex, which every supported minor refuses at startup (`reasoning_effort must
+# not be empty`); amicus refuses it before spawning anything (#803). The capture is kept.
+REFUSED_BEFORE_STAGING = {"consult_empty_effort": "reasoning_effort is empty"}
+
+
 @pytest.mark.parametrize("case", sorted(cf.FIXTURE["argv"]))
 async def test_staged_argv_matches_the_sibling(pinned_codex_bin, monkeypatch, case):
     entry = cf.FIXTURE["argv"][case]
     req = entry["request"]
+    if case in REFUSED_BEFORE_STAGING:
+        assert req["reasoning_effort"] == "", "the capture is the empty-effort case"
+        assert 'model_reasoning_effort=""' in entry["argv"]
+        _, backend = cf.make_backend()
+        request = RunRequest(
+            kind=req["kind"], prompt="p", cwd="/repo", timeout_seconds=60, reasoning_effort=""
+        )
+        with pytest.raises(ValueError, match=REFUSED_BEFORE_STAGING[case]):
+            async with backend.prepare(request):
+                pass
+        return
     environ = {}
     if req.get("extra_args"):
         environ["AMICUS_CODEX_EXTRA_ARGS"] = " ".join(req["extra_args"])

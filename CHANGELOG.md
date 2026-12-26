@@ -28,6 +28,15 @@ per-change, as its own lead says.
 
 ### Changed
 
+- The codex backend sends a reasoning effort as `--effort=<value>` where the installed codex's
+  `exec --help` declares that flag (0.180 and later), and as `-c model_reasoning_effort`, as
+  before, everywhere else, including when the help could not be read. On 0.180 a run with an
+  effort no longer draws codex's deprecation warning for the key. An empty `reasoning_effort`
+  on a codex call, which every supported codex refused at startup, is now refused before codex
+  is started, as `invalid_reasoning_effort`. `scripts/check_backend_compat.py compare` gains a
+  probe that sends the pins on the carriers amicus selects from each binary's own help. The
+  backend's rejection of an unknown effort sent by the flag was not observed: the account's
+  usage limit refused the probe (#803).
 - **Surface:** `amicus_job_result`, `amicus_job_consume_result` and `amicus_job_export_diff`
   now publish `meta` as a required field of a delivered success, pointing at
   `amicus://result-meta` as every paid tool's own schema does. Every success already carried

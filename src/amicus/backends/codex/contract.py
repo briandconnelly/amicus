@@ -169,15 +169,33 @@ ALWAYS_SEND_FLAGS = frozenset(
 # HELP_GATED: dropping one only reduces depth. Value: whether the flag takes an argument.
 MODEL_FLAG = "--model"
 HELP_GATED_FLAGS: dict[str, bool] = {MODEL_FLAG: True}
+# REPLACES_A_KEY: a flag a release gave to a setting amicus used to send as `-c <key>`. It
+# is sent only where `exec --help` was read and DECLARES it (preflight.is_declared, which
+# fails closed), and the key is sent everywhere else, so the setting is never dropped and a
+# help probe that failed keeps the carrier every supported minor reads. Never in
+# ALWAYS_SEND_FLAGS, whose members exist on every supported minor. Sent as ONE token,
+# `--flag=value`: clap refuses a separate value that starts with a hyphen (`--effort -x` is
+# `unexpected argument '-x'`, `--effort --model` is `a value is required`), while the
+# attached form carries any value (observed on 0.180.0 for `--model`, `-x`, a space and
+# non-ASCII text). codex refuses such a flag given twice (`the argument '--effort <LEVEL>'
+# cannot be used multiple times`), and amicus sends it once.
+EFFORT_FLAG = "--effort"
 
 # --- Config keys the plugin pins through `-c` -------------------------------------------
-# Effort is sent as `-c model_reasoning_effort=<value>` (TOML-string-encoded): `codex exec`
-# had no dedicated flag for it before 0.180, whose `--effort` no older supported minor
-# accepts. 0.180 still reads the key and warns on stderr that it is deprecated
-# (OVERRIDE_DEPRECATION_WARNING_PREFIX below). The two workspace-write pins close the
-# config-file/--profile channels for network egress and writable roots.
-# developer_instructions carries the caller's instructions_append as the FIRST developer-role
-# message.
+# Effort has two carriers. `codex exec` had no flag for it before 0.180, so through 0.179 it
+# is `-c model_reasoning_effort=<value>` (TOML-string-encoded). 0.180 added `--effort`, which
+# no older supported minor accepts (`unexpected argument '--effort' found`), and still reads
+# the key but warns on stderr that it is deprecated (OVERRIDE_DEPRECATION_WARNING_PREFIX
+# below); the key is on a frozen legacy list (`utils/cli/src/legacy_fields.rs` at
+# rust-v0.180.0), and a release that drops it will reject the override outright. So amicus
+# sends the flag where `exec --help` declares it and the key elsewhere (#803). Both reach
+# the backend unvalidated: a value codex has never heard of gets past argument parsing and
+# config loading on either carrier. Every supported minor refuses an EMPTY one at startup
+# (`reasoning_effort must not be empty`, from clap for the flag and from the config loader
+# for the key), so the adapter refuses it before spawning anything.
+# The two workspace-write pins close the config-file/--profile channels for network egress
+# and writable roots. developer_instructions carries the caller's instructions_append as
+# the FIRST developer-role message.
 MODEL_REASONING_EFFORT_CONFIG_KEY = "model_reasoning_effort"
 WORKSPACE_WRITE_NETWORK_ACCESS_CONFIG_KEY = "sandbox_workspace_write.network_access"
 WORKSPACE_WRITE_WRITABLE_ROOTS_CONFIG_KEY = "sandbox_workspace_write.writable_roots"
@@ -495,6 +513,14 @@ def parse_invalid_config_value(text: str | None) -> InvalidConfigValue | None:
 # [invalid_enum_value] ...", which also matches the generic drift patterns; both markers in
 # their bracketed field form distinguish a caller error from contract drift.
 REASONING_EFFORT_REJECTION_MARKERS = ("reasoning.effort", "reasoningeffortparam")
+# clap's own refusal of a value given to `--effort`, on stderr, before any request. Only the
+# empty value has produced it (0.180.0: `error: invalid value '' for '--effort <LEVEL>':
+# reasoning_effort must not be empty`), and amicus refuses that one itself; the line is read
+# so that a later release that validates the level locally reports the caller's value, not a
+# contract change. Matched on stderr alone and anchored to the line clap prints first.
+_EFFORT_FLAG_VALUE_REJECTION = re.compile(
+    rf"\Aerror: invalid value '[^\n]*' for '{re.escape(EFFORT_FLAG)} <LEVEL>'"
+)
 REASONING_EFFORT_TOKEN_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,31}\Z")
 SUPPORTED_EFFORTS_MAX_ENTRIES = 16
 
@@ -634,6 +660,10 @@ def is_contract_drift(*texts: str | None) -> bool:
 def is_reasoning_effort_rejection(*texts: str | None) -> bool:
     blob = _blob(texts).lower()
     return all(f"[{m}]" in blob for m in REASONING_EFFORT_REJECTION_MARKERS)
+
+
+def is_effort_flag_value_rejection(stderr: str | None) -> bool:
+    return bool(stderr) and _EFFORT_FLAG_VALUE_REJECTION.match(stderr or "") is not None
 
 
 def is_auth_failure(*texts: str | None) -> bool:

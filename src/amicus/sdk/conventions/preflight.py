@@ -30,12 +30,21 @@ if TYPE_CHECKING:  # pragma: no cover
     from collections.abc import Callable
 
 _LONG_FLAG_RE = re.compile(r"--[a-z][a-z0-9-]+")
+# An option row: an indent of at most eight columns, then the option names, up to the gap
+# before the description. codex indents rows by 2 or 6 and puts the description on the next
+# line; claude indents by 2 and describes on the same line. Description text wraps at 10
+# columns or deeper, and may itself begin with a flag, so the indent is what tells them apart.
+_OPTION_ROW_RE = re.compile(r"^ {1,8}(-\S.*?)(?: {2,}|$)", re.MULTILINE)
+_DECLARED_FLAG_RE = re.compile(r"(?<![\w-])--[A-Za-z][\w-]*")
 
 
 @dataclass(frozen=True)
 class FlagSupport:
     supported: frozenset[str]
     help_parsed: bool  # False => probe failed; callers must fail open
+    # The long flags the help DECLARES, from its option rows alone: a subset of
+    # ``supported`` that leaves out a flag another option's description only mentions.
+    declared: frozenset[str] = frozenset()
 
 
 def parse_supported(help_text: str) -> frozenset[str]:
@@ -44,10 +53,28 @@ def parse_supported(help_text: str) -> frozenset[str]:
     return frozenset(_LONG_FLAG_RE.findall(help_text))
 
 
+def parse_declared(help_text: str) -> frozenset[str]:
+    """The long flags ``help_text`` DECLARES, from its option rows alone.
+    ``parse_supported`` takes every ``--flag`` token in the text, which suits a help-gated
+    flag, where a stray match sends something harmless. It would hide a removal, and it
+    would report a flag another option's description only mentions: claude's help names
+    ``--mcp-config`` inside two other options' descriptions."""
+    return frozenset(
+        flag for row in _OPTION_ROW_RE.findall(help_text) for flag in _DECLARED_FLAG_RE.findall(row)
+    )
+
+
 def is_supported(flag: str, fs: FlagSupport) -> bool:
     """Whether ``flag`` may be sent. Fails OPEN: when the probe could not run
     (``help_parsed=False``) every flag is treated as supported."""
     return (not fs.help_parsed) or (flag in fs.supported)
+
+
+def is_declared(flag: str, fs: FlagSupport) -> bool:
+    """Whether the help was read and declares ``flag``. Fails CLOSED, the opposite of
+    ``is_supported``: it answers for a flag that REPLACES an older carrier, where the
+    older one is what to send whenever the newer cannot be shown to exist."""
+    return fs.help_parsed and flag in fs.declared
 
 
 @dataclass
@@ -101,7 +128,11 @@ class HelpProbe:
         if not help_text.strip():
             value = FlagSupport(supported=frozenset(), help_parsed=False)
         else:
-            value = FlagSupport(supported=parse_supported(help_text), help_parsed=True)
+            value = FlagSupport(
+                supported=parse_supported(help_text),
+                help_parsed=True,
+                declared=parse_declared(help_text),
+            )
         self._cache = (now, value)
         return value
 
