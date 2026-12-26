@@ -675,21 +675,12 @@ MODELS_CACHE_FILENAME = "models_cache.json"
 MODELS_CACHE_MAX_BYTES = 1_000_000
 MODELS_CACHE_MAX_ENTRIES = 256
 MODEL_SLUG_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
-# Bundled fallback, copied in priority order from the catalog codex-cli 0.156.1 fetched on
-# 2026-09-23 (0.155.1 is served the same list, so gpt-6-sol and gpt-6-luna are a server-side
-# addition, not a 0.156 one). 0.157.0 was served the same list on 2026-09-25. On 2026-10-03
-# 0.159.3 and 0.160.0 were also served gpt-6.1-sol, first in priority; 0.157.1 and 0.158.0 were
-# not, so it is gated on the client version. On 2026-10-24 0.163.0 and 0.164.0 were served the
-# same list without gpt-5.5, and with gpt-reserve (priority 4) ahead of gpt-6-luna (5), #368.
-# On 2026-10-29 0.164.0 and 0.165.0 were both served gpt-6.1-terra after gpt-6-astra, so it is a
-# server-side addition, not a 0.165 one. 0.166.0 was served the same list that day, and 0.166.0
-# and 0.167.0 were both served it again on 2026-11-08, 0.167.0 and 0.169.0 on 2026-11-14, and
-# 0.169.0 and 0.171.0 on 2026-11-21. On 2026-11-25 0.169.0, 0.171.0 and 0.172.0 were all served
-# gpt-6.2-sol and gpt-6.2-astra first, then gpt-6.1-terra, gpt-reserve and gpt-6.1-sol ahead of
-# gpt-6-astra, so the 6.2 models are a server-side addition. On
-# 2026-12-06 0.172.0 and 0.174.0 were served the same catalog. On 2026-12-13 0.174.0 and
-# 0.177.4 were both served gpt-reserve ahead of gpt-6.1-terra, and 0.177.4 alone was served
-# gpt-6.3-astra first, so it is gated on the client version; the tuple follows 0.177.4's order.
+# The fallback listing `amicus_models` returns, marked `source: "static"`, when codex's own
+# models cache cannot be read. It is advisory: a slug it lacks is still accepted on a call.
+# It is not re-derived on a codex upgrade (#822): refresh it when a slug in it is no longer
+# served or a release needs a new default, as docs/UPGRADING-CODEX.md says. The order is the
+# served catalog's priority order when it was last refreshed, and
+# docs/CODEX-CLI-VERSIONS.md records what was served, to which client versions, and when.
 KNOWN_MODEL_SLUGS: tuple[str, ...] = (
     "gpt-6.3-astra",
     "gpt-6.2-sol",

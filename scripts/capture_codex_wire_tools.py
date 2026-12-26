@@ -26,9 +26,19 @@ hashing its description and metadata apart from its members). It never stores or
 raw request, a header or any instructions text, and `--out` writes that metadata and nothing
 else.
 
-Each model in KNOWN_MODEL_SLUGS is captured on both binaries twice, with amicus's
-MODEL_RUN_DISABLED_FEATURES disabled and without, through the argv amicus itself builds for a
-read-only run (`codex_cli.build_exec_command`). A disable the binary's `features list` does not
+Each model is captured on both binaries twice, with amicus's MODEL_RUN_DISABLED_FEATURES
+disabled and without, through the argv amicus itself builds for a read-only run
+(`codex_cli.build_exec_command`). The models are every slug of the bundled catalog in use,
+hidden ones included (#822): the new binary's, `--catalog-bin`'s, or under `--catalog own`
+the union of both binaries'; and after them FALLBACK_PROBE_SLUG, a slug no catalog holds,
+which codex runs on its fallback metadata. That run stands for every model the catalog in
+use does not know, a served-only one included, and on codex 0.180.0 it is the only one whose
+baseline offers the goal tools on an authoritative carrier, so the goals control needs it.
+`--model` names the set instead, and captures a served-only model under its own name, on that
+same fallback metadata. The default set never reads amicus's fallback listing
+(`KNOWN_MODEL_SLUGS`); that listing is read only to name, under UNOBSERVED, the slugs in it
+that no bundled catalog in use holds, so that one is reported as not captured under its own
+metadata, never assumed. A disable the binary's `features list` does not
 list is classified "unsupported on this binary" and left out, because codex rejects an unknown
 `--disable` at startup, and a startup failure is never read as an empty catalog.
 
@@ -71,7 +81,8 @@ Exit codes:
        exit 0 after exactly one request, a control that failed (a controlled tool still
        offered after its disable, on any carrier), or an attempt to reach api.openai.com
     2  stopped before capturing: a binary's version, `features list` or the catalog in use
-       could not be read
+       could not be read, or, with no `--model`, a catalog the default model set comes from
+       was unreadable, empty or held an entry with no usable slug
     3  no FAIL, but at least one control was unobserved, so the probe is not validated
 """
 
@@ -155,6 +166,9 @@ UNCONTROLLED: dict[str, str] = {
         "the same feature under its legacy name, observed by the same marker probe"
     ),
 }
+# A slug no catalog holds, run by default so that codex's fallback metadata is always captured
+# (#822). It is what a model the catalog in use does not know runs on.
+FALLBACK_PROBE_SLUG = "amicus-fallback-metadata-probe"
 BLIND_SPOTS = ("the served model catalog: it needs a login; a bundled catalog stands in for it",)
 BASELINE, DISABLED = "baseline", "disabled"
 
@@ -528,6 +542,20 @@ def read_bundled(binary: str) -> list[dict[str, Any]] | None:
     return models
 
 
+def catalog_slugs(models: Iterable[dict[str, Any]]) -> tuple[str, ...] | None:
+    """Every slug of a bundled catalog, in its order, each once, whatever its visibility.
+    None when the catalog is empty or an entry has no slug amicus could pass as `--model`:
+    a default model set read from it would silently leave that entry out."""
+    slugs: list[str] = []
+    for model in models:
+        slug = model.get("slug")
+        if not isinstance(slug, str) or not codex_contract.MODEL_SLUG_PATTERN.match(slug):
+            return None
+        if slug not in slugs:
+            slugs.append(slug)
+    return tuple(slugs) or None
+
+
 def model_facts(models: Iterable[dict[str, Any]]) -> dict[str, dict[str, Any]]:
     """The metadata that shapes a catalog, per slug; base instructions are left out."""
     return {
@@ -600,8 +628,10 @@ def judge_controls(side: Side, models: tuple[str, ...], omitted: bool) -> None:
 class Report:
     old: Side
     new: Side
+    # The models captured; with `named` False, every slug of the bundled catalog in use.
     models: tuple[str, ...]
     catalog: str
+    named: bool = True
     catalog_bin: str | None = None
     catalog_facts: dict[str, dict[str, Any]] = field(default_factory=dict)
     omitted: bool = False
@@ -622,14 +652,23 @@ class Report:
 def run_all(
     old_bin: str,
     new_bin: str,
-    models: tuple[str, ...],
+    models: tuple[str, ...] | None,
     *,
     catalog: str = "new",
     catalog_bin: str | None = None,
     omit_disables: bool = False,
     workers: int = 6,
 ) -> Report:
-    report = Report(Side("old", old_bin), Side("new", new_bin), models, catalog, catalog_bin)
+    """`models` None takes every slug of the bundled catalog in use, and stops when that
+    catalog cannot supply a set."""
+    report = Report(
+        Side("old", old_bin),
+        Side("new", new_bin),
+        models or (),
+        catalog,
+        named=models is not None,
+        catalog_bin=catalog_bin,
+    )
     report.omitted = omit_disables
     for side in (report.old, report.new):
         side.version = compat.read_version(side.binary)
@@ -661,10 +700,30 @@ def run_all(
             catalog_path = str(path)
             report.catalog_facts = model_facts(bundled)
             report.old.facts = report.new.facts = report.catalog_facts
+            found = [catalog_slugs(bundled)]
         else:
+            found = []
             for side in (report.old, report.new):
                 own = read_bundled(side.binary)
                 side.facts = None if own is None else model_facts(own)
+                found.append(None if own is None else catalog_slugs(own))
+        if models is None:
+            if any(slugs is None for slugs in found):
+                report.stopped = (
+                    "no --model was given, and a bundled catalog the default model set comes "
+                    "from was unreadable, empty or held an entry with no usable slug; name "
+                    "the models with --model"
+                )
+                return report
+            # The new binary's order first: it is the one being checked.
+            ordered = [slug for slugs in reversed(found) for slug in slugs or ()]
+            if FALLBACK_PROBE_SLUG in ordered:
+                report.stopped = (
+                    f"a bundled catalog holds {FALLBACK_PROBE_SLUG}, the slug this script "
+                    "runs to capture codex's fallback metadata, so that run would prove nothing"
+                )
+                return report
+            models = report.models = (*dict.fromkeys(ordered), FALLBACK_PROBE_SLUG)
         jobs = [
             (side, model, variant)
             for side in (report.old, report.new)
@@ -713,6 +772,14 @@ def _collect_problems(report: Report) -> None:
     for feature, why in UNCONTROLLED.items():
         report.unobserved.append(f"{feature}: {why}")
     report.unobserved += list(BLIND_SPOTS)
+    if not report.named:
+        left_out = [m for m in codex_contract.KNOWN_MODEL_SLUGS if m not in report.models]
+        report.unobserved.append(
+            "models only the served catalog has: not captured under their own metadata, which "
+            f"needs a login; {FALLBACK_PROBE_SLUG} shows what codex offers a model the "
+            "catalog in use does not know. In amicus's fallback listing and in no bundled "
+            f"catalog in use: {', '.join(left_out) or 'none'}; any other is unknown"
+        )
     if report.catalog == "new":
         _annotate(report, report.catalog_facts, "in the catalog in use")
     else:
@@ -774,6 +841,12 @@ def describe(report: Report) -> list[str]:
     else:
         source = "the new binary's bundled catalog, applied to both"
     lines.append(f"model metadata: {source}")
+    lines.append(
+        f"models: the {len(report.models)} named with --model"
+        if report.named
+        else f"models: every slug of the bundled catalog in use ({len(report.models) - 1}), "
+        f"hidden ones included, and {FALLBACK_PROBE_SLUG} for codex's fallback metadata"
+    )
     if report.omitted:
         lines.append("NEGATIVE CONTROL: --omit-disables, so no disabled run sent a --disable")
     for side in (old, new):
@@ -841,6 +914,8 @@ def to_json(report: Report) -> dict[str, Any]:
         if report.catalog_bin
         else None,
         "omit_disables": report.omitted,
+        "models": list(report.models),
+        "models_from": "--model" if report.named else "bundled catalog and fallback probe",
         "validated": report.validated,
         "sides": {
             side.label: {
@@ -889,7 +964,9 @@ def main(argv: list[str] | None = None) -> int:
         "--model",
         action="append",
         default=None,
-        help="capture only this slug (repeatable); default: every slug in KNOWN_MODEL_SLUGS",
+        help="capture exactly these slugs (repeatable), such as one only the served catalog "
+        "has; default: every slug of the bundled catalog in use, and one run on codex's "
+        "fallback metadata",
     )
     parser.add_argument("--out", type=Path, help="write the normalized record here as JSON")
     parser.add_argument(
@@ -899,11 +976,10 @@ def main(argv: list[str] | None = None) -> int:
         "control must then fail",
     )
     args = parser.parse_args(argv)
-    models = tuple(args.model or codex_contract.KNOWN_MODEL_SLUGS)
     report = run_all(
         str(args.old_bin.absolute()),
         str(args.new_bin.absolute()),
-        models,
+        tuple(dict.fromkeys(args.model)) if args.model else None,
         catalog=args.catalog,
         catalog_bin=str(args.catalog_bin.absolute()) if args.catalog_bin else None,
         omit_disables=args.omit_disables,

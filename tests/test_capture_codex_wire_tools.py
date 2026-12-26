@@ -25,6 +25,7 @@ _spec.loader.exec_module(wire)
 _FAKE = Path(__file__).parent / "support" / "fake_codex_wire.py"
 
 CLASSIC, CODE_MODE = "gpt-classic", "gpt-code-mode"
+PROBE = wire.FALLBACK_PROBE_SLUG
 ALL_FEATURES = ["goals", "memories", "remote_plugin", "sleep_tool"]
 GATED = {"sleep_tool": ["sleep"], "goals": ["create_goal", "get_goal", "update_goal"]}
 
@@ -93,24 +94,21 @@ def _validated_spec(version: str, log: Path) -> dict:
     return {
         "version": version,
         "features": ALL_FEATURES,
-        "tools": {CLASSIC: _classic(update_plan=False, goals=True)},
+        # PROBE is the run the default model set adds; a test that names its models never
+        # makes it.
+        "tools": {CLASSIC: _classic(update_plan=False, goals=True), PROBE: [_fn("exec_command")]},
         "additional": {CODE_MODE: _code_mode(clock=True)},
         "log": str(log),
     }
 
 
+def _bins(old: Path, new: Path, *extra: str) -> list[str]:
+    """No `--model`: the default model set, read from the bundled catalog in use (#822)."""
+    return ["--old-bin", str(old), "--new-bin", str(new), *extra]
+
+
 def _run(old: Path, new: Path, *extra: str) -> list[str]:
-    return [
-        "--old-bin",
-        str(old),
-        "--new-bin",
-        str(new),
-        "--model",
-        CLASSIC,
-        "--model",
-        CODE_MODE,
-        *extra,
-    ]
+    return [*_bins(old, new), "--model", CLASSIC, "--model", CODE_MODE, *extra]
 
 
 def _log(path: Path) -> list[dict]:
@@ -626,3 +624,177 @@ def test_controlled_as_undoes_only_the_features_own_namespace():
     assert wire.controlled_as("goals", "goals.create_goal") == "create_goal"
     assert wire.controlled_as("goals", "other.create_goal") == "other.create_goal"
     assert wire.controlled_as("sleep_tool", "exec/clock__sleep") == "clock.sleep"
+
+
+# --- #822: the default model set is the bundled catalog in use, never the fallback listing ----
+
+
+def _captured(path: Path) -> set[str]:
+    """The slugs the fakes were run on, read from each exec run's `--model`."""
+    return {e["argv"][e["argv"].index("--model") + 1] for e in _exec_runs(path)}
+
+
+def test_the_default_model_set_is_the_new_binarys_bundled_catalog(tmp_path, capsys, monkeypatch):
+    # The fallback listing holds a slug no catalog here has, and one the catalog has: neither
+    # changes what is captured, and the first is named as left out.
+    monkeypatch.setattr(codex_contract, "KNOWN_MODEL_SLUGS", ("gpt-served-only", CLASSIC))
+    log = tmp_path / "calls.jsonl"
+    hidden = {"slug": "gpt-hidden", "visibility": "hide", "tool_mode": None}
+    specs = [_validated_spec(version, log) for version in ("0.163.0", "0.164.0")]
+    for spec in specs:
+        spec["tools"]["gpt-hidden"] = [_fn("exec_command")]
+    old = _fake(tmp_path, "old", **specs[0] | {"bundled": [_bundled()[0]]})
+    new = _fake(tmp_path, "new", **specs[1] | {"bundled": [*_bundled(), hidden]})
+    record = tmp_path / "record.json"
+    code = wire.main(_bins(old, new, "--out", str(record)))
+    out = capsys.readouterr().out
+    assert _captured(log) == {CLASSIC, CODE_MODE, "gpt-hidden", PROBE}
+    assert (
+        "models: every slug of the bundled catalog in use (3), hidden ones included, and "
+        f"{PROBE} for codex's fallback metadata" in out
+    )
+    assert (
+        "In amicus's fallback listing and in no bundled catalog in use: gpt-served-only; any "
+        "other is unknown" in out
+    )
+    assert f"fallback metadata, not the model's own: {PROBE}" in out
+    data = json.loads(record.read_text())
+    assert data["models"] == [CLASSIC, CODE_MODE, "gpt-hidden", PROBE]
+    assert data["models_from"] == "bundled catalog and fallback probe"
+    # Both controls are still applied and judged on both binaries, over the default set.
+    assert code == 0 and data["validated"] is True
+    for side in ("old", "new"):
+        assert data["sides"][side]["controls"] == {"sleep_tool": "passed", "goals": "passed"}
+        assert len(data["sides"][side]["captures"]) == 8
+
+
+def test_the_default_model_set_still_fails_the_negative_control(tmp_path, capsys):
+    log = tmp_path / "calls.jsonl"
+    old = _fake(tmp_path, "old", **_validated_spec("0.163.0", log))
+    new = _fake(tmp_path, "new", **_validated_spec("0.164.0", log))
+    assert wire.main(_bins(old, new, "--omit-disables")) == 1
+    out = capsys.readouterr().out
+    assert "positive control sleep_tool failed on the new binary" in out
+    assert "positive control goals failed on the old binary" in out
+
+
+def test_naming_models_captures_exactly_those_and_says_so(tmp_path, capsys, monkeypatch):
+    monkeypatch.setattr(codex_contract, "KNOWN_MODEL_SLUGS", ("gpt-served-only",))
+    log = tmp_path / "calls.jsonl"
+    old = _fake(tmp_path, "old", **_validated_spec("0.163.0", log))
+    new = _fake(tmp_path, "new", **_validated_spec("0.164.0", log))
+    record = tmp_path / "record.json"
+    wire.main(_bins(old, new, "--model", "gpt-served-only", "--out", str(record)))
+    out = capsys.readouterr().out
+    assert _captured(log) == {"gpt-served-only"}
+    assert "models: the 1 named with --model" in out
+    assert "models only the served catalog has" not in out
+    assert "not in the catalog in use, so captured on codex's fallback metadata" in out
+    assert json.loads(record.read_text())["models_from"] == "--model"
+
+
+def test_the_default_model_set_under_catalog_bin_is_that_catalogs(tmp_path, capsys):
+    log = tmp_path / "calls.jsonl"
+    old = _fake(tmp_path, "old", **_validated_spec("0.163.0", log))
+    new = _fake(tmp_path, "new", **_validated_spec("0.164.0", log))
+    third = _fake(tmp_path, "third", version="0.170.0", bundled=[_bundled()[1]])
+    wire.main(_bins(old, new, "--catalog-bin", str(third)))
+    assert _captured(log) == {CODE_MODE, PROBE}
+
+
+def test_the_default_model_set_under_catalog_own_is_the_union_on_both(tmp_path, capsys):
+    log = tmp_path / "calls.jsonl"
+    extra = {"slug": "gpt-old-only", "tool_mode": None}
+    old = _fake(
+        tmp_path, "old", **_validated_spec("0.163.0", log) | {"bundled": [extra, _bundled()[0]]}
+    )
+    new = _fake(tmp_path, "new", **_validated_spec("0.164.0", log))
+    record = tmp_path / "record.json"
+    wire.main(_bins(old, new, "--catalog", "own", "--out", str(record)))
+    out = capsys.readouterr().out
+    data = json.loads(record.read_text())
+    # The new binary's order first, then what only the old one has; every slug on both sides.
+    assert data["models"] == [CLASSIC, CODE_MODE, "gpt-old-only", PROBE]
+    for side in ("old", "new"):
+        assert {k.split()[0] for k in data["sides"][side]["captures"]} == set(data["models"])
+    assert (
+        "on the new binary (0.164.0), not in its own bundled catalog, so captured on codex's "
+        f"fallback metadata, not the model's own: gpt-old-only, {PROBE}" in out
+    )
+
+
+@pytest.mark.parametrize(
+    "bundled",
+    [
+        [],
+        [{"tool_mode": None}],
+        [_bundled()[0], {"slug": 7}],
+        [_bundled()[0], {"slug": "-not a slug"}],
+    ],
+)
+@pytest.mark.parametrize("catalog", ["new", "own"])
+def test_a_catalog_that_cannot_supply_the_default_set_stops(tmp_path, capsys, bundled, catalog):
+    log = tmp_path / "calls.jsonl"
+    old = _fake(tmp_path, "old", **_validated_spec("0.163.0", log))
+    new = _fake(tmp_path, "new", **_validated_spec("0.164.0", log) | {"bundled": bundled})
+    assert wire.main(_bins(old, new, "--catalog", catalog)) == 2
+    assert "STOPPED: no --model was given" in capsys.readouterr().out
+    assert _exec_runs(log) == []
+    # The same catalog is no obstacle once the models are named.
+    assert wire.main(_run(old, new, "--catalog", catalog)) != 2
+
+
+def test_an_unreadable_own_catalog_stops_the_default_set_only(tmp_path, capsys):
+    log = tmp_path / "calls.jsonl"
+    spec = _validated_spec("0.163.0", log)
+    old = _fake(tmp_path, "old", **spec)
+    (old.parent / "codex.json").write_text(json.dumps(spec | {"gated": GATED}))  # no `bundled`
+    new = _fake(tmp_path, "new", **_validated_spec("0.164.0", log))
+    assert wire.main(_bins(old, new, "--catalog", "own")) == 2
+    assert "STOPPED: no --model was given" in capsys.readouterr().out
+    assert wire.main(_run(old, new, "--catalog", "own")) != 2
+
+
+def test_catalog_slugs_keeps_order_and_drops_repeats():
+    models = [{"slug": "b"}, {"slug": "a", "visibility": "hide"}, {"slug": "b"}]
+    assert wire.catalog_slugs(models) == ("b", "a")
+
+
+def test_the_scripts_default_never_reads_the_fallback_listing(tmp_path, capsys, monkeypatch):
+    # An empty fallback listing leaves the capture exactly as it was.
+    monkeypatch.setattr(codex_contract, "KNOWN_MODEL_SLUGS", ())
+    log = tmp_path / "calls.jsonl"
+    old = _fake(tmp_path, "old", **_validated_spec("0.163.0", log))
+    new = _fake(tmp_path, "new", **_validated_spec("0.164.0", log))
+    assert wire.main(_bins(old, new)) == 0
+    assert _captured(log) == {CLASSIC, CODE_MODE, PROBE}
+    assert "in no bundled catalog in use: none; any other is unknown" in capsys.readouterr().out
+
+
+def test_the_fallback_run_is_what_can_supply_a_controls_only_baseline(tmp_path, capsys):
+    # codex 0.180.0: no bundled model offers the goal tools on an authoritative carrier, and
+    # the model on fallback metadata does. Without that run the goals control is unobserved.
+    log = tmp_path / "calls.jsonl"
+    spec = {
+        "features": ALL_FEATURES,
+        "additional": {CODE_MODE: _code_mode(clock=True)},
+        "tools": {PROBE: _classic(update_plan=False, goals=True)},
+        "bundled": [_bundled()[1]],
+        "log": str(log),
+    }
+    old = _fake(tmp_path, "old", version="0.179.0", **spec)
+    new = _fake(tmp_path, "new", version="0.180.0", **spec)
+    assert wire.main(_bins(old, new)) == 0
+    out = capsys.readouterr().out
+    assert f"goals: passed: create_goal offered by {PROBE}" in out
+    assert wire.main(_bins(old, new, "--model", CODE_MODE)) == 3
+    assert "goals: unobserved" in capsys.readouterr().out
+
+
+def test_a_catalog_holding_the_fallback_slug_stops(tmp_path, capsys):
+    log = tmp_path / "calls.jsonl"
+    old = _fake(tmp_path, "old", **_validated_spec("0.163.0", log))
+    new = _fake(tmp_path, "new", **_validated_spec("0.164.0", log) | {"bundled": [{"slug": PROBE}]})
+    assert wire.main(_bins(old, new)) == 2
+    assert f"a bundled catalog holds {PROBE}" in capsys.readouterr().out
+    assert _exec_runs(log) == []
