@@ -250,3 +250,33 @@ def test_an_executable_that_cannot_be_found_still_caches_by_ttl(monkeypatch):
     probe.flag_support()
     probe.flag_support()
     assert len(calls) == 1
+
+
+def test_a_resolver_names_the_executable_on_every_probe(tmp_path, monkeypatch):
+    """A backend that looks its CLI up afresh for each run probes whatever that lookup
+    returns now, and a change of answer drops the cache."""
+    first, second = tmp_path / "b" / "fakecli", tmp_path / "a" / "fakecli"
+    for exe in (first, second):
+        exe.parent.mkdir()
+        _write_cli(exe, f"#!/bin/sh\n# {exe.parent.name}\n")
+    chosen = [str(first)]
+    probe = _probe(
+        help_argv=(str(first), "exec", "--help"),
+        binary=lambda: chosen[0],
+        cache_ttl_seconds=3600.0,
+    )
+    calls = _stub_run(monkeypatch, stdout=CLAP_HELP)
+    assert preflight.is_declared("--effort", probe.flag_support())
+    probe.flag_support()
+    assert calls == [[str(first), "exec", "--help"]]
+    # An older install now wins the lookup: it is the one probed, at once.
+    chosen[0] = str(second)
+    calls = _stub_run(monkeypatch, stdout=HELP_TEXT)
+    assert not preflight.is_declared("--effort", probe.flag_support())
+    assert calls == [[str(second), "exec", "--help"]]
+    # Control: with no resolver the probe stays on the path it was given.
+    fixed = _probe(help_argv=(str(first), "--help"), cache_ttl_seconds=3600.0)
+    calls = _stub_run(monkeypatch, stdout=HELP_TEXT)
+    fixed.flag_support()
+    fixed.flag_support()
+    assert calls == [[str(first), "--help"]]

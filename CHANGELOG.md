@@ -32,8 +32,9 @@ per-change, as its own lead says.
   `exec --help` declares that flag (0.180 and later), and as `-c model_reasoning_effort`, as
   before, everywhere else, including when the help could not be read. On 0.180 a run whose
   help was read no longer draws codex's deprecation warning for the key. The help is cached
-  for five minutes, and is now read again at once when the executable itself is replaced, so
-  a codex downgraded in place is not sent a flag it lacks. An empty `reasoning_effort` on a
+  for five minutes, and is now read again at once when the executable itself is replaced or a
+  different `codex` wins the PATH lookup, so a run is never sent a flag chosen from another
+  binary's help. An empty `reasoning_effort` on a
   codex call, which every supported codex refused at startup, is now refused before any
   model-bearing codex run is started, as `invalid_reasoning_effort`.
   `scripts/check_backend_compat.py compare` gains a probe that sends the pins on the carriers
