@@ -200,10 +200,12 @@ The `amicus://backends/{backend}` resource is always the full entry.
 
 ## Upgrading from 0.22.0
 
-The fingerprint moves to `amicus/0.1/schema-109`, so a fingerprint-aware client re-reads the catalog.
+The fingerprint moves to `amicus/0.1/schema-110`, so a fingerprint-aware client re-reads the catalog.
 Nothing a caller sends has to change.
 Every codex run now disables codex's memories feature and sets its built-in web search to disabled (#805), and `amicus_backends(detail="full")` says so under the codex backend's `implicit_context` and `egress`; a deployment that relied on either in a codex run loses it, and an operator whose `AMICUS_CODEX_EXTRA_ARGS` sets `-c web_search`, `-c features.memories` or `--enable`/`--disable memories` must remove that entry, which is now refused.
 An `AMICUS_CODEX_EXTRA_ARGS` that amicus cannot accept, that entry included, now refuses every codex run before spending as `extra_args_rejected` (#811), where the run used to go ahead without any of the variable's arguments; `amicus_backends` shows the reason as a warning.
+On codex 0.170 and later, a codex run is now refused before spending as `feature_pin_overridden` when the administrator's managed requirements turn on codex's memories feature (#812); ask the administrator to drop that requirement, or use another backend.
+`RESULT_FORMAT` moves to 15, because a stored error can carry that code; fetch or consume any result a 0.22.0 server stored before upgrading.
 A client that read `error.backend: null` as "refused before dispatch" must stop: a paid call refused for a blank prompt input or a `backend_options` violation now carries the selected backend there, as `meta.backend` already did.
 A read of `amicus://backends/{backend}` or `amicus://models/{backend}` with an unknown backend id now carries `repair.tool: "amicus_backends"`, `repair.arguments: {}` and `repair.next_step: "use_allowed_value"` in `error.data`, where it carried the tool-less `list_resources` repair; a URI no template matches is unchanged.
 Every paid tool's description gains one sentence saying its annotations describe the worst enabled backend, and on a server whose tasks extension loaded (`AMICUS_TASKS=1` with the `fastmcp[tasks]` extra) the four sync paid tools gain one saying when they answer with a task; no annotation, parameter or result changes.
