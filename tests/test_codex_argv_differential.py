@@ -1,7 +1,8 @@
 """Differential: amicus's staged argv, prompts and developer turn == codex-in-claude's
 (captured by scripts/capture_codex_differentials.py), temp paths, the one deliberate
-host-neutral phrase, amicus's own `--disable goals` (#222, which the sibling predates) and its
-`approval_policy` pin (#650, likewise) aside."""
+host-neutral phrase, amicus's own `--disable goals` (#222, which the sibling predates), its
+`--disable memories` and `web_search` pin (#805, likewise) and its `approval_policy` pin
+(#650, likewise) aside."""
 
 from __future__ import annotations
 
@@ -23,7 +24,7 @@ from amicus.sdk.backend.protocol import RunRequest
 SIBLING_HOST = "Claude Code"
 # Features amicus disables that the captured sibling argv does not; each must appear exactly
 # once, straight after the sibling's own disables, and is then compared away.
-AMICUS_ONLY_DISABLED_FEATURES = ("goals",)
+AMICUS_ONLY_DISABLED_FEATURES = ("goals", "memories", "memory_tool")
 
 
 def _strip_amicus_only_disables(argv: list[str]) -> list[str]:
@@ -36,8 +37,24 @@ def _strip_amicus_only_disables(argv: list[str]) -> list[str]:
         ]
         assert len(pairs) == 1, f"--disable {feature} must appear exactly once: {out}"
         i = pairs[0]
+        # Each sits straight after the sibling's last disable, the earlier ones removed.
         assert out[i - 2 : i] == [contract.DISABLE_FEATURE_FLAG, contract.SLEEP_TOOL_FEATURE]
         del out[i : i + 2]
+    return out
+
+
+WEB_SEARCH_PIN = f'{contract.WEB_SEARCH_CONFIG_KEY}="{contract.WEB_SEARCH_PINNED_MODE}"'
+
+
+def _strip_web_search_pin(argv: list[str]) -> list[str]:
+    """Remove the amicus-only web search pin, which must appear once, as a `-c` here because
+    the fixture's help declares no `--web-search`, straight after the approval pin."""
+    out = list(argv)
+    pairs = [i for i in range(len(out) - 1) if out[i] == "-c" and out[i + 1] == WEB_SEARCH_PIN]
+    assert len(pairs) == 1, f"the web search pin must appear exactly once: {out}"
+    i = pairs[0]
+    assert out[i - 2 : i] == ["-c", APPROVAL_PIN], "the web search pin follows the approval pin"
+    del out[i : i + 2]
     return out
 
 
@@ -118,7 +135,9 @@ async def test_staged_argv_matches_the_sibling(pinned_codex_bin, monkeypatch, ca
     )
     async with backend.prepare(request) as prepared:
         ours, our_di = _decode_di(
-            _strip_approval_pin(_strip_amicus_only_disables(cf.normalize_argv(prepared.argv)))
+            _strip_approval_pin(
+                _strip_web_search_pin(_strip_amicus_only_disables(cf.normalize_argv(prepared.argv)))
+            )
         )
         assert list(prepared.dropped_flags) == entry["dropped"]
     theirs, their_di = _decode_di(entry["argv"])

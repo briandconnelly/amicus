@@ -147,6 +147,13 @@ UNCONTROLLED: dict[str, str] = {
         "the plugin-tool family never appears in a scratch home with no login, so this "
         "disable has no tool to remove there"
     ),
+    codex_contract.MEMORIES_FEATURE: (
+        "saved memories arrive as text in the request, not as a tool, and a scratch home "
+        "has none; contract.py records the marker probe that observed this disable"
+    ),
+    codex_contract.MEMORY_TOOL_FEATURE: (
+        "the same feature under its legacy name, observed by the same marker probe"
+    ),
 }
 BLIND_SPOTS = ("the served model catalog: it needs a login; a bundled catalog stands in for it",)
 BASELINE, DISABLED = "baseline", "disabled"
@@ -634,8 +641,10 @@ def run_all(
             report.stopped = f"`features list` could not be read from the {side.label} binary"
             return report
         wanted = codex_contract.MODEL_RUN_DISABLED_FEATURES
-        side.supported = tuple(f for f in wanted if f in rows)
-        side.unsupported = tuple(f for f in wanted if f not in rows)
+        # `features list` shows no alias, so one counts where the feature it names does.
+        listed = {f for f in wanted if codex_contract.FEATURE_ALIASES.get(f, f) in rows}
+        side.supported = tuple(f for f in wanted if f in listed)
+        side.unsupported = tuple(f for f in wanted if f not in listed)
     with tempfile.TemporaryDirectory(prefix="amicus-wire-") as folder:
         catalog_path: str | None = None
         if catalog == "new":

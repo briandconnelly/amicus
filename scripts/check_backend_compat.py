@@ -833,7 +833,7 @@ def pinned_keys() -> frozenset[str]:
 
 def _pinned_argv(binary: str, scratch: Scratch) -> list[str]:
     """The argv amicus itself builds for a workspace-write run with effort and instructions:
-    all five pins, every disable, and `--strict-config`. The help is left unread, which is
+    every plugin-owned pin, every disable, and `--strict-config`. The help is left unread, which is
     what amicus does when its help probe fails, so every pin rides its `-c` key: the carrier
     every supported minor must still admit."""
     argv, _dropped = codex_cli.build_exec_command(
@@ -876,16 +876,17 @@ def _selected_argv(binary: str, scratch: Scratch) -> list[str]:
     return argv
 
 
-_EFFORT_KEY_DEPRECATED = (
-    f"{codex_contract.OVERRIDE_DEPRECATION_WARNING_PREFIX}"
-    f"{codex_contract.MODEL_REASONING_EFFORT_CONFIG_KEY}"
-    f"{codex_contract.OVERRIDE_DEPRECATION_WARNING_PHRASE}"
-)
-
-
-def _no_deprecated_effort_carrier(stderr: str) -> bool:
-    """The run did not send the effort by a carrier this binary calls deprecated."""
-    return _EFFORT_KEY_DEPRECATED not in stderr
+def _no_deprecated_carrier(stderr: str) -> bool:
+    """The run sent neither the effort nor the web search pin by a carrier this binary
+    calls deprecated: every such warning names a key amicus should have sent as a flag."""
+    return not any(
+        f"{codex_contract.OVERRIDE_DEPRECATION_WARNING_PREFIX}{key}"
+        f"{codex_contract.OVERRIDE_DEPRECATION_WARNING_PHRASE}" in stderr
+        for key in (
+            codex_contract.MODEL_REASONING_EFFORT_CONFIG_KEY,
+            codex_contract.WEB_SEARCH_CONFIG_KEY,
+        )
+    )
 
 
 def _rejects(origin: str, key: str) -> Callable[[str], bool]:
@@ -938,7 +939,7 @@ def codex_probes() -> tuple[Probe, ...]:
             "selects from that binary's own exec --help, none of which it calls deprecated",
             UNAUTHENTICATED,
             _selected_argv,
-            _no_deprecated_effort_carrier,
+            _no_deprecated_carrier,
             same_text=False,
         ),
         Probe(

@@ -153,14 +153,14 @@ That stopping point is the expected result, and an exported key would turn it in
 macOS has no `timeout`, so bound a probe run by hand with `perl -e 'alarm 90; exec @ARGV' <command>`, where exit 142 means the alarm fired.
 
 - **Pins and disables.**
-  The five `PLUGIN_OWNED_CONFIG_KEYS` pins and every `--disable` in `MODEL_RUN_DISABLED_FEATURES`, sent together under `--strict-config`, must get past config loading on both binaries.
+  The six `PLUGIN_OWNED_CONFIG_KEYS` pins and every `--disable` in `MODEL_RUN_DISABLED_FEATURES`, sent together under `--strict-config`, must get past config loading on both binaries.
   `--strict-config` turns a renamed or removed key into a startup failure, and an unknown `--disable` name fails as `Error: Unknown feature flag`, which amicus classifies as `cli_contract_changed`.
   This probe also checks legacy-key admission: codex 0.175.0 deprecated `-c`/`--config` and restricted it to a frozen list of legacy keys (openai/codex#65357), and from that release `exec` rejects any other key with ``Error: unknown configuration field `<key>` for -c/--config. Use a dedicated flag or set the key in config.toml.``, with or without `--strict-config` (observed on 0.177.4; "from 0.177" in the grammar check below is when amicus began parsing that form, because 0.175 and 0.176 were never supported).
-  All five pins are on that list at `codex-rs/utils/cli/src/legacy_fields.rs` in `rust-v0.177.4`, `rust-v0.179.0` and `rust-v0.180.0`, and neither 0.177.4's nor 0.179.0's `exec --help` offers a dedicated flag for any of them; `--add-dir` only adds writable roots, so it cannot express `writable_roots=[]`.
-  0.180.0 adds `--effort` for `model_reasoning_effort` and still reads the key from `-c`, with the deprecation warning above; its `exec --help` offers no flag for the other four.
+  All six pins are on that list at `codex-rs/utils/cli/src/legacy_fields.rs` in `rust-v0.177.4`, `rust-v0.179.0` and `rust-v0.180.0`, and neither 0.177.4's nor 0.179.0's `exec --help` offers a dedicated flag for any of them; `--add-dir` only adds writable roots, so it cannot express `writable_roots=[]`.
+  0.180.0 adds `--effort` for `model_reasoning_effort` and `--web-search` for `web_search`, and still reads both keys from `-c`, each with a deprecation warning of the form above; its `exec --help` offers no flag for the other four.
 - **Pins and disables, on the carriers amicus selects.**
-  The same run, built from that binary's own `exec --help` as a run builds it: `--effort=<value>` where the help declares `--effort`, `-c model_reasoning_effort` elsewhere (#803).
-  It must get past config loading without the effort key's deprecation warning, so a binary that deprecates the key without declaring the flag, or declares a flag it then refuses, fails here.
+  The same run, built from that binary's own `exec --help` as a run builds it: `--effort=<value>` where the help declares `--effort`, `-c model_reasoning_effort` elsewhere (#803), and likewise `--web-search=disabled` or `-c web_search="disabled"` (#805).
+  It must get past config loading without either key's deprecation warning, so a binary that deprecates the key without declaring the flag, or declares a flag it then refuses, fails here.
   The probe above leaves the help unread and so keeps every pin on its `-c` key: that is what a run sends when its help probe fails, and it is the only check that the key is still admitted.
   "Declares" means the flag heads an option row of the help, read by `preflight.parse_declared`; 0.180.0's help also names `--effort` inside `--remote`'s description, and a mention there does not count.
   `app-server` skips the legacy-key check, so `--print-startup-config` showing a key accepted says nothing about `exec`; only the `exec` probe here answers that.
@@ -219,6 +219,20 @@ Encode only phrasings seen in real output, and never a guessed one.
 Each run below spends a trivial request, so run them when the notes touch the sandbox, config precedence or reasoning effort, and say in the PR when they were not run.
 They guard the case `--strict-config` cannot see: a key that keeps its name while its meaning, default or accepted values change.
 
+- **Memories and web search (zero-spend, not in `compare`).**
+  amicus disables the `memories` feature and pins `web_search` to `disabled` on every run (#805).
+  Neither is a tool the wire capture's controls can see removed in a scratch home, so check them by hand when the release notes touch memories, web search or the `-c` legacy list: point a run built by `cli.build_exec_command` at a loopback fake Responses server, as `scripts/capture_codex_wire_tools.py` does, and read the request body.
+  For memories, enable the feature in the scratch `config.toml`, put a marker string in `$CODEX_HOME/memories/memory_summary.md`, and confirm the body carries the marker without `--disable memories` (the positive control) and not with it.
+  Repeat with `memory_tool = true` under `[features]`, the feature's legacy alias, which codex applies after `memories`: with only `--disable memories` the marker was back on all three releases, and `--disable memory_tool` beside it removed it against the alias in `config.toml`, the alias and the feature together with `memories.use_memories = true`, and an operator's `--enable memory_tool` or `-c features.memory_tool=true`.
+  `features list` shows no alias, so read `features/src/legacy.rs` at the new tag for an alias added to a feature amicus disables, and add it to `FEATURE_ALIASES`.
+  For web search, use a model slug with no catalog metadata, whose request carries a top-level `web_search` tool by default, and confirm the tool is absent with the pin while `web_search = "live"` in `config.toml`, the same in a profile file, `tools.web_search = true`, and `--enable` of each `web_search*` feature are each set.
+  On 0.152.0, 0.179.0 and 0.180.0 all of that held with the `-c` key, and on 0.180.0, the only one of the three with the flag, with `--web-search=disabled` too, which there also beat a later `-c web_search="live"`.
+  A user's own invalid `web_search` or `features.memories` value is reported in the file form, by file and line, on all three, so the override form naming `web_search` can only be amicus's pin.
+  Neither pin reaches a layer codex ranks above the command line: a legacy `managed_config.toml`, from a file or MDM, sits over session flags in `config/src/loader/README.md` at rust-v0.180.0, and `core/src/config/managed_features.rs` replaces a configured feature with one the requirements pin.
+  None of that was observed, because each needs root or device management to set up, and amicus does not refuse such a run: `--print-startup-config` printed only `appServerVersion` and an empty `configRequirements` on 0.171.0, 0.179.0 and 0.180.0 whatever the user's config said, so it reports requirements and not the effective value of either setting, and what a pinned feature looks like in it has not been seen.
+  The gap is disclosed in both facts on `amicus_backends`.
+  The key does not beat a later `-c` of the same key, which is why `AMICUS_CODEX_EXTRA_ARGS` refuses it.
+  What a catalog model in code mode is offered inside its `exec` tool was not read, and a model that needs a login to list was not captured.
 - **Reasoning effort.**
   Effort has two carriers, chosen per run from the installed codex's `exec --help`: `--effort=<value>` as one token where the help declares `--effort` (0.180 and later), and `-c model_reasoning_effort=…` (`MODEL_REASONING_EFFORT_CONFIG_KEY`), TOML-string-encoded, everywhere else, which includes a help probe that failed (#803).
   The key is the fallback because every supported minor reads it and 0.152 and 0.179 reject the flag as `unexpected argument '--effort' found`; the flag is preferred because 0.180 calls the key deprecated and a later release may stop reading it.

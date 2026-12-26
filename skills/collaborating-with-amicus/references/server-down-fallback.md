@@ -65,7 +65,10 @@ codex exec \
   --disable remote_plugin \
   --disable sleep_tool \
   --disable goals \
+  --disable memories \
+  --disable memory_tool \
   -c 'approval_policy="never"' \
+  -c 'web_search="disabled"' \
   --strict-config \
   -
 ```
@@ -91,11 +94,11 @@ then.
 are sent only under a non-default isolation, and `--skip-git-repo-check` conditionally, so this
 command is deliberately stricter than the default paid path, not a reproduction of it.
 
-`--disable sleep_tool` is spend hygiene rather than a guarantee — it removes a native sleep whose
-single call can last up to 12 hours, and no server deadline bounds this route. `--disable goals` is
-the same kind of hygiene: it removes codex's goal tools, whose active goal can prompt codex to start
-another turn after the answer. `--ephemeral` already makes `create_goal` fail; the disable removes
-the tools rather than relying on that.
+`--disable sleep_tool` is spend hygiene, not a guarantee: it removes a native sleep of up to
+12 hours, and no server deadline bounds this route. `--disable goals` is
+the same: its goal tools can start another turn after the answer. The memory disables and
+the `web_search` pin, added since and accepted on 0.180.0 but not run end to end, turn off
+memory loading and built-in web search.
 
 **Verification status of this command.** Every flag was checked against `codex exec --help` on
 codex-cli 0.174.0 with a negative control, and the full command was run end to end once on that
