@@ -593,6 +593,25 @@ def test_retired_and_invalid_value_attribution():
     assert "yes" not in _classify(CommandRun("", invalid, 1, 1, False)).detail
 
 
+def test_invalid_value_attribution_holds_behind_the_0_180_effort_deprecation_warning():
+    # codex 0.180 warns that `-c model_reasoning_effort` is deprecated, on stderr and ahead of
+    # the config error, on every run that carries amicus's effort pin.
+    warning = (
+        "Warning: -c/--config for model_reasoning_effort is deprecated. Use --effort <LEVEL>.\n"
+    )
+    invalid = (
+        "Error loading config.toml: unknown variant `loud`, expected one of `low`, `medium`, "
+        "`high`\nin `model_verbosity`\n\n"
+    )
+    ea = cc.parse_extra_args('-c model_verbosity="loud"')
+    for stderr in (invalid, warning + invalid):  # the first is the control
+        run = CommandRun("", stderr, 1, 1, False)
+        assert _classify(run, extra_args=ea, reasoning_effort="low").code == (
+            "extra_args_rejected"
+        ), stderr
+        assert _classify(run, reasoning_effort="low").code == "user_config_rejected", stderr
+
+
 def test_a_rejected_approval_pin_is_amicus_drift_but_a_retired_user_value_is_not():
     # #650: approval_policy is plugin-owned on every run, but amicus only ever sends "never".
     pinned = cli.plugin_config_keys_for(

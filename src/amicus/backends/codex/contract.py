@@ -39,7 +39,12 @@ in `exec`, so that capture is not validated; 0.179.0 the same zero-spend checks 
 0.177.4, including the served catalog, upstream's SandboxWorkspaceWrite struct and the
 requirements-probe surface, and the model-facing tool catalog of every model in
 KNOWN_MODEL_SLUGS with both controls passing on both binaries, plus the `--json` stream for a
-warning and a failed turn against a loopback fake; not the spending pin probes. 0.178 was
+warning and a failed turn against a loopback fake; not the spending pin probes; 0.180.0 the
+same zero-spend checks against 0.179.0, including the served catalog, upstream's
+SandboxWorkspaceWrite struct and the requirements-probe surface, and the model-facing tool
+catalog of every model in KNOWN_MODEL_SLUGS with both controls passing on both binaries, plus
+the stderr line 0.180.0 prints for each `-c` key it gave a dedicated flag, alone and ahead of
+each config rejection; not the `--json` stream and not the spending pin probes. 0.178 was
 never installed and stays outside the set).
 
 Every assumption amicus makes about the `codex` CLI — subcommands, flags, sandbox values,
@@ -86,7 +91,7 @@ VALID_SANDBOXES = (SANDBOX_READ_ONLY, SANDBOX_WORKSPACE_WRITE, SANDBOX_DANGER_FU
 # burn a run's budget into `timeout`; 0.154.0's gpt-6-astra advertises `clock`, so its default
 # exec path offers `clock.sleep`); and goals (#222: `stable` on 0.152.0, 0.153.4, 0.154.0,
 # 0.155.1, 0.156.1, 0.157.0, 0.157.1 through 0.167.0, 0.169.0, 0.171.0, 0.172.0, 0.174.0,
-# 0.177.4 and 0.179.0, and
+# 0.177.4, 0.179.0 and 0.180.0, and
 # 0.156.1 onward also offers its create/get/update_goal tools to gpt-5.5).
 # Under the `--ephemeral` amicus always sends, create_goal is refused ("Goal tools require a
 # persistent thread"); on a persistent thread an active goal can make exec send a "continue
@@ -166,10 +171,13 @@ MODEL_FLAG = "--model"
 HELP_GATED_FLAGS: dict[str, bool] = {MODEL_FLAG: True}
 
 # --- Config keys the plugin pins through `-c` -------------------------------------------
-# Effort has no dedicated exec flag; the key is sent as `-c model_reasoning_effort=<value>`
-# (TOML-string-encoded). The two workspace-write pins close the config-file/--profile
-# channels for network egress and writable roots. developer_instructions carries the
-# caller's instructions_append as the FIRST developer-role message.
+# Effort is sent as `-c model_reasoning_effort=<value>` (TOML-string-encoded): `codex exec`
+# had no dedicated flag for it before 0.180, whose `--effort` no older supported minor
+# accepts. 0.180 still reads the key and warns on stderr that it is deprecated
+# (OVERRIDE_DEPRECATION_WARNING_PREFIX below). The two workspace-write pins close the
+# config-file/--profile channels for network egress and writable roots.
+# developer_instructions carries the caller's instructions_append as the FIRST developer-role
+# message.
 MODEL_REASONING_EFFORT_CONFIG_KEY = "model_reasoning_effort"
 WORKSPACE_WRITE_NETWORK_ACCESS_CONFIG_KEY = "sandbox_workspace_write.network_access"
 WORKSPACE_WRITE_WRITABLE_ROOTS_CONFIG_KEY = "sandbox_workspace_write.writable_roots"
@@ -177,7 +185,11 @@ DEVELOPER_INSTRUCTIONS_CONFIG_KEY = "developer_instructions"
 # Pinned on every model-bearing run (#650): through 0.172.0 `codex exec` forced `never`
 # unless the user's config named `approvals_reviewer = "auto_review"`, and from 0.174.0 it
 # honors any configured policy, so without the pin a reviewer the user configured could
-# grant an escalation the sandbox guarantees above assume never happens.
+# grant an escalation the sandbox guarantees above assume never happens. From 0.180.0 no
+# configuration is needed for that: an eligible workspace-write session with no reviewer set
+# defaults to the automatic one, but only under a policy that routes to it, `on-request` or
+# granular, which `never` is not (`core/src/config/mod.rs` and
+# `ext/guardian-reviewer/src/routing.rs` at rust-v0.180.0).
 APPROVAL_POLICY_CONFIG_KEY = "approval_policy"
 APPROVAL_POLICY_PINNED_VALUE = '"never"'
 APPROVAL_POLICY_FACT = (
@@ -384,10 +396,56 @@ def parse_unsupported_config_setting(text: str | None) -> UnsupportedConfigSetti
     return UnsupportedConfigSetting(key=m.group("key"), value=m.group("value"))
 
 
+# --- `-c` deprecation warnings (codex 0.180) ----------------------------------------------
+# codex 0.180 gave eight config keys a dedicated `exec` flag and prints one stderr line for
+# each that still arrives as `-c`, ahead of any config error and of the run itself
+# (`utils/cli/src/conversation_flag.rs` at rust-v0.180.0; all eight lines observed on
+# 0.180.0). The key is still read. model_reasoning_effort is the one amicus sends; an
+# operator's AMICUS_CODEX_EXTRA_ARGS can carry the others. The lines are stripped only as
+# whole lines at the head of stderr, so a grammar anchored to the whole blob still sees the
+# message it expects and nothing else. Only these eight key and flag pairs match, each line
+# exactly as it was printed: a reworded line, or one for a ninth key, is left in place, so
+# the grammar behind it fails to parse and the drift shows up in the compare probes rather
+# than being read past. On `exec resume`, which amicus never runs, upstream appends advice
+# to the reasoning-summary line; that form was not observed and does not match.
+OVERRIDE_DEPRECATION_WARNING_PREFIX = "Warning: -c/--config for "
+OVERRIDE_DEPRECATION_WARNING_PHRASE = " is deprecated. Use "
+OVERRIDE_DEPRECATION_WARNING_FLAGS: dict[str, str] = {
+    "web_search": "--web-search <MODE>",
+    "approvals_reviewer": "--approvals-reviewer <VALUE>",
+    "agents.enabled": "--subagents or --no-subagents",
+    "model_verbosity": "--verbosity <VALUE>",
+    "model_reasoning_summary": "--reasoning-summary <VALUE>",
+    "service_tier": "--service-tier <TIER>",
+    MODEL_REASONING_EFFORT_CONFIG_KEY: "--effort <LEVEL>",
+    "memories.use_memories": "--read-memories or --no-read-memories",
+}
+_OVERRIDE_DEPRECATION_WARNING_LINES = re.compile(
+    r"\A(?:(?:"
+    + "|".join(
+        re.escape(
+            f"{OVERRIDE_DEPRECATION_WARNING_PREFIX}{key}"
+            f"{OVERRIDE_DEPRECATION_WARNING_PHRASE}{flag}."
+        )
+        for key, flag in OVERRIDE_DEPRECATION_WARNING_FLAGS.items()
+    )
+    + r")[ \t\r]*\n)+"
+)
+
+
+def strip_override_deprecation_warnings(text: str | None) -> str | None:
+    """`text` without codex 0.180's `-c` deprecation warnings at its head; unchanged when it
+    starts with anything else."""
+    if not text or not text.startswith(OVERRIDE_DEPRECATION_WARNING_PREFIX):
+        return text
+    return _OVERRIDE_DEPRECATION_WARNING_LINES.sub("", text, count=1)
+
+
 # --- Invalid config VALUE rejection (codex 0.149) -----------------------------------------
 # A recognized key whose value fails serde validation: a two-line message that is the ENTIRE
-# stderr. Anchored to the whole blob (\A..\Z). The offending value is consumed, never
-# captured (it is free-form user text, plausibly a secret).
+# stderr, apart from 0.180's `-c` deprecation warnings ahead of it. Anchored to the whole
+# blob (\A..\Z). The offending value is consumed, never captured (it is free-form user text,
+# plausibly a secret).
 INVALID_CONFIG_VALUE_UNKNOWN_VARIANT_PHRASE = "unknown variant "
 INVALID_CONFIG_VALUE_INVALID_TYPE_PHRASE = "invalid type: "
 INVALID_CONFIG_VALUE_KEY_LINE_PREFIX = "in `"
@@ -417,6 +475,7 @@ class InvalidConfigValue:
 
 
 def parse_invalid_config_value(text: str | None) -> InvalidConfigValue | None:
+    text = strip_override_deprecation_warnings(text)
     if not text or not text.startswith(STRICT_CONFIG_ERROR_PREFIX):
         return None
     m = _INVALID_CONFIG_VALUE_PATTERN.match(text)
@@ -502,6 +561,7 @@ SUPPORTED_VERSIONS = frozenset(
         (0, 174),
         (0, 177),
         (0, 179),
+        (0, 180),
     }
 )
 

@@ -74,6 +74,18 @@ per-change, as its own lead says.
   2.1.358 under the flags of every access and config mode amicus uses, once paths, ids and the
   version were masked, and a planted user MCP server stayed out. Every run used a placeholder
   API key, so a claude.ai login was not exercised. No paid call to claude was made.
+- codex-cli 0.180 is a supported version, so `amicus_backends` no longer warns on it. 0.180
+  gives reasoning effort a dedicated `--effort` flag and prints a deprecation warning on stderr
+  when it arrives as the `-c model_reasoning_effort` override amicus sends, which every older
+  supported version requires; the override still sets the effort, and amicus keeps sending
+  it. That warning lands ahead of any config error, so amicus now reads past it: on a run
+  with a reasoning effort, a `-c` value codex refuses is still attributed, as
+  `extra_args_rejected` when it came from `AMICUS_CODEX_EXTRA_ARGS` and as
+  `cli_contract_changed` when it is one of amicus's own pins, rather than reported as a bare
+  `nonzero_exit`. 0.180 also defaults an eligible `workspace-write`
+  session to automatic approval review; that default applies only under an approval policy
+  amicus never runs with, since every run pins `never`. The live suite
+  (`tests/test_codex_live.py`) passed on 0.180.0; the spending pin probes were not run.
 
 ### Fixed
 

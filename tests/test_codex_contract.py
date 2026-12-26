@@ -141,6 +141,77 @@ def test_invalid_value_grammar_both_forms():
     assert c.parse_invalid_config_value("prefix " + typed) is None
 
 
+# What codex-cli 0.180.0 printed, one stderr line per key, when each migrating key arrived as
+# `-c` (logged out, 2026-12-25). `model` is registered upstream with no flag and prints none.
+_OVERRIDE_DEPRECATION_WARNINGS_0_180 = (
+    "Warning: -c/--config for web_search is deprecated. Use --web-search <MODE>.\n",
+    "Warning: -c/--config for approvals_reviewer is deprecated. "
+    "Use --approvals-reviewer <VALUE>.\n",
+    "Warning: -c/--config for agents.enabled is deprecated. Use --subagents or --no-subagents.\n",
+    "Warning: -c/--config for model_verbosity is deprecated. Use --verbosity <VALUE>.\n",
+    "Warning: -c/--config for model_reasoning_summary is deprecated. "
+    "Use --reasoning-summary <VALUE>.\n",
+    "Warning: -c/--config for service_tier is deprecated. Use --service-tier <TIER>.\n",
+    "Warning: -c/--config for model_reasoning_effort is deprecated. Use --effort <LEVEL>.\n",
+    "Warning: -c/--config for memories.use_memories is deprecated. "
+    "Use --read-memories or --no-read-memories.\n",
+)
+
+
+def test_override_deprecation_warnings_are_stripped_only_from_the_head():
+    error = "Error: Not logged in. Run `codex login` or set CODEX_API_KEY.\n"
+    for warning in _OVERRIDE_DEPRECATION_WARNINGS_0_180:
+        assert c.strip_override_deprecation_warnings(warning + error) == error, warning
+    stacked = "".join(_OVERRIDE_DEPRECATION_WARNINGS_0_180)
+    assert c.strip_override_deprecation_warnings(stacked + error) == error
+    assert c.strip_override_deprecation_warnings(stacked) == ""
+    # Control: text with no such line comes back untouched, as does None.
+    assert c.strip_override_deprecation_warnings(error) == error
+    assert c.strip_override_deprecation_warnings(None) is None
+    effort = _OVERRIDE_DEPRECATION_WARNINGS_0_180[6]
+    # Only whole lines at the head: a warning after other text, or another warning, stays.
+    assert c.strip_override_deprecation_warnings(error + effort) == error + effort
+    for other in (
+        "warning: x\n",
+        "Warning: something else is deprecated. Use --effort <LEVEL>.\n",
+        "Warning: -c/--config for model_reasoning_effort is deprecated.\n",
+        " " + effort,
+        # Only the eight observed lines: a reworded flag, a key that never printed one, and
+        # one key's line carrying another's flag are all a wording nobody has seen.
+        "Warning: -c/--config for model_reasoning_effort is deprecated. Use --new-effort <V>.\n",
+        "Warning: -c/--config for model_reasoning_effort is deprecated. Use --verbosity <VALUE>.\n",
+        "Warning: -c/--config for model is deprecated. Use --model <MODEL>.\n",
+        "Warning: -c/--config for some_new_key is deprecated. Use --some-new-flag.\n",
+    ):
+        assert c.strip_override_deprecation_warnings(other + error) == other + error, other
+    # An observed line ahead of an unseen one: the observed one goes and the rest stays.
+    unseen = (
+        "Warning: -c/--config for model_reasoning_effort is deprecated. Use --new-effort <V>.\n"
+    )
+    assert c.strip_override_deprecation_warnings(effort + unseen + error) == unseen + error
+
+
+def test_invalid_value_grammar_reads_past_the_0_180_override_deprecation_warnings():
+    # codex 0.180 prints the warning ahead of the config error, so the two-line message is no
+    # longer the whole of stderr on a run that carries the effort pin.
+    invalid = (
+        "Error loading config.toml: unknown variant `yolo`, expected one of `read-only`, "
+        "`workspace-write`, `danger-full-access`\nin `sandbox_mode`\n\n"
+    )
+    expected = c.parse_invalid_config_value(invalid)
+    assert expected is not None and expected.key == "sandbox_mode"  # the control
+    effort, verbosity = (
+        _OVERRIDE_DEPRECATION_WARNINGS_0_180[6],
+        _OVERRIDE_DEPRECATION_WARNINGS_0_180[3],
+    )
+    assert c.parse_invalid_config_value(effort + invalid) == expected
+    assert c.parse_invalid_config_value(verbosity + effort + invalid) == expected
+    # The message must still be everything else on stderr.
+    assert c.parse_invalid_config_value("warning: x\n" + invalid) is None
+    assert c.parse_invalid_config_value(effort + "prefix " + invalid) is None
+    assert c.parse_invalid_config_value(effort + invalid + effort) is None
+
+
 def test_signature_predicates():
     assert c.is_contract_drift("error: unexpected argument '--zap' found")
     assert c.is_contract_drift("Error: Unknown feature flag: remote_plugin")
