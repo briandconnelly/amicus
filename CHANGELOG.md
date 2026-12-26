@@ -39,6 +39,9 @@ per-change, as its own lead says.
 
 ### Changed
 
+- The Codex CLI check history, discovery budget ledger and redaction benchmarks move from
+  source comments and docstrings to `docs/CODEX-CLI-VERSIONS.md`, `docs/DISCOVERY-BUDGET.md`
+  and `docs/REDACTION-BENCHMARKS.md` (#817).
 - **Breaking:** for a deployment that relied on either, every codex run now disables codex's
   memories feature (`--disable memories`, and `--disable memory_tool`, its legacy alias) and sets its built-in web search to disabled
   (`--web-search=disabled` where the installed codex declares that flag, `-c
