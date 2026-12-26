@@ -25,6 +25,10 @@ sys.modules["check_backend_compat"] = compat
 _spec.loader.exec_module(compat)
 
 _FAKE = Path(__file__).parent / "support" / "fake_codex_compare.py"
+# What codex-cli 0.180.0 prints on stderr when the effort key arrives as `-c`.
+_EFFORT_DEPRECATED_0_180 = (
+    "Warning: -c/--config for model_reasoning_effort is deprecated. Use --effort <LEVEL>."
+)
 _NEW_FEATURES = {
     "goals": ["stable", "true"],
     "remote_plugin": ["stable", "true"],
@@ -460,6 +464,18 @@ def test_an_unreadable_new_exec_help_stops_before_any_probe(pair, capsys, tmp_pa
             False,
             id="not-logged-in-0.177-not-alone",
         ),
+        # codex-cli 0.180.0 on the pins probe: its own deprecation warning for the effort
+        # key, then the same refusal.
+        pytest.param(
+            {"stderr": f"{_EFFORT_DEPRECATED_0_180}\n{compat.NOT_LOGGED_IN_0_177}\n"},
+            True,
+            id="not-logged-in-0.180-behind-the-effort-warning",
+        ),
+        pytest.param(
+            {"stderr": f"{compat.NOT_LOGGED_IN_0_177}\n{_EFFORT_DEPRECATED_0_180}\n"},
+            False,
+            id="not-logged-in-0.180-ahead-of-the-effort-warning",
+        ),
         # Both match amicus's broad is_auth_failure, and neither shows config loading ended.
         pytest.param({"stderr": "Not logged in\n"}, False, id="not-logged-in"),
         pytest.param(
@@ -492,6 +508,34 @@ def test_only_the_observed_unauthenticated_endings_get_past_config_loading(
         assert code == 1
         for name in positive:
             assert any(f"probe {name} on the new binary" in f for f in fails), fails
+
+
+def test_a_new_binary_that_warns_the_effort_key_is_deprecated_still_passes(tmp_path, capsys):
+    """codex 0.180: the warning lands ahead of the `Not logged in` refusal on the pins probe
+    and ahead of the invalid-value rejection, and neither probe may fail on it."""
+    old = _fake(tmp_path, "old", version="0.163.0")
+    new = _fake(
+        tmp_path,
+        "new",
+        version="0.164.0",
+        deprecated_keys={"model_reasoning_effort": "--effort <LEVEL>"},
+        exec_end={"stderr": f"{compat.NOT_LOGGED_IN_0_177}\n"},
+    )
+    docs = tmp_path / "docs"
+    _commit_capture(docs, "0.163.0", _exec_help(old))
+    assert compat.main(_compare(old, new, docs)) == 0
+    out = capsys.readouterr().out
+    assert "FAIL" not in out, out
+    checked = _section(out, "CHECKED")
+    assert "probe pins and disables: both binaries" in checked
+    assert "probe invalid value beside the effort pin: both binaries" in checked
+    # Control: the fake did print the warning on that probe, so the parser read past it.
+    with compat.Scratch() as scratch:
+        run = scratch.run(
+            [str(new), "exec", "-c", 'model_reasoning_effort="low"', "-c", 'sandbox_mode="yolo"']
+        )
+    assert run.stderr.startswith(_EFFORT_DEPRECATED_0_180), run.stderr
+    assert codex_contract.parse_invalid_config_value(run.stderr) is not None
 
 
 _SLEEPER = """#!/usr/bin/env python3

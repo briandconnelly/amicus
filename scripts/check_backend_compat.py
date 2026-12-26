@@ -603,6 +603,9 @@ UNAUTHENTICATED = "got past config loading to the unauthenticated failure"
 # under --strict-config, and `cli/src/main.rs` validates every --disable name, before that
 # check, so it too shows the run got past config loading, though no request was made. Only
 # this exact line counts: a bare `Not logged in` or a failed token refresh still does not.
+# codex-cli 0.180.0 prints its `-c` deprecation warning for model_reasoning_effort ahead of
+# it on the pins probe; `ended` drops those lines, in the contract's own grammar, and nothing
+# else.
 NOT_LOGGED_IN_0_177 = "Error: Not logged in. Run `codex login` or set CODEX_API_KEY."
 # What codex-cli 0.163.0 and 0.164.0 print, exit 1, when a request reaches the server with no
 # credential at all: on stderr, or inside the JSONL on stdout under `--json`. Only this, and
@@ -786,7 +789,8 @@ def ended(run: Run) -> str:
         return ARGS_REJECTED
     if run.exit_code == 1 and MISSING_CREDENTIALS_401 in run.stdout + run.stderr:
         return UNAUTHENTICATED
-    if run.exit_code == 1 and run.stderr.strip() == NOT_LOGGED_IN_0_177:
+    stderr = codex_contract.strip_override_deprecation_warnings(run.stderr) or ""
+    if run.exit_code == 1 and stderr.strip() == NOT_LOGGED_IN_0_177:
         return UNAUTHENTICATED
     return f"exited {run.exit_code} some other way"
 
@@ -916,6 +920,24 @@ def codex_probes() -> tuple[Probe, ...]:
             CONFIG_REJECTED,
             _exec(strict, "-c", f"{INVALID_VALUE_KEY}={INVALID_VALUE}"),
             _invalid_value,
+        ),
+        Probe(
+            "invalid value beside the effort pin",
+            f"reject -c {INVALID_VALUE_KEY}={INVALID_VALUE} sent after -c "
+            f"{codex_contract.MODEL_REASONING_EFFORT_CONFIG_KEY} in the grammar "
+            "parse_invalid_config_value reads",
+            CONFIG_REJECTED,
+            _exec(
+                strict,
+                "-c",
+                f'{codex_contract.MODEL_REASONING_EFFORT_CONFIG_KEY}="low"',
+                "-c",
+                f"{INVALID_VALUE_KEY}={INVALID_VALUE}",
+            ),
+            _invalid_value,
+            # 0.180 prints a deprecation warning for the effort key ahead of the rejection,
+            # which no older binary does.
+            same_text=False,
         ),
         Probe(
             "retired setting",

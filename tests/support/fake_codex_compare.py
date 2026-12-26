@@ -128,6 +128,13 @@ def _exec(args: list[str]) -> int:
     for name in disabled:
         if name not in features and not _SPEC.get("accept_unknown_feature"):
             return _fail(f"Error: Unknown feature flag: {name}\n")
+    for key, _raw in overrides:
+        # codex 0.180: one line per migrating key, ahead of any config error.
+        if key in _SPEC.get("deprecated_keys", {}):
+            sys.stderr.write(
+                f"Warning: -c/--config for {key} is deprecated. "
+                f"Use {_SPEC['deprecated_keys'][key]}.\n"
+            )
     for key, raw in overrides:
         variant = raw.strip('"')
         if key == "sandbox_mode" and variant not in _SANDBOXES:

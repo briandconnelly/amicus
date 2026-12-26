@@ -148,6 +148,7 @@ Work from step 2's evidence and the release notes for every release between the 
 Step 2's `compare` runs each of these on both binaries except the logged-in `login status` forms, and reports each under `CHECKED` or as a `FAIL`; the list below is what each of its probes asserts.
 Every probe gets its own empty scratch `CODEX_HOME`, `login status` there must report logged out before the probe starts, and no API key or access token is passed, so a run that gets past config loading stops at the unauthenticated 401 instead of spending.
 From 0.177 it stops earlier, at codex's local ``Error: Not logged in. Run `codex login` or set CODEX_API_KEY.``, which codex reaches only after loading config under `--strict-config` and validating every `--disable`, so the probes accept that exact line too and no request is made.
+From 0.180 the pins probe prints ``Warning: -c/--config for model_reasoning_effort is deprecated. Use --effort <LEVEL>.`` ahead of that line, because 0.180 gave the key a dedicated flag; `ended` drops such lines with `contract.strip_override_deprecation_warnings` and nothing else.
 That stopping point is the expected result, and an exported key would turn it into a real turn, which is why a probe run by hand must unset `OPENAI_API_KEY`, `CODEX_API_KEY` and `CODEX_ACCESS_TOKEN` too.
 macOS has no `timeout`, so bound a probe run by hand with `perl -e 'alarm 90; exec @ARGV' <command>`, where exit 142 means the alarm fired.
 
@@ -155,7 +156,8 @@ macOS has no `timeout`, so bound a probe run by hand with `perl -e 'alarm 90; ex
   The five `PLUGIN_OWNED_CONFIG_KEYS` pins and every `--disable` in `MODEL_RUN_DISABLED_FEATURES`, sent together under `--strict-config`, must get past config loading on both binaries.
   `--strict-config` turns a renamed or removed key into a startup failure, and an unknown `--disable` name fails as `Error: Unknown feature flag`, which amicus classifies as `cli_contract_changed`.
   This probe also checks legacy-key admission: codex 0.175.0 deprecated `-c`/`--config` and restricted it to a frozen list of legacy keys (openai/codex#65357), and from that release `exec` rejects any other key with ``Error: unknown configuration field `<key>` for -c/--config. Use a dedicated flag or set the key in config.toml.``, with or without `--strict-config` (observed on 0.177.4; "from 0.177" in the grammar check below is when amicus began parsing that form, because 0.175 and 0.176 were never supported).
-  All five pins are on that list at `codex-rs/utils/cli/src/legacy_fields.rs` in `rust-v0.177.4` and `rust-v0.179.0`, and neither version's `exec --help` offers a dedicated flag for any of them; `--add-dir` only adds writable roots, so it cannot express `writable_roots=[]`.
+  All five pins are on that list at `codex-rs/utils/cli/src/legacy_fields.rs` in `rust-v0.177.4`, `rust-v0.179.0` and `rust-v0.180.0`, and neither 0.177.4's nor 0.179.0's `exec --help` offers a dedicated flag for any of them; `--add-dir` only adds writable roots, so it cannot express `writable_roots=[]`.
+  0.180.0 adds `--effort` for `model_reasoning_effort` and still reads the key from `-c`, with the deprecation warning above; its `exec --help` offers no flag for the other four.
   `app-server` skips the legacy-key check, so `--print-startup-config` showing a key accepted says nothing about `exec`; only the `exec` probe here answers that.
   If a release drops a pin from the list or removes `-c` altogether, follow the fallback in ADR 0007's addendum rather than moving the key into a config file.
 - **Strict-config grammar.**
@@ -165,6 +167,8 @@ macOS has no `timeout`, so bound a probe run by hand with `perl -e 'alarm 90; ex
   If the wording moves, a pin drift degrades from `cli_contract_changed` to a generic `nonzero_exit`: the run still fails, but the diagnosis is lost.
 - **Invalid-value and retired-setting grammars.**
   An invalid value, such as `-c 'sandbox_mode="yolo"'`, must still parse with `parse_invalid_config_value`, and a retired setting, such as `-c 'approval_policy="untrusted"'`, must still parse with `parse_unsupported_config_setting`.
+  The invalid value is also sent after `-c model_reasoning_effort`, as a run with a reasoning effort carries it: 0.180 prints its deprecation warning for that key ahead of the rejection, and `parse_invalid_config_value`, which otherwise requires the message to be the whole of stderr, must read past it.
+  A new line of that kind ahead of a rejection, in any other wording, fails this probe; encode it only as observed.
 - **Contract-drift grammar.**
   An unknown flag and an invalid `--sandbox` value must still match `CONTRACT_DRIFT_STDERR_PATTERNS`, so `is_contract_drift` classifies them.
 - **Login status.**
@@ -182,7 +186,7 @@ Encode only phrasings seen in real output, and never a guessed one.
   If the notes touch the sandbox, re-read `WORKSPACE_WRITE_SCOPE_FACT` and `READ_SCOPE_FACT` against them.
   `READ_SCOPE_FACT` is a ceiling claim, so if a release did confine reads the disclosure would be over-broad rather than unsafe, and the response is to re-probe before narrowing anything.
   Also diff upstream's complete `SandboxWorkspaceWrite` struct (`codex-rs` `config/src/types.rs`) between the previous checked release tag and the new one.
-  At `rust-v0.179.0`, as at `rust-v0.177.4`, `rust-v0.174.0`, `rust-v0.172.0`, `rust-v0.171.0`, `rust-v0.169.0`, `rust-v0.167.0`, `rust-v0.166.0`, `rust-v0.165.0`, `rust-v0.164.0` and `rust-v0.163.0`, it has four fields: `writable_roots` and `network_access`, which amicus pins, and `exclude_tmpdir_env_var` and `exclude_slash_tmp`, which amicus leaves alone because they only narrow the writable scope.
+  At `rust-v0.180.0`, as at `rust-v0.179.0`, `rust-v0.177.4`, `rust-v0.174.0`, `rust-v0.172.0`, `rust-v0.171.0`, `rust-v0.169.0`, `rust-v0.167.0`, `rust-v0.166.0`, `rust-v0.165.0`, `rust-v0.164.0` and `rust-v0.163.0`, it has four fields: `writable_roots` and `network_access`, which amicus pins, and `exclude_tmpdir_env_var` and `exclude_slash_tmp`, which amicus leaves alone because they only narrow the writable scope.
   An added field, or a changed type or default on any of the four, is a finding to read for widening behavior, because a new widening key would arrive unpinned.
 - **Implicit context.**
   `SKILLS_DISCOVERY_FACT` and `SKILL_BODY_FACT` describe what codex loads with no flag at all: `AGENTS.md` files and discovered skills.
@@ -208,16 +212,17 @@ Each run below spends a trivial request, so run them when the notes touch the sa
 They guard the case `--strict-config` cannot see: a key that keeps its name while its meaning, default or accepted values change.
 
 - **Reasoning effort.**
-  Effort rides `-c model_reasoning_effort=…` (`MODEL_REASONING_EFFORT_CONFIG_KEY`), TOML-string-encoded, because `codex exec` has no effort flag.
+  Effort rides `-c model_reasoning_effort=…` (`MODEL_REASONING_EFFORT_CONFIG_KEY`), TOML-string-encoded, because `codex exec` had no effort flag before 0.180 and no older supported minor accepts 0.180's `--effort`.
   With a valid model and a bogus effort, the run must fail with both `REASONING_EFFORT_REJECTION_MARKERS` in bracketed form, which proves the key is still read.
-  Also look in `exec --help` for a dedicated effort flag worth adopting.
+  0.180's `--effort` takes precedence over the `-c` key, which 0.180 still reads and warns about; adopting the flag is a change of its own, gated on the installed version, and due before a release stops reading the key.
 - **Approval-policy pin.**
   `-c 'approval_policy="never"'` (`APPROVAL_POLICY_CONFIG_KEY`) rides every model-bearing run, so an approval policy or `approvals_reviewer` in the user's config or profile cannot grant an escalation (#650).
   The zero-spend check above proves only that the key and value still load.
   Whether the pin wins over a profile that sets another policy and `approvals_reviewer = "auto_review"` is a paid probe: run it under rule 5 only when the maintainer asks.
   `codex exec --json` emits no approval-decision event, so ask for a command that needs escalation, such as a write outside the workspace and both temp roots, and judge each run by that command's `exit_code` and whether its effect exists afterward, never the model's prose.
   Run it twice: unpinned, where the reviewer must grant the escalation (the positive control, without which a blocked pinned run proves nothing), and pinned, where it must be declined.
-  Managed requirements that disallow `never` override the pin with a startup warning (`apply_requirement_constrained_value` at `rust-v0.174.0`, `rust-v0.177.4` and `rust-v0.179.0`); re-read that path upstream, since the disclosure names this exception.
+  From 0.180.0 an eligible `workspace-write` session with no reviewer configured defaults to the automatic one, so the unpinned run may need no profile at all; the default applies only under a policy that routes to that reviewer, `on-request` or granular (`routes_approval_policy_to_guardian` in `ext/guardian-reviewer/src/routing.rs` at `rust-v0.180.0`), which the pinned `never` is not.
+  Managed requirements that disallow `never` override the pin with a startup warning (`apply_requirement_constrained_value` at `rust-v0.174.0`, `rust-v0.177.4`, `rust-v0.179.0` and `rust-v0.180.0`); re-read that path upstream, since the disclosure names this exception.
   Before every run amicus reads the composed requirements with `codex -c 'approval_policy="never"' app-server --print-startup-config` (#672), waived only for a `codex --version` that parses as older than 0.170 (`REQUIREMENTS_PROBE_MIN_VERSION`), and refuses the run as `approval_pin_overridden` when `configRequirements.requirements.allowedApprovalPolicies` is a list without `never`, or when the probe fails, times out or prints another shape.
   On a new minor, confirm `app-server --help` still lists the flag, that it still starts no thread and makes no model request (`app-server/src/startup_config.rs`), and that the JSON path and the `never` spelling (`AskForApproval` in `app-server-protocol`) are unchanged; `contract.parse_allowed_approval_policies` reads them.
 - **Workspace-write network pin.**
