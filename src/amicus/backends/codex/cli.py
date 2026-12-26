@@ -209,7 +209,8 @@ async def check_approval_requirements(
 
     The caller has ruled out only a legacy release without the probe. Any probe outcome
     other than a well-formed answer fails closed: a run whose pin cannot be
-    confirmed is not started. Only the allowlist is ever echoed, never the probe's output.
+    confirmed is not started. Only the allowlist is ever echoed, and for a config file codex
+    could not load the file and line it named, never the rest of the probe's output.
     Async so a job cancel kills the probe's process group rather than waiting out its
     timeout (#713); cancellation propagates and is never read as a refusal.
     """
@@ -530,6 +531,11 @@ def classify_failure(
     # stdout/last_message contain model prose and tool output, not just diagnostics.
     diagnostics = normalize.failure_diagnostics(events or run.stdout)
     event_error = normalize.extract_error_message(diagnostics)
+    # Before the unknown-key grammar, which searches every line: this message ends in an
+    # excerpt of the user's file, and a comment there can look like a diagnostic (#804).
+    in_file = contract.parse_invalid_config_file_value(run.stderr)
+    if in_file is not None:
+        return _config_file_value_failure(in_file, extra_args)
     strict = contract.parse_strict_config_rejection(run.stderr)
     if strict is not None:
         return _strict_config_failure(strict, extra_args)
@@ -574,9 +580,6 @@ def classify_failure(
             extra=extra_args,
             plugin_config_keys=plugin_config_keys,
         )
-    in_file = contract.parse_invalid_config_file_value(run.stderr)
-    if in_file is not None:
-        return _config_file_value_failure(in_file, extra_args)
     if contract.is_auth_failure(run.stderr, diagnostics, event_error):
         return ClassifiedFailure(code="codex_auth_required", detail="codex is not authenticated.")
     if contract.is_contract_drift(run.stderr, diagnostics, event_error):

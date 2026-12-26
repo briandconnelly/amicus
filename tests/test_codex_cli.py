@@ -683,6 +683,28 @@ def test_file_value_attribution_holds_behind_the_0_180_effort_deprecation_warnin
         assert _classify(run, reasoning_effort="low").code == "user_config_rejected", text
 
 
+def test_a_diagnostic_looking_comment_in_the_excerpt_is_not_read_as_a_diagnostic():
+    """The unknown-key grammar searches every line, and the file-value message ends in a line
+    of the user's own file, so the anchored grammar must be tried first: otherwise a comment
+    shaped like a diagnostic names the wrong problem and echoes the source line as a path."""
+    stderr = (
+        "Error loading config.toml:\n"
+        "/home/u/.codex/config.toml:3:16: unknown variant `yolo-SECRET`, expected one of "
+        "`read-only`, `workspace-write`, `danger-full-access`\n"
+        "  |\n"
+        '3 | sandbox_mode = "yolo-SECRET" # x:1:1: unknown configuration field `k`\n'
+        "  |                ^^^^^^^^^^^^^\n"
+    )
+    # Control: on its own, the older grammar does take the comment for a diagnostic.
+    lured = contract.parse_strict_config_rejection(stderr)
+    assert lured is not None and lured.key == "k" and "SECRET" in (lured.source_path or "")
+    out = _classify(CommandRun("", stderr, 1, 1, False))
+    assert out.code == "user_config_rejected"
+    assert "/home/u/.codex/config.toml:3" in out.detail
+    told = out.detail + (out.repair.alternative if out.repair else "") + str(out.details)
+    assert "SECRET" not in told and "sandbox_mode" not in told and "`k`" not in told
+
+
 def test_a_rejected_approval_pin_is_amicus_drift_but_a_retired_user_value_is_not():
     # #650: approval_policy is plugin-owned on every run, but amicus only ever sends "never".
     pinned = cli.plugin_config_keys_for(
