@@ -16,7 +16,7 @@ if TYPE_CHECKING:  # pragma: no cover
 
 VERSION_WARNING = (
     "The installed codex version is outside the versions amicus was built against; "
-    "paid calls still run, but the CLI contract may have drifted."
+    "that alone refuses no paid call, but the CLI contract may have drifted."
 )
 
 

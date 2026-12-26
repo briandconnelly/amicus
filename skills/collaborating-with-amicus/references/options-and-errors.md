@@ -186,6 +186,10 @@ job returns its terminal error, and `meta.consume` reports its discard too.
 
 ## Backend-local codes
 
+`extra_args_rejected` (codex) is the operator's to fix: codex refused an argument from
+`AMICUS_CODEX_EXTRA_ARGS`, or the variable is invalid and amicus refused the run before starting
+codex. Changing the call does not help; report the message and the repair.
+
 Some codes belong to particular backends and are preserved verbatim rather than generalized:
 `user_config_rejected` (codex — the user's own CLI config carries something the installed CLI
 refuses at startup, or `CODEX_HOME` is a relative path; pi — `PI_CODING_AGENT_DIR` is a

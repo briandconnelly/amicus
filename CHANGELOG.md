@@ -84,8 +84,8 @@ per-change, as its own lead says.
 - **Breaking:** for a deployment whose `AMICUS_CODEX_EXTRA_ARGS` is invalid, every codex run is
   now refused before spending as `extra_args_rejected`, naming the variable and what is wrong
   with it but no value. Until now one bad entry dropped every argument in the variable, and the
-  run spent quota without them, with only a warning on `amicus_backends`. The dry-run tools
-  report the same refusal, and their `error_codes` rows on `amicus_capabilities` list it. The
+  run spent quota without them, with only a warning on `amicus_backends`. A dry run of a call
+  that would start codex reports the same refusal, and the dry-run tools' `error_codes` rows on `amicus_capabilities` list it. The
   message no longer repeats a stray word that is not a flag, or text attached to a short flag,
   since either can be a value (#811).
 - The fingerprint moves to `amicus/0.1/schema-109`.

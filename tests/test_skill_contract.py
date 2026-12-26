@@ -1205,7 +1205,8 @@ _REFERENCE_CEILINGS: dict[str, int] = {
     # and catalog rules bind for a candidate on any harness, so they moved back here.
     "choosing-a-backend.md": 20_000,
     "independent-attempt.md": 7_000,
-    "options-and-errors.md": 16_000,
+    # Raised from 16_000 for `extra_args_rejected`, which a dry run can now return (#811).
+    "options-and-errors.md": 16_300,
     "pi-routes-and-models.md": 13_500,
     "reading-results.md": 20_500,
     "review-revise.md": 4_000,
