@@ -18,7 +18,7 @@ The script turns that into bytes at two moments.
 
 Each moment is counted two ways, because a `Rules` block is a section of a file and cannot be fetched on its own.
 "Files" is `SKILL.md` plus every named reference, whole: what a host that opens a reference to read its block loads.
-"Blocks" is `SKILL.md` whole plus only the `## Rules` block of each named reference: no host loads exactly this, so it is the lower bound.
+"Blocks" is `SKILL.md` whole plus only the `## Rules` block of each named reference: no host loads exactly this, and a rule may send a host to text outside its block, so it is the lower bound.
 A reference is counted once for a route, however many rules send a host to it.
 
 Each route is one concrete situation in which the call succeeds.
@@ -63,7 +63,10 @@ So the range understates the delegate routes and overstates what the most common
 
 The gap between the two countings is the larger finding.
 The `Rules` blocks a plain consult is bound to come to 5.7 KB, and a delegate's to 15.6 KB, on top of the body.
-Counted as whole files the same routes add 30.4 KB and 81.3 KB, so between half and two thirds of what a route loads is explanation that no rule requires for that call.
+Counted as whole files the same routes add 30.4 KB and 81.3 KB, so between half and two thirds of what a route loads lies outside the blocks it is bound to.
+That gap is an upper bound on what a separately retrievable block could save, not the saving itself, because a rule can bind a host to text outside its block.
+The delegate route is the clear case: the rules of `reviewing-a-returned-diff.md` require the four checks and the response contract, and both are defined below the block.
+How much of each gap is required in that way was not measured.
 
 The review also claimed that more binding rules lower compliance with the important ones.
 Nothing here measures that: these are byte counts, and no figure in this document is evidence for or against it.

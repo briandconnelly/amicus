@@ -15,8 +15,10 @@ Each is counted two ways, because a ``Rules`` block is not separately retrievabl
   a reference to read its block actually loads, and it is the convention of the plain-consult
   ceiling in ``tests/test_skill_contract.py`` and of ADR 0048's 46.4 KB.
 - ``blocks``: ``SKILL.md`` whole plus only the ``## Rules`` block of each named reference.
-  No host loads exactly this; it is the lower bound, and the gap to ``files`` is what a
-  separately retrievable block would save.
+  No host loads exactly this; it is the lower bound, and the gap to ``files`` is an upper
+  bound on what a separately retrievable block could save, not the saving itself: a rule can
+  bind a host to text outside its block, as reviewing-a-returned-diff.md's do to the four
+  checks and the response contract below it.
 
 A reference is counted once per route however many rules send a host to it. The routes are a
 reading of Required reading for one concrete situation each, stated in ``ROUTES``; they are

@@ -157,6 +157,25 @@ def test_measure_counts_a_reference_once_and_blocks_never_exceed_files(tmp_path)
         assert len(row["through_result_references"]) == len(set(row["through_result_references"]))
 
 
+def test_a_reference_named_twice_on_a_route_is_counted_once(monkeypatch):
+    # No real route repeats a reference, so only a synthetic one exercises the dedup.
+    once = msr.Route("once", "s", (msr.ACTIVE, msr.ASYNC), (msr.RESULTS,))
+    twice = msr.Route(
+        "twice", "s", (msr.ACTIVE, msr.ASYNC, msr.ACTIVE), (msr.RESULTS, msr.ASYNC, msr.RESULTS)
+    )
+    monkeypatch.setattr(msr, "ROUTES", (once, twice))
+    a, b = msr.measure()
+    assert b["before_call_references"] == a["before_call_references"]
+    assert b["through_result_references"] == a["through_result_references"]
+    for key in (
+        "before_call_files",
+        "before_call_blocks",
+        "through_result_files",
+        "through_result_blocks",
+    ):
+        assert a[key] == b[key], key
+
+
 def test_main_prints_a_table_or_json(capsys):
     assert msr.main([]) == 0
     table = capsys.readouterr().out
