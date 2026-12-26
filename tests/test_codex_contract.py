@@ -30,18 +30,34 @@ def test_forbidden_phrases_exclude_sibling_names_but_ban_the_mechanisms_amicus_l
 
 
 def test_disabled_features_are_ordered_and_always_send():
-    assert c.MODEL_RUN_DISABLED_FEATURES == ("remote_plugin", "sleep_tool", "goals")
+    assert c.MODEL_RUN_DISABLED_FEATURES == ("remote_plugin", "sleep_tool", "goals", "memories")
     assert c.DISABLE_FEATURE_FLAG in c.ALWAYS_SEND_FLAGS
     assert c.STRICT_CONFIG_FLAG in c.ALWAYS_SEND_FLAGS
     assert not set(c.ALWAYS_SEND_FLAGS) & set(c.HELP_GATED_FLAGS)
 
 
-def test_plugin_owned_config_keys_are_the_five_pins():
+def test_memories_and_web_search_are_disclosed_as_pinned_off():
+    """#805: the pins are stated where the implicit context and the egress are disclosed."""
+    from amicus.backends import codex as codex_plugin
+
+    assert c.MEMORIES_FACT in c.IMPLICIT_CONTEXT_DISCLOSURE
+    assert c.CONTRACT.implicit_context_disclosure.endswith(c.MEMORIES_FACT)
+    assert c.WEB_SEARCH_FACT in codex_plugin.EGRESS
+    assert c.MEMORIES_FEATURE in c.MODEL_RUN_DISABLED_FEATURES
+    assert c.WEB_SEARCH_CONFIG_KEY in c.PLUGIN_OWNED_CONFIG_KEYS
+    # codex's own name for the key's replacement flag, as 0.180.0 printed it.
+    assert c.OVERRIDE_DEPRECATION_WARNING_FLAGS[c.WEB_SEARCH_CONFIG_KEY].startswith(
+        c.WEB_SEARCH_FLAG
+    )
+
+
+def test_plugin_owned_config_keys_are_the_six_pins():
     assert (
         frozenset(
             {
                 "approval_policy",
                 "model_reasoning_effort",
+                "web_search",
                 "sandbox_workspace_write.network_access",
                 "sandbox_workspace_write.writable_roots",
                 "developer_instructions",

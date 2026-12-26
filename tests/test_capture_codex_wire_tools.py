@@ -25,7 +25,7 @@ _spec.loader.exec_module(wire)
 _FAKE = Path(__file__).parent / "support" / "fake_codex_wire.py"
 
 CLASSIC, CODE_MODE = "gpt-classic", "gpt-code-mode"
-ALL_FEATURES = ["goals", "remote_plugin", "sleep_tool"]
+ALL_FEATURES = ["goals", "memories", "remote_plugin", "sleep_tool"]
 GATED = {"sleep_tool": ["sleep"], "goals": ["create_goal", "get_goal", "update_goal"]}
 
 
@@ -130,7 +130,7 @@ def replay(tmp_path):
         tmp_path,
         "old",
         version="0.151.0",
-        features=["goals", "remote_plugin"],
+        features=["goals", "memories", "remote_plugin"],
         tools={CLASSIC: _classic(update_plan=True, goals=False)},
         additional={CODE_MODE: _code_mode(clock=False, nested=("exec_command", "update_plan"))},
         log=str(log),
@@ -169,7 +169,7 @@ def test_the_old_binary_gets_only_the_disables_it_lists(tmp_path, capsys):
         tmp_path,
         "old",
         version="0.151.0",
-        features=["goals", "remote_plugin"],
+        features=["goals", "memories", "remote_plugin"],
         default_tools=[_fn("exec_command")],
         log=str(log_old),
     )
@@ -189,7 +189,7 @@ def test_the_old_binary_gets_only_the_disables_it_lists(tmp_path, capsys):
             for e in _exec_runs(path)
         }
 
-    assert disables(log_old) == {(), ("remote_plugin", "goals")}
+    assert disables(log_old) == {(), ("remote_plugin", "goals", "memories")}
     assert disables(log_new) == {(), codex_contract.MODEL_RUN_DISABLED_FEATURES}
 
 

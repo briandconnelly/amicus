@@ -60,7 +60,7 @@ def test_build_core_and_ordering():
     assert cmd[cmd.index("--output-last-message") + 1] == "/TMP/last.txt"
     assert "--ephemeral" in cmd and cmd[cmd.index("--model") + 1] == "gpt-5.4"
     assert cmd[-1] == contract.STDIN_PROMPT and dropped == []
-    assert _disabled(cmd) == ["remote_plugin", "sleep_tool", "goals"]
+    assert _disabled(cmd) == ["remote_plugin", "sleep_tool", "goals", "memories"]
     # The approval pin (#650) rides every model-bearing run, so even a default consult is
     # strict, and it precedes any operator token.
     pin = f"{contract.APPROVAL_POLICY_CONFIG_KEY}={contract.APPROVAL_POLICY_PINNED_VALUE}"
@@ -81,7 +81,7 @@ def test_workspace_write_pins_exactly(sandbox, isolation):
         assert len(pairs) == (1 if sandbox == "workspace-write" else 0)
     assert cmd.count(contract.STRICT_CONFIG_FLAG) == 1  # the approval pin arms it always
     assert 'approval_policy="never"' in cmd
-    assert _disabled(cmd) == ["remote_plugin", "sleep_tool", "goals"]
+    assert _disabled(cmd) == ["remote_plugin", "sleep_tool", "goals", "memories"]
     if isolation == "ignore-rules":
         assert "--ignore-user-config" in cmd and "--ignore-rules" in cmd
 
@@ -143,7 +143,7 @@ def test_schema_and_skip_git_repo_check():
 def test_plugin_config_keys_for_mirrors_the_builder():
     assert cli.plugin_config_keys_for(
         sandbox="read-only", reasoning_effort=None, developer_instructions=None
-    ) == frozenset({contract.APPROVAL_POLICY_CONFIG_KEY})
+    ) == frozenset({contract.APPROVAL_POLICY_CONFIG_KEY, contract.WEB_SEARCH_CONFIG_KEY})
     keys = cli.plugin_config_keys_for(
         sandbox="workspace-write", reasoning_effort="high", developer_instructions="x"
     )
@@ -264,6 +264,52 @@ def test_an_effort_by_flag_is_one_token_whatever_its_value(effort):
     cmd, _ = _build(reasoning_effort=effort, flag_support=_ALL_FLAGS)
     (token,) = _effort_carriers(cmd)[1]
     assert tomllib.loads(token)[_EFFORT_KEY] == effort
+
+
+_WEB_KEY_PIN = 'web_search="disabled"'
+_DECLARES_WEB_SEARCH = FlagSupport(
+    supported=_ALL_FLAGS.supported | {contract.WEB_SEARCH_FLAG},
+    help_parsed=True,
+    declared=_ALL_FLAGS.supported | {contract.WEB_SEARCH_FLAG},
+)
+
+
+@pytest.mark.parametrize("isolation", cc.VALID_ISOLATIONS)
+@pytest.mark.parametrize("sandbox", contract.VALID_SANDBOXES)
+def test_web_search_is_pinned_off_on_every_run_by_one_carrier(sandbox, isolation):
+    """#805: by `--web-search=disabled` where the help declares the flag, else by the `-c`
+    key, and always ahead of anything an operator added."""
+    extra = ("--enable", "web_search_request", "-p", "work")
+    for flags in (_ALL_FLAGS, _NO_MODEL, _UNKNOWN_HELP, _DECLARES_EFFORT):
+        cmd, dropped = _build(
+            sandbox=sandbox, isolation=isolation, flag_support=flags, extra_args=extra
+        )
+        assert cmd.count(_WEB_KEY_PIN) == 1 and cmd[cmd.index(_WEB_KEY_PIN) - 1] == "-c"
+        assert not [t for t in cmd if t.startswith(contract.WEB_SEARCH_FLAG)]
+        assert cmd.index(_WEB_KEY_PIN) < cmd.index("--enable")
+        assert contract.WEB_SEARCH_FLAG not in dropped
+    cmd, dropped = _build(
+        sandbox=sandbox, isolation=isolation, flag_support=_DECLARES_WEB_SEARCH, extra_args=extra
+    )
+    assert cmd.count("--web-search=disabled") == 1 and _WEB_KEY_PIN not in cmd
+    assert cmd.index("--web-search=disabled") < cmd.index("--enable") and dropped == []
+
+
+def test_a_retired_web_search_value_is_amicus_drift_only_when_it_is_the_pinned_one():
+    def retired(value: str) -> CommandRun:
+        text = f"Error: web_search = {value} is no longer supported; remove this setting\n"
+        return CommandRun("", text, 1, 1, False)
+
+    keys = cli.plugin_config_keys_for(
+        sandbox="read-only", reasoning_effort=None, developer_instructions=None
+    )
+    assert contract.WEB_SEARCH_CONFIG_KEY in keys
+    assert _classify(retired("disabled"), plugin_config_keys=keys).code == "cli_contract_changed"
+    assert _classify(retired('"disabled"'), plugin_config_keys=keys).code == (
+        "cli_contract_changed"
+    )
+    theirs = _classify(retired("live"), plugin_config_keys=keys)
+    assert theirs.code == "user_config_rejected"
 
 
 def test_the_effort_key_is_plugin_owned_under_either_carrier():

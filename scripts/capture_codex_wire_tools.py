@@ -147,6 +147,10 @@ UNCONTROLLED: dict[str, str] = {
         "the plugin-tool family never appears in a scratch home with no login, so this "
         "disable has no tool to remove there"
     ),
+    codex_contract.MEMORIES_FEATURE: (
+        "saved memories arrive as text in the request, not as a tool, and a scratch home "
+        "has none; contract.py records the marker probe that observed this disable"
+    ),
 }
 BLIND_SPOTS = ("the served model catalog: it needs a login; a bundled catalog stands in for it",)
 BASELINE, DISABLED = "baseline", "disabled"

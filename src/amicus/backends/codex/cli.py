@@ -70,6 +70,7 @@ def build_exec_command(
         "-c",
         f"{contract.APPROVAL_POLICY_CONFIG_KEY}={contract.APPROVAL_POLICY_PINNED_VALUE}",
     ]
+    tokens += web_search_tokens(flag_support)
     if sandbox == contract.SANDBOX_WORKSPACE_WRITE:
         tokens += ["-c", f"{contract.WORKSPACE_WRITE_NETWORK_ACCESS_CONFIG_KEY}=false"]
         tokens += ["-c", f"{contract.WORKSPACE_WRITE_WRITABLE_ROOTS_CONFIG_KEY}=[]"]
@@ -112,6 +113,14 @@ def effort_tokens(reasoning_effort: str, flag_support: FlagSupport) -> list[str]
     ]
 
 
+def web_search_tokens(flag_support: FlagSupport) -> list[str]:
+    """The argv tokens that pin built-in web search off: codex 0.180's `--web-search`, as
+    one attached token, where the help was read and declares it, else the `-c` key (#805)."""
+    if preflight.is_declared(contract.WEB_SEARCH_FLAG, flag_support):
+        return [f"{contract.WEB_SEARCH_FLAG}={contract.WEB_SEARCH_PINNED_MODE}"]
+    return ["-c", f'{contract.WEB_SEARCH_CONFIG_KEY}="{contract.WEB_SEARCH_PINNED_MODE}"']
+
+
 def plugin_config_keys_for(
     *, sandbox: str, reasoning_effort: str | None, developer_instructions: str | None
 ) -> frozenset[str]:
@@ -119,7 +128,7 @@ def plugin_config_keys_for(
     the flag that replaces its key where codex has one. Which carrier a run used is not
     needed to attribute a rejection: the operator cannot set any of these keys, and a value
     in the user's own file is told apart by the value codex names."""
-    keys: set[str] = {contract.APPROVAL_POLICY_CONFIG_KEY}
+    keys: set[str] = {contract.APPROVAL_POLICY_CONFIG_KEY, contract.WEB_SEARCH_CONFIG_KEY}
     if sandbox == contract.SANDBOX_WORKSPACE_WRITE:
         keys.add(contract.WORKSPACE_WRITE_NETWORK_ACCESS_CONFIG_KEY)
         keys.add(contract.WORKSPACE_WRITE_WRITABLE_ROOTS_CONFIG_KEY)
@@ -499,6 +508,12 @@ def classify_failure(
             # amicus sends approval_policy on every run, but only ever as "never": a retired
             # value codex names is some other layer's, such as the user's own config (#650).
             owned = owned - {contract.APPROVAL_POLICY_CONFIG_KEY}
+        if (
+            retired.key == contract.WEB_SEARCH_CONFIG_KEY
+            and named != contract.WEB_SEARCH_PINNED_MODE
+        ):
+            # Likewise the web search pin, which amicus only ever sends as "disabled" (#805).
+            owned = owned - {contract.WEB_SEARCH_CONFIG_KEY}
         if retired.key == contract.MODEL_REASONING_EFFORT_CONFIG_KEY and named != reasoning_effort:
             # The same for the effort, whichever carrier took it (#803): a retired value
             # that is not the one this run asked for is the user's own config's.

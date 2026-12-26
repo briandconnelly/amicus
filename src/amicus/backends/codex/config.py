@@ -117,6 +117,11 @@ _PLUGIN_OWNED_FEATURE_REASONS: dict[str, str] = {
         "cannot schedule continuation turns amicus neither asked for nor accounts for; an "
         "operator override cannot re-enable it"
     ),
+    contract.MEMORIES_FEATURE: (
+        "amicus disables codex's saved memories on every model-bearing run so a run takes "
+        "in no context from earlier sessions that the caller neither supplied nor can see; "
+        "an operator override cannot re-enable them"
+    ),
 }
 _FEATURES_NAMESPACE = "features"
 _DENIED_CONFIG_KEY_ROOTS = frozenset({"sandbox", "approval_policy", "shell_environment_policy"})
@@ -225,6 +230,14 @@ def _config_key_denial(normalized: str, key: str) -> str | None:
     owned_feature = _plugin_owned_feature_for_key(normalized)
     if owned_feature is not None:
         return f"config key '{shown}' is refused: {_PLUGIN_OWNED_FEATURE_REASONS[owned_feature]}"
+    if normalized == contract.WEB_SEARCH_CONFIG_KEY or normalized.startswith(
+        f"{contract.WEB_SEARCH_CONFIG_KEY}."
+    ):
+        return (
+            f"config key '{shown}' is refused: amicus turns codex's built-in web search off "
+            "on every model-bearing run, so a run sends nothing to a search provider and "
+            "takes in no web content; an operator override cannot turn it back on"
+        )
     if normalized == "developer_instructions":
         return (
             f"config key '{shown}' is refused: a raw override would place operator prose "

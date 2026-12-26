@@ -67,9 +67,11 @@ _KNOWN_KEYS = {
     "developer_instructions",
     "sandbox_mode",
     "approval_policy",
+    "web_search",
 }
 _FEATURES = {
     "goals": ["stable", "true"],
+    "memories": ["stable", "false"],
     "remote_plugin": ["stable", "true"],
     "sleep_tool": ["stable", "true"],
     "some_feature": ["under development", "false"],

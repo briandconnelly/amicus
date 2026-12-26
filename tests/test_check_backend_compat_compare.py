@@ -30,6 +30,7 @@ _EFFORT_DEPRECATED_0_180 = (
     "Warning: -c/--config for model_reasoning_effort is deprecated. Use --effort <LEVEL>."
 )
 _NEW_FEATURES = {
+    "memories": ["stable", "false"],
     "goals": ["stable", "true"],
     "remote_plugin": ["stable", "true"],
     "sleep_tool": ["stable", "true"],
@@ -594,6 +595,41 @@ def test_the_effort_is_probed_on_the_carrier_each_binary_declares(tmp_path, caps
         "--effort=low",
         'model_reasoning_effort="low"',
     ]
+
+
+def test_the_web_search_pin_is_probed_on_the_carrier_each_binary_declares(tmp_path, capsys):
+    """#805: where the help declares `--web-search`, the selecting probe sends the flag and
+    must not draw the key's deprecation warning; the forced-legacy probe still sends the key."""
+    new_log = tmp_path / "new.jsonl"
+    old = _fake(tmp_path, "old", version="0.163.0")
+    new = _fake(
+        tmp_path,
+        "new",
+        version="0.164.0",
+        exec_flags=["--web-search <MODE>"],
+        deprecated_keys={"web_search": "--web-search <MODE>"},
+        exec_end={"stderr": f"{compat.NOT_LOGGED_IN_0_177}\n"},
+        log=str(new_log),
+    )
+    docs = tmp_path / "docs"
+    _commit_capture(docs, "0.163.0", _exec_help(old))
+    assert compat.main(_compare(old, new, docs)) == 0, capsys.readouterr().out
+    capsys.readouterr()
+    pinned = [e["argv"] for e in _exec_runs(_log(new_log)) if "--output-last-message" in e["argv"]]
+    carriers = sorted(t for argv in pinned for t in argv if "web" in t and "search" in t)
+    assert carriers == ["--web-search=disabled", 'web_search="disabled"']
+    # Negative control: the key is deprecated and no flag is declared to replace it.
+    (tmp_path / "again").mkdir()
+    warns = _fake(
+        tmp_path / "again",
+        "new",
+        version="0.164.0",
+        deprecated_keys={"web_search": "--web-search <MODE>"},
+        exec_end={"stderr": f"{compat.NOT_LOGGED_IN_0_177}\n"},
+    )
+    assert compat.main(_compare(old, warns, docs)) == 1
+    fails = [line for line in capsys.readouterr().out.splitlines() if line.startswith("FAIL")]
+    assert any(f"probe {_SELECTED} on the new binary" in f for f in fails), fails
 
 
 @pytest.mark.parametrize(
