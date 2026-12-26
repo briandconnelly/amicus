@@ -51,6 +51,15 @@ LOCAL_CODES: dict[str, RepairRule] = {
         "codex cannot load, which the probe reads whatever backend_options.isolation says; "
         "fix it and retry. No model call was made.",
     ),
+    contract.FEATURE_PIN_OVERRIDDEN_CODE: RepairRule(
+        "correct_config",
+        None,
+        False,
+        "amicus disables codex's memories feature, and codex's managed requirements (an "
+        "administrator's requirements.toml, MDM or cloud policy) turn it on, so the run was "
+        "refused; details.reason is memories_required. Ask the administrator to remove that "
+        "feature requirement, or use another backend. No model call was made.",
+    ),
 }
 EGRESS = (
     "Sends your question/task, extra_context and instructions_append raw, and the "
@@ -87,7 +96,7 @@ def plugin(environ: Mapping[str, str] | None = None) -> BackendPlugin:
     )
     return BackendPlugin(
         contract=contract.CONTRACT,
-        backend=CodexBackend(cfg, binary, help_probe, check_approval_requirements=True),
+        backend=CodexBackend(cfg, binary, help_probe, check_managed_requirements=True),
         options=options_for(cfg),
         status=CodexStatus(cfg, binary, help_probe),
         models=CodexModels(cfg),

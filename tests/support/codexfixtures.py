@@ -36,7 +36,7 @@ def make_backend(environ: dict | None = None, flags: FlagSupport = ALL_FLAGS):
     probe.flag_support = lambda force=False: flags  # type: ignore[method-assign]
     # /CODEX does not exist, so its managed-requirements probe could only fail closed; pin
     # it off like the help probe (tests/test_codex_requirements_probe.py covers it).
-    plugin.backend._check_approval_requirements = False  # type: ignore[attr-defined]
+    plugin.backend._check_managed_requirements = False  # type: ignore[attr-defined]
     backend = plugin.backend
     assert isinstance(backend, CodexBackend)
     return plugin, backend

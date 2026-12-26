@@ -159,6 +159,14 @@ _LOCAL_RULES: dict[str, RepairRule] = {
         "could not be read to confirm it, so the run was refused; details.reason says which. "
         "Ask the administrator to allow it, or use another backend. No model call was made.",
     ),
+    "feature_pin_overridden": RepairRule(
+        "correct_config",
+        None,
+        False,
+        "The backend's managed requirements turn on a feature amicus disables, so the run was "
+        "refused; details.reason says which. Ask the administrator to remove that "
+        "requirement, or use another backend. No model call was made.",
+    ),
     "budget_exceeded": RepairRule(
         "reduce_input",
         None,

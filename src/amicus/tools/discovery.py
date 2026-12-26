@@ -103,6 +103,7 @@ _COMMON_PAID_CODES = [
     "extra_args_rejected",
     "user_config_rejected",
     "approval_pin_overridden",
+    "feature_pin_overridden",
     "budget_exceeded",
     "claude_permission_error",
     "api_key_invalid",
@@ -156,7 +157,7 @@ _IDEMPOTENCY_CODES = [
 # invalid_arguments and invalid_reasoning_effort the rows already list: pi's model and auth
 # checks, a refused CODEX_HOME or PI_CODING_AGENT_DIR, an invalid AMICUS_CODEX_EXTRA_ARGS
 # (#811), and codex's managed-requirements
-# check of its approval pin (#672). backend_not_found is not among
+# check of its approval (#672) and memories (#812) pins. backend_not_found is not among
 # them: the paid call checks the binary after validating, and binary readiness is what
 # amicus_backends reports.
 _PREVIEW_VALIDATION_CODES = [
@@ -165,6 +166,7 @@ _PREVIEW_VALIDATION_CODES = [
     "extra_args_rejected",
     "user_config_rejected",
     "approval_pin_overridden",
+    "feature_pin_overridden",
 ]
 # What packing context_paths can refuse with before any spend (#711).
 _CONTEXT_PACK_CODES = ["invalid_paths", "not_a_git_repo", "git_unavailable"]
