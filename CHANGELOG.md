@@ -63,6 +63,13 @@ per-change, as its own lead says.
 - Three long rules in that skill are split so each obligation has its own lead: the
   supplied-text limit (five rules), route ordering (two) and where a defect is reported
   (four). No obligation was added or removed.
+- `docs/claude-help/2.1.358/` records the `--help` of Claude Code 2.1.358, which is identical to
+  the 2.1.354 capture; amicus already supports every 2.x release. The 2.1.355 to 2.1.357 notes
+  say only "bug fixes and reliability improvements", and the one 2.1.358 entry is about auto
+  mode in Git Bash on Windows. A loopback fake received the same request from 2.1.354 and
+  2.1.358 under the flags of every access and config mode amicus uses, once paths, ids and the
+  version were masked, and a planted user MCP server stayed out. Every run used a placeholder
+  API key, so a claude.ai login was not exercised. No paid call to claude was made.
 
 ### Fixed
 
