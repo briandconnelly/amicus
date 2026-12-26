@@ -198,6 +198,13 @@ class ExtraArgs:
                 return True
         return False
 
+    def setting_values(self) -> tuple[str, ...]:
+        """The operator's VALUES for the setting flags, longest first: free text amicus
+        passes on and must not repeat (#806)."""
+        pairs = zip(self.tokens[::2], self.tokens[1::2], strict=True)
+        values = {value for flag, value in pairs if flag in self.setting_flags}
+        return tuple(sorted(values, key=len, reverse=True))
+
     def owns_profile_file(self, path: str | None) -> bool:
         if not (self.configured and self.valid) or not path:
             return False

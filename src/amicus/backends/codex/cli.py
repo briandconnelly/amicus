@@ -408,11 +408,50 @@ def _descriptor_in_blob(descriptor: str, blob: str) -> bool:
 
 
 def _extra_args_drift_match(extra: ExtraArgs, *texts: str | None) -> list[str] | None:
+    """The operator's descriptors a rejection names anywhere in its text. A setting flag is
+    left out: it is blamed only by `_rejected_setting_flag`, on the line where clap names
+    what it refused, because clap also names flags it merely suggests (`tip: a similar
+    argument exists: '--verbosity'`)."""
     if not extra.configured or not extra.valid or not extra.descriptors:
         return None
     blob = "\n".join(t for t in texts if t)
-    matched = [d for d in extra.descriptors if _descriptor_in_blob(d, blob)]
+    matched = [
+        d
+        for d in extra.descriptors
+        if d not in extra.setting_flags and _descriptor_in_blob(d, blob)
+    ]
     return matched or None
+
+
+# clap's opening line for a flag it does not know and for a value it will not take, as
+# codex-cli 0.152.0 and 0.179.0 printed the first and 0.180.0 the second for the flags
+# AMICUS_CODEX_EXTRA_ARGS admits (#806). The quoted value is the operator's own text.
+_CLAP_REFUSED_FLAG = re.compile(
+    r"\Aerror: (?:unexpected argument '(?P<unknown>--[a-z][a-z-]*)' found"
+    r"|invalid value '[^\n]*' for '(?P<valued>--[a-z][a-z-]*) <[A-Z_]+>')$",
+    re.MULTILINE,
+)
+
+
+def _rejected_setting_flag(extra: ExtraArgs, stderr: str | None) -> str | None:
+    """The operator's setting flag clap refused, read from the first line of stderr alone."""
+    if not (extra.configured and extra.valid and extra.setting_flags and stderr):
+        return None
+    found = _CLAP_REFUSED_FLAG.match(stderr)
+    if found is None:
+        return None
+    flag = found.group("unknown") or found.group("valued")
+    return flag if flag in extra.setting_flags else None
+
+
+def _mask_setting_values(extra: ExtraArgs, text: str) -> str:
+    """`text` without the operator's setting-flag values: a diagnostic amicus does not
+    recognise is passed on, and may quote one."""
+    if not (extra.configured and extra.valid):
+        return text
+    for value in extra.setting_values():
+        text = re.sub(rf"(?<![\w-]){re.escape(value)}(?![\w-])", "<value>", text)
+    return text
 
 
 def _usage_limit_failure(reset: contract.UsageLimitReset | None) -> ClassifiedFailure:
@@ -529,6 +568,11 @@ def classify_failure(
             extra=extra_args,
             plugin_config_keys=plugin_config_keys,
         )
+    # Before the auth and drift matchers, which read the whole text: clap quotes the
+    # operator's value, and a value can spell anything, `unauthorized` included.
+    refused_flag = _rejected_setting_flag(extra_args, run.stderr)
+    if refused_flag is not None:
+        return _extra_args_rejected([refused_flag], extra_args)
     if contract.is_auth_failure(run.stderr, diagnostics, event_error):
         return ClassifiedFailure(code="codex_auth_required", detail="codex is not authenticated.")
     if contract.is_contract_drift(run.stderr, diagnostics, event_error):
@@ -578,7 +622,7 @@ def classify_failure(
             detail="codex hit a usage/rate limit.",
             retry_after_ms=retry_after,
         )
-    raw = (event_error or run.stderr or diagnostics).strip()
+    raw = _mask_setting_values(extra_args, (event_error or run.stderr or diagnostics).strip())
     detail = (sanitize(raw) if sanitize is not None else redaction.sanitize_echo_prose(raw))[:300]
     message = f"codex exited {run.exit_code}: {detail}"
     if run.capture_failed:

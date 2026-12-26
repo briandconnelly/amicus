@@ -31,7 +31,8 @@ per-change, as its own lead says.
   is refused when the variable is read. `--effort` and `--model` are refused as reserved, like
   their keys, and the other new flags (`--web-search`, the memory flags, `--subagents`,
   `--approvals-reviewer`) are not admitted. A refusal of an argument amicus does not admit no
-  longer repeats the text after its `=` (#806).
+  longer repeats the text after its `=`, and a codex diagnostic amicus does not recognise is
+  passed on with the values of these flags masked (#806).
 - Root `plugin.json` and `mcp.json` manifests conforming to the Agent Plugins 1.1.0 specification
   (`agent-plugins.org`), sharing `skills/collaborating-with-amicus/` with the existing Claude Code
   and Codex plugin manifests (ADR 0059).

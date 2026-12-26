@@ -667,6 +667,64 @@ def test_a_rejected_setting_flag_is_the_operators_and_names_the_version(raw, std
     assert "0.180" not in named.repair.alternative
 
 
+def test_a_setting_flag_clap_only_suggests_is_not_blamed():
+    """clap names flags it merely suggests. Only the line saying what it refused counts."""
+    stderr = (
+        "error: unexpected argument '--version' found\n\n"
+        "  tip: a similar argument exists: '--verbosity'\n\n"
+        "Usage: codex exec [OPTIONS] [PROMPT]\n"
+    )
+    ea = cc.parse_extra_args("--verbosity low")
+    assert _classify(CommandRun("", stderr, 2, 1, False), extra_args=ea).code == (
+        "cli_contract_changed"
+    )
+    # Control: the observed refusal of that same flag is the operator's.
+    out = _classify(CommandRun("", _VERBOSITY_UNKNOWN, 2, 1, False), extra_args=ea)
+    assert out.code == "extra_args_rejected"
+    # A flag named by a later line, or by stdout, is not a refusal of it either.
+    later = (
+        "error: unexpected argument '--frobnicate' found\n"
+        "error: unexpected argument '--verbosity' found\n"
+    )
+    assert _classify(CommandRun("", later, 2, 1, False), extra_args=ea).code == (
+        "cli_contract_changed"
+    )
+
+
+@pytest.mark.parametrize("value", ["unauthorized", "not-logged-in", "401", "rate_limit"])
+def test_a_refused_setting_value_is_never_read_as_another_failure(value):
+    """clap quotes the operator's value, which can spell an auth or rate-limit marker."""
+    stderr = _VERBOSITY_BAD_VALUE.replace("bogus-zzz", value)
+    ea = cc.parse_extra_args(f"--verbosity {value}")
+    out = _classify(CommandRun("", stderr, 2, 1, False), extra_args=ea)
+    assert out.code == "extra_args_rejected" and "--verbosity" in out.detail
+    told = out.detail + (out.repair.alternative if out.repair else "")
+    assert value not in told
+    # Control: a real auth failure with the same operator setting is still one.
+    auth = CommandRun(
+        "", "Error: Not logged in. Run `codex login` or set CODEX_API_KEY.\n", 1, 1, False
+    )
+    assert _classify(auth, extra_args=ea).code == "codex_auth_required"
+
+
+def test_an_unrecognised_diagnostic_does_not_repeat_a_setting_value():
+    """No released codex was seen to print this; the fallback passes stderr on, so the
+    operator's values are masked in it whatever codex says."""
+    ea = cc.parse_extra_args("--service-tier marker123 --verbosity=low -c model_provider=x")
+    assert ea.setting_values() == ("marker123", "low")
+    run = CommandRun(
+        "", "error: unsupported service tier marker123 (not marker1234)\n", 1, 1, False
+    )
+    out = _classify(run, extra_args=ea)
+    assert out.code == "nonzero_exit"
+    assert "marker123 " not in out.detail and "<value>" in out.detail
+    assert "marker1234" in out.detail, "only the whole value is masked"
+    # Through a delegate's sanitizer too, and with nothing to mask the text is untouched.
+    assert "marker123 " not in _classify(run, extra_args=ea, sanitize=lambda t: t).detail
+    assert "marker123 (" in _classify(run).detail
+    assert cc.ExtraArgs().setting_values() == ()
+
+
 def test_a_rejected_approval_pin_is_amicus_drift_but_a_retired_user_value_is_not():
     # #650: approval_policy is plugin-owned on every run, but amicus only ever sends "never".
     pinned = cli.plugin_config_keys_for(
