@@ -741,6 +741,7 @@
           "git_unavailable",
           "invalid_model",
           "backend_auth_required",
+          "extra_args_rejected",
           "user_config_rejected",
           "approval_pin_overridden",
           "model_denied",
@@ -790,6 +791,7 @@
           "git_unavailable",
           "invalid_model",
           "backend_auth_required",
+          "extra_args_rejected",
           "user_config_rejected",
           "approval_pin_overridden",
           "model_denied",
@@ -836,6 +838,7 @@
           "worktree_error",
           "invalid_model",
           "backend_auth_required",
+          "extra_args_rejected",
           "user_config_rejected",
           "approval_pin_overridden",
           "model_denied",
@@ -1902,7 +1905,7 @@
                 "type": "integer"
               },
               "fingerprint": {
-                "default": "amicus/0.1/schema-108",
+                "default": "amicus/0.1/schema-109",
                 "title": "Fingerprint",
                 "type": "string"
               },
@@ -4988,7 +4991,7 @@
             "type": "integer"
           },
           "fingerprint": {
-            "default": "amicus/0.1/schema-108",
+            "default": "amicus/0.1/schema-109",
             "title": "Fingerprint",
             "type": "string"
           },
