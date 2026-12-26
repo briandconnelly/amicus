@@ -49,6 +49,7 @@ everyone working in the repository.
 | The timings and superseded designs behind the redaction bounds | [`docs/REDACTION-BENCHMARKS.md`](docs/REDACTION-BENCHMARKS.md) |
 | How new pi, claude, fastmcp and mcp releases become issues | [`docs/WATCHING.md`](docs/WATCHING.md) |
 | How long Claude Code and Codex let one tool call run, and how to re-measure it | [`docs/HOST-TOOL-TIMEOUTS.md`](docs/HOST-TOOL-TIMEOUTS.md) |
+| What each route of the skill makes a host read, and what was decided from it | [`docs/SKILL-READING.md`](docs/SKILL-READING.md); re-measure with [`scripts/measure_skill_reading.py`](scripts/measure_skill_reading.py) |
 | How a `FINGERPRINT` bump regenerates its test pins | [`scripts/regenerate_fingerprint_pins.py`](scripts/regenerate_fingerprint_pins.py) (its docstring) |
 | Every environment variable, its meaning and default | [`docs/CONFIGURATION.md`](docs/CONFIGURATION.md) |
 | The router skill an agent loads to call amicus | [`skills/collaborating-with-amicus/`](skills/collaborating-with-amicus/) |
