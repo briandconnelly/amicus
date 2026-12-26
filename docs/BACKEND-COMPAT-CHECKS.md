@@ -44,16 +44,16 @@ Every row is in `src/amicus/backends/codex/contract.py` unless it names another 
 | The four config grammars: `parse_strict_config_rejection`, `parse_unsupported_config_setting`, `parse_invalid_config_value`, `parse_invalid_config_file_value` | a config rejection is not attributed | Keep | wrong repair: they run ahead of the substring matchers on purpose, and an unparsed rejection can satisfy one of those and be reported as drift, auth or a rate limit |
 | `strip_override_deprecation_warnings` and `OVERRIDE_DEPRECATION_WARNING_FLAGS` | a rejection behind a new warning line is not parsed | Keep | the same wrong repair as the row above, one step earlier |
 | `AUTH_FAILURE_PATTERNS` and the `login status` readiness probe | an unauthenticated backend is reported ready, or an auth failure as something else | Keep | spend and wrong repair: readiness decides whether a paid call is attempted |
-| `RATE_LIMIT_PATTERNS` and `is_usage_limit` | a plan usage limit is given the 60 s default backoff, or a rate limit is reported as a generic exit | Keep | wrong repair: `retry_after_delay` on a limit that lifts in hours sends an agent into a retry loop |
+| `RATE_LIMIT_PATTERNS`, `MODEL_AT_CAPACITY_PATTERN` among them, and `is_usage_limit` | a plan usage limit is given the 60 s default backoff, or a rate limit is reported as a generic exit with no backoff at all | Keep | wrong repair: `retry_after_delay` on a limit that lifts in hours sends an agent into a retry loop, and the capacity phrase is the only rate-limit marker in the message codex prints for it |
+| `parse_retry_after_ms` | a rate limit that states its delay gets the 60 s default, and a usage limit that states a relative delay is handled as one that states none | Keep | wrong repair: a caller told to retry in 60 s when codex said 300 s retries early |
 | `REASONING_EFFORT_REJECTION_MARKERS` and `is_effort_flag_value_rejection` | a rejected effort is reported as contract drift | Keep | wrong repair: `invalid_reasoning_effort` names the argument to fix |
 | The disclosure strings (`READ_SCOPE_FACT`, `WORKSPACE_WRITE_SCOPE_FACT`, `SKILLS_DISCOVERY_FACT`, `MEMORIES_FACT`, `WEB_SEARCH_FACT`, `APPROVAL_POLICY_FACT`) | `amicus_backends` states something the CLI no longer does | Keep | exposure: the disclosure is what a caller consents on |
 | `SUPPORTED_VERSIONS` | a version nobody checked carries no warning | Keep | it is advisory and never blocks, but it is the only record that the rows above were re-read for a minor |
-| `parse_usage_limit_reset` and its date, clock and zone grammar | the reset time is not echoed | Diagnostic, chosen to relax (#821) | with no time read, `cli._usage_limit_failure` still returns `inspect_and_retry` with no `retry_after_ms` and says the delay is unknown |
+| `parse_usage_limit_reset` and its date, clock and zone grammar | the reset time is not echoed | Diagnostic, chosen to relax (#821) | the code, `inspect_and_retry` and the absence of a `retry_after_ms` are the same with or without a time read; what differs is the message, `details.reason` and the repair's prose, which without a time say the delay is unknown |
 | `KNOWN_MODEL_SLUGS` as the fallback model listing, with its dated provenance comment | `amicus_models` lists a stale set when codex's own cache is unreadable | Diagnostic, chosen to relax (#822) | the listing is advisory and marked `source: "static"`, and a slug it lacks is still accepted on a call |
-| The served catalog's `default_reasoning_level` and `supported_reasoning_levels` shapes (`models.py`) | a model's efforts are listed as unknown | Diagnostic | the parser degrades to `None` and the backend validates the real value; kept because the degradation is silent |
-| `parse_retry_after_ms` | a rate limit gets the 60 s default in place of the stated delay | Diagnostic | the classification and the repair are unchanged, and the default is conservative; nothing to save by relaxing it |
-| `MODEL_AT_CAPACITY_PATTERN` | the advice to switch models is not added | Diagnostic | the error is the same `codex_rate_limited` with the same backoff; nothing to save |
-| `LOGIN_METHOD_CHATGPT` and `LOGIN_METHOD_API_KEY` | the login method is not named on `amicus_backends` | Diagnostic | readiness comes from the probe's outcome, not from the method's name; nothing to save |
+| The served catalog's `default_reasoning_level` and `supported_reasoning_levels` shapes (`models.py`) | a model's efforts are listed as unknown | Diagnostic | the parser degrades to `None` and the backend validates the real value; kept because the degradation is silent, and observed on each upgrade while the served catalog is read, which #822 has to account for |
+| The switch-models advice added by `is_model_at_capacity` | the advice is not added | Diagnostic | once the phrase is recognised as a rate limit, which the keep row above covers, the advice changes only the repair's prose; it rides the same pattern, so there is nothing separate to relax |
+| `LOGIN_METHOD_CHATGPT` and `LOGIN_METHOD_API_KEY` | the login method is missing from the probe's detail string | Diagnostic | readiness is the probe's exit status, and `status.py` publishes the detail only when the probe could not answer, so the method reaches no caller today; nothing to save |
 | `USAGE_EVENT_MARKERS` and usage extraction | `meta.usage` is null or partial | Diagnostic | codex takes no budget cap from amicus, so usage is reporting only; kept because tolerant parsing degrades it silently |
 
 ## Codex: the steps of the upgrade procedure
@@ -67,11 +67,12 @@ The steps are those of [`UPGRADING-CODEX.md`](UPGRADING-CODEX.md), and [`CODEX-C
 | 2. `compare`: the help surfaces and `features list` | a removed flag or a feature whose default moved | Keep | yes |
 | 2. Reading upstream source for each feature whose stage or default moved | whether a new feature can reach a `codex exec` run | Keep | yes |
 | 2. The model-facing tool catalog capture, with both disable controls | that the disables still remove the tools | Keep | yes |
-| 2. The served model catalog (`compare --debug-models`, which needs a login) | `KNOWN_MODEL_SLUGS` matching what is served | Diagnostic, chosen to relax (#822) | not once the capture takes its models from the bundled catalog; until then yes, because the capture reads this tuple |
+| 2. The served model catalog (`compare --debug-models`, which needs a login) | `KNOWN_MODEL_SLUGS` matching what is served, and the two reasoning-level shapes | Diagnostic, chosen to relax (#822) | yes today, because the capture reads this tuple; #822 decides whether the logged-in run can go, which also needs the shape check retired or read from another source |
 | 3. Zero-spend: pins and disables under `--strict-config`, on both carriers | a renamed, removed or no longer admitted pin | Keep | yes |
 | 3. Zero-spend: the strict-config, invalid-value and retired-setting grammars | config rejections attributed to the right party | Keep | yes |
 | 3. Zero-spend: the contract-drift grammar | `cli_contract_changed` still recognised | Keep | yes |
 | 3. Zero-spend: logged-out `login status` | the readiness probe | Keep | yes |
+| 3. Zero-spend: the logged-in `login status` forms, where they can be observed | the two login-method markers | Diagnostic | the procedure already makes it optional, and the markers reach no caller today |
 | 3. Notes and source: flag meaning, sandbox values and the `SandboxWorkspaceWrite` struct | a flag that kept its name and changed its guarantee, or a new widening key that arrives unpinned | Keep | yes |
 | 3. Notes and source: implicit context | what codex loads with no flag at all | Keep | yes |
 | 3. Notes and source: structured output, event and result surface | the answer and its metadata | Keep | yes for the answer; a lost usage field is diagnostic and is recorded in `CHANGELOG.md` |
@@ -91,27 +92,37 @@ Their contracts are classified here by section rather than by line, because noth
 | Backend | Check | Class | Reason |
 | --- | --- | --- | --- |
 | claude | `ALWAYS_SEND_FLAGS` (`--tools`, `--no-session-persistence`, `--strict-mcp-config` with the empty `--mcp-config`, `--setting-sources`, `--safe-mode`, `--bare`, `--max-budget-usd`) | Keep | authority, exposure and spend: the tool allowlist, prompt persistence, the config modes and the budget stop |
-| claude | `HELP_GATED_FLAGS` (`--effort`, `--model`, `--disallowed-tools`) | Keep | `--model` carries the operator's model policy; the other two reduce depth behind a primary guard that is still sent |
+| claude | `--effort` and `VALID_EFFORTS` | Keep | result integrity: claude warns on an effort it does not recognise and runs at its default, so the pre-spend check against this list is the only protection, and no other flag carries the setting when this one is dropped |
+| claude | `--model`, help-gated | Keep | authority: it carries the operator's model policy |
+| claude | `--disallowed-tools`, help-gated | Keep | authority, as defence in depth: the primary guard, `--tools`, is always sent |
 | claude | The JSON envelope: `SUCCESS_SUBTYPES` and result extraction | Keep | result integrity |
 | claude | Hook settings detection (`HOOK_SETTINGS_FILES_BY_MODE`) and the disclosure strings | Keep | exposure: hooks run outside the tool allowlist, and the warning is how a caller learns of it |
-| claude | Budget-stop, logged-out, invalid-key, rate-limit and drift signatures | Keep | spend and wrong repair: a budget stop may already have spent, and each of the others names a different repair |
+| claude | Budget-stop, logged-out, invalid-key, auth-mention, permission-denied, rate-limit and drift signatures | Keep | spend and wrong repair: a budget stop may already have spent, and each of the others names a different repair, `claude_permission_error` sending the caller to `backend_options.access` |
 | claude | `USAGE_KEYS` | Diagnostic | reporting only: the cap is enforced by the CLI's own `--max-budget-usd`; nothing to save |
 | claude | `KNOWN_MODELS` | Diagnostic | a static advisory listing led by aliases that track the latest model; it is not re-derived per release, so there is nothing to relax |
 | claude | `SUPPORTED_MAJORS` | Keep | advisory, and covers every 2.x release, so it costs nothing per release |
-| pi | `RUN_FLAGS` and `SUPPRESSION_FLAGS` (`--no-session`, `--no-context-files`, `--no-skills`, `--no-extensions`, `--no-mcp`, `--no-approve`, `--offline` among them) | Keep | exposure and authority: no session store, no implicit context, and no extension or MCP tool |
+| pi | `RUN_FLAGS` and `SUPPRESSION_FLAGS` (`--no-session`, `--no-context-files`, `--no-skills`, `--no-extensions`, `--no-mcp`, `--no-prompt-templates`, `--no-themes`, `--no-approve`, `--offline`) | Keep | exposure and authority: no session store, and no context file, skill, extension, MCP server, prompt template or theme is loaded |
+| pi | The empty `--append-system-prompt`, `RUN_ENV_SET` and `RUN_ENV_DROP` | Keep | exposure: they keep a discovered `APPEND_SYSTEM.md` inert, turn telemetry and the version check off, and drop a session-directory override |
+| pi | `EGRESS`, `CARRIERS`, `READ_ONLY_HONESTY` and `IMPLICIT_CONTEXT_DISCLOSURE` | Keep | exposure: the working directory, user settings, `models.json` and credentials still load, and the disclosure is where a caller learns that |
 | pi | `READ_ONLY_TOOLS`, `WRITE_TOOLS` and the fixed system-prompt argv token | Keep | authority, and rule 18: the token must stay a literal |
 | pi | The `auth check` readiness probe and the exact-model pre-spend checks | Keep | spend: they are what refuses a call before it is paid for |
+| pi | `EFFORTS` and the per-model effort check against the catalog | Keep | result integrity: an effort pi would clamp is refused before the call |
+| pi | The budget probe's stream reading (`budget.py`: the `auto_retry_start` and `compaction_start` gates, the final stop reasons, `message_end` and `compaction_end`, cost provenance and the `provider` and `estimate` bases) | Keep | spend: this is what enforces `max_budget_usd`, and a renamed gate event lets pi run past the cap unstopped, which is why the names are re-read in pi's source for each supported release |
+| pi | Answer selection and failure detection (`normalize.py`: the last assistant `message_end`, the `error` and `aborted` stop reasons, the `length` stop, and `empty_response`) | Keep | result integrity: a provider failure exits 0, so a renamed stop reason would deliver a partial answer as a success |
 | pi | The RPC model catalog and its prices (`scripts/check_pi_pricing.py`) | Keep | spend: the prices on `amicus_models` are what a host screens a model's cost on, and a reply amicus cannot read loses them without an error |
-| pi | Spend-cap, spend-exhausted, output-reservation, invalid-model, provider-model-not-found, rate-limit and drift signatures | Keep | spend and wrong repair: each maps to a code whose repair differs |
-| pi | `output_reservation_figures` and `parse_retry_after_ms` | Diagnostic | the figures and the stated delay add detail to an error that is classified without them; nothing to save |
+| pi | Run-time auth, spend-cap, spend-exhausted, output-reservation, invalid-model, provider-model-not-found, bodiless-404, missing-region, rate-limit and drift signatures | Keep | spend and wrong repair: each maps to a code whose repair differs, and the two provider-configuration ones would otherwise be a generic exit |
+| pi | `parse_retry_after_ms` | Keep | wrong repair, as for codex: a miss gives the 60 s default where the provider stated a longer delay |
+| pi | `output_reservation_figures` | Diagnostic | the two token figures add detail to an error that is classified without them; nothing to save |
 | pi | `SUPPORTED_VERSIONS` | Keep | advisory; it is what the watch compares a new minor against |
 
 ## The release steps that touch a backend CLI
 
 | Step ([`RELEASING.md`](RELEASING.md)) | Class | Reason |
 | --- | --- | --- |
-| Bring each CLI to npm's `latest` before the evidence run | Keep | the release vouches for those exact versions |
-| `check_backend_compat.py`: installed, authenticated, supported, `ALWAYS_SEND_FLAGS` declared, `same flags` against the newest capture | Keep | fails closed, and costs one command |
+| Bring each CLI to npm's `latest` before the evidence run, where a deprecated backend may stay behind on a version its contract supports and a fix release may hold a backend below a `latest` the contract does not support | Keep | the release vouches for those exact versions |
+| `check_backend_compat.py`: installed, authenticated, a supported version, every `ALWAYS_SEND_FLAGS` flag declared, `latest` readable | Keep | each fails closed, and the check costs one command |
+| Reading a `FLAGS DIFFER` against the newest capture | Keep | the script reports the difference and does not fail on it, so the lookup of each removed flag in the contract is the check |
+| The evidence script's version checks: it refuses before any gate when an installed CLI is not the version planned, and fails the record when one changes during the run | Keep | the record names the versions it vouches for |
 | `check_pi_pricing.py` | Keep | spend, as above |
 | The rule-18 carrier re-check | Keep | exposure: the exemption holds only while no alternative is found, and the looking is the evidence |
 | The live gates under rule 5 | Keep | the only end-to-end proof, and the only step that spends |
@@ -123,16 +134,18 @@ Neither is relaxed by this page.
 
 **The usage-limit reset time (#821).**
 `parse_usage_limit_reset` reads a clock time out of codex's usage-limit message.
-A miss changes one sentence of the error and nothing about its code or its repair.
+A miss changes the error's message, its `details.reason` and the prose of its repair, and leaves its code, its `inspect_and_retry` step and the absence of an automatic delay as they are.
 Once resolved, a new codex release no longer requires re-observing the reset phrase, or changing the grammar when its date, clock or zone format moves.
-`is_usage_limit`, which decides that the failure is a plan limit at all, is not part of this and stays in the keep class.
+`is_usage_limit`, which decides that the failure is a plan limit at all, and `parse_retry_after_ms`, which reads a relative delay, are not part of this and stay in the keep class.
 
 **The fallback model listing and the served-catalog log (#822).**
 `KNOWN_MODEL_SLUGS` is advisory as a listing, but it is also the model set the wire capture runs on, and the capture is a keep-class check.
 That coupling is why every upgrade re-reads the served catalog with a logged-in account, reorders the tuple and adds a dated sentence to its comment.
-Once the capture takes its models from the bundled catalog, a new codex release no longer requires a logged-in `codex debug models` run, an edit to the tuple, or a new line of provenance.
+Once the capture takes its models from the bundled catalog, a new codex release no longer requires an edit to the tuple or a new line of provenance.
+The logged-in `codex debug models` run has a second job, observing the two reasoning-level shapes, so it goes only if #822 also retires that observation or finds it another source.
 
-The other diagnostic rows are not chosen, because relaxing them saves nothing: none is re-observed on an upgrade unless the release notes mention its wording.
+The other diagnostic rows are not chosen, because relaxing them saves little or nothing.
+The switch-models advice and pi's reservation figures ride patterns that are kept anyway, the usage fields and the login-method markers are looked at only when the notes or the opportunity bring them up, and the reasoning-level shapes are tied to the served-catalog read that #822 already covers.
 
 ## How long an upgrade takes today
 
