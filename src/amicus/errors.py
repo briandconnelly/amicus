@@ -106,8 +106,8 @@ _LOCAL_RULES: dict[str, RepairRule] = {
         "This workspace already holds AMICUS_JOB_MAX_COUNT job records the cap may not "
         "evict: running jobs and finished results not yet returned. Nothing was spent. "
         "Fetch a finished result (amicus_job_result, or amicus_job_consume_result to delete "
-        "it) or cancel a running job, then retry. A result another amicus release wrote "
-        "(job_result_incompatible here) is fetched by a server of that release, or expires "
+        "it) or cancel a running job, then retry. A result stored under another result format "
+        "(job_result_incompatible here) is fetched by a release that reads it, or expires "
         "after AMICUS_JOB_TTL; one this release wrote but cannot read back (internal_error "
         "here) is kept by a consume too, and only expires.",
     ),
