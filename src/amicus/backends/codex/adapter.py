@@ -64,7 +64,7 @@ class CodexBackend:
         return request.model or self._config.model
 
     def _effort(self, request: RunRequest) -> str | None:
-        # Exact-None precedence: an explicit "" is the caller's value.
+        # Exact-None precedence: an explicit "" is the caller's value, and is refused.
         if request.reasoning_effort is not None:
             return request.reasoning_effort
         return self._config.reasoning_effort
@@ -95,6 +95,18 @@ class CodexBackend:
                 ),
             )
         effort = self._effort(request)
+        if effort == "":
+            # Every supported codex refuses an empty effort at startup, on either carrier
+            # (`reasoning_effort must not be empty`), so it is refused here, before any
+            # model-bearing run (#803).
+            return ClassifiedFailure(
+                code="invalid_reasoning_effort",
+                detail=(
+                    "the requested reasoning_effort is empty, which codex refuses; omit it "
+                    "for the backend default."
+                ),
+                details={"field": "reasoning_effort"},
+            )
         if effort is not None:
             reason = reasoning_effort_shape_error(effort)
             if reason is not None:

@@ -144,6 +144,7 @@ from amicus.backends.codex import cli as codex_cli
 from amicus.backends.codex import contract as codex_contract
 from amicus.backends.pi import contract as pi_contract
 from amicus.registry import BackendRegistry
+from amicus.sdk.conventions import preflight
 from amicus.sdk.conventions.preflight import FlagSupport
 from amicus.sdk.core import runtime
 
@@ -171,12 +172,6 @@ _SEMVER = re.compile(r"(\d+)\.(\d+)\.(\d+)")
 # The same core with whatever semver prerelease or build suffix is attached to it. A product
 # label (`2.1.278 (Claude Code)`) is set off by a space, so it is never part of the suffix.
 _RELEASE = re.compile(r"(\d+\.\d+\.\d+)((?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?)")
-# An option ROW: a shallow indent, then the declaration column up to the gap before its
-# description. codex indents rows by 2 or 6 and puts the description on the next line;
-# claude indents by 2 and describe on the same line. Description text wraps at 10
-# columns or deeper, and may itself begin with a flag, so the indent is what tells them apart.
-_OPTION_ROW = re.compile(r"^ {1,8}(-\S.*?)(?: {2,}|$)", re.MULTILINE)
-_LONG_FLAG = re.compile(r"(?<![\w-])--[A-Za-z][\w-]*")
 CARRIER_REMINDER = (
     "Not checked here: AGENTS.md rule 18's carrier re-check. For each version above, confirm "
     "no documented or observed way to avoid that backend's native carriers has appeared "
@@ -235,13 +230,9 @@ def builtin_supported(backend: str, version: str | None) -> bool:
 
 
 def declared_flags(help_text: str) -> frozenset[str]:
-    """The long flags `--help` DECLARES, from its option rows alone. The SDK's
-    `parse_supported` takes every `--flag` token in the text, which suits a help-gated flag,
-    where a stray match sends something harmless. Here it would hide a removal: claude's
-    help names `--mcp-config` inside two other options' descriptions."""
-    return frozenset(
-        flag for row in _OPTION_ROW.findall(help_text) for flag in _LONG_FLAG.findall(row)
-    )
+    """The long flags `--help` DECLARES, from its option rows alone: the SDK's own grammar,
+    which a run uses to choose a flag over the `-c` key it replaces."""
+    return preflight.parse_declared(help_text)
 
 
 def latest_upstream(backend: str) -> str | None:
@@ -842,7 +833,9 @@ def pinned_keys() -> frozenset[str]:
 
 def _pinned_argv(binary: str, scratch: Scratch) -> list[str]:
     """The argv amicus itself builds for a workspace-write run with effort and instructions:
-    all five pins, every disable, and `--strict-config`."""
+    every plugin-owned pin, every disable, and `--strict-config`. The help is left unread, which is
+    what amicus does when its help probe fails, so every pin rides its `-c` key: the carrier
+    every supported minor must still admit."""
     argv, _dropped = codex_cli.build_exec_command(
         codex_bin=binary,
         cwd=str(scratch.work),
@@ -853,6 +846,47 @@ def _pinned_argv(binary: str, scratch: Scratch) -> list[str]:
         **_PINNED_RUN,
     )
     return argv
+
+
+def _help_flags(binary: str, scratch: Scratch) -> FlagSupport:
+    """What amicus's own help probe would read from this binary's `exec --help`."""
+    run = scratch.run([binary, *codex_contract.EXEC_HELP_ARGS])
+    text = f"{run.stdout}\n{run.stderr}"
+    if run.exit_code is None or run.timed_out or not text.strip():
+        return FlagSupport(supported=frozenset(), help_parsed=False)
+    return FlagSupport(
+        supported=preflight.parse_supported(text),
+        help_parsed=True,
+        declared=preflight.parse_declared(text),
+    )
+
+
+def _selected_argv(binary: str, scratch: Scratch) -> list[str]:
+    """The same run as `_pinned_argv`, with each pin on the carrier amicus selects from this
+    binary's own help: a flag where the help declares one, the `-c` key elsewhere (#803)."""
+    argv, _dropped = codex_cli.build_exec_command(
+        codex_bin=binary,
+        cwd=str(scratch.work),
+        isolation="inherit",
+        output_last_message_path=str(scratch.tmp / "last-message.txt"),
+        skip_git_repo_check=True,
+        flag_support=_help_flags(binary, scratch),
+        **_PINNED_RUN,
+    )
+    return argv
+
+
+def _no_deprecated_carrier(stderr: str) -> bool:
+    """The run sent neither the effort nor the web search pin by a carrier this binary
+    calls deprecated: every such warning names a key amicus should have sent as a flag."""
+    return not any(
+        f"{codex_contract.OVERRIDE_DEPRECATION_WARNING_PREFIX}{key}"
+        f"{codex_contract.OVERRIDE_DEPRECATION_WARNING_PHRASE}" in stderr
+        for key in (
+            codex_contract.MODEL_REASONING_EFFORT_CONFIG_KEY,
+            codex_contract.WEB_SEARCH_CONFIG_KEY,
+        )
+    )
 
 
 def _rejects(origin: str, key: str) -> Callable[[str], bool]:
@@ -868,6 +902,16 @@ def _invalid_value(stderr: str) -> bool:
     return found is not None and found.key == INVALID_VALUE_KEY
 
 
+def _invalid_file_value(stderr: str) -> bool:
+    found = codex_contract.parse_invalid_config_file_value(stderr)
+    return (
+        found is not None
+        and found.line == 1
+        and Path(found.source_path).name == "config.toml"
+        and found.kind == "unknown_variant"
+    )
+
+
 def _retired_setting(stderr: str) -> bool:
     found = codex_contract.parse_unsupported_config_setting(stderr)
     return found is not None and found.key == RETIRED_SETTING_KEY
@@ -878,6 +922,7 @@ def codex_probes() -> tuple[Probe, ...]:
     ends at a config or argument rejection before any request, or, for the two that must
     get past config loading, at codex's unauthenticated failure. `ended` names which."""
     bad_file = f"{PROBE_FILE_KEY} = 1\n"
+    bad_value_file = f"{INVALID_VALUE_KEY} = {INVALID_VALUE}\n"
     strict = codex_contract.STRICT_CONFIG_FLAG
     return (
         Probe(
@@ -886,6 +931,15 @@ def codex_probes() -> tuple[Probe, ...]:
             "--strict-config past config loading",
             UNAUTHENTICATED,
             _pinned_argv,
+            same_text=False,
+        ),
+        Probe(
+            "pins and disables, on the carriers amicus selects",
+            "carry the same pins and disables past config loading on the carriers amicus "
+            "selects from that binary's own exec --help, none of which it calls deprecated",
+            UNAUTHENTICATED,
+            _selected_argv,
+            _no_deprecated_carrier,
             same_text=False,
         ),
         Probe(
@@ -935,6 +989,28 @@ def codex_probes() -> tuple[Probe, ...]:
                 f"{INVALID_VALUE_KEY}={INVALID_VALUE}",
             ),
             _invalid_value,
+            # 0.180 prints a deprecation warning for the effort key ahead of the rejection,
+            # which no older binary does.
+            same_text=False,
+        ),
+        Probe(
+            "invalid value in config.toml",
+            f"reject {INVALID_VALUE_KEY} = {INVALID_VALUE} in config.toml in the grammar "
+            "parse_invalid_config_file_value reads, naming the file and line",
+            CONFIG_REJECTED,
+            _exec(strict),
+            _invalid_file_value,
+            config_toml=bad_value_file,
+        ),
+        Probe(
+            "invalid value in config.toml beside the effort pin",
+            f"reject {INVALID_VALUE_KEY} = {INVALID_VALUE} in config.toml on a run that "
+            f"carries -c {codex_contract.MODEL_REASONING_EFFORT_CONFIG_KEY}, in the grammar "
+            "parse_invalid_config_file_value reads",
+            CONFIG_REJECTED,
+            _exec(strict, "-c", f'{codex_contract.MODEL_REASONING_EFFORT_CONFIG_KEY}="low"'),
+            _invalid_file_value,
+            config_toml=bad_value_file,
             # 0.180 prints a deprecation warning for the effort key ahead of the rejection,
             # which no older binary does.
             same_text=False,

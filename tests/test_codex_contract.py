@@ -30,18 +30,40 @@ def test_forbidden_phrases_exclude_sibling_names_but_ban_the_mechanisms_amicus_l
 
 
 def test_disabled_features_are_ordered_and_always_send():
-    assert c.MODEL_RUN_DISABLED_FEATURES == ("remote_plugin", "sleep_tool", "goals")
+    assert c.MODEL_RUN_DISABLED_FEATURES == (
+        "remote_plugin",
+        "sleep_tool",
+        "goals",
+        "memories",
+        "memory_tool",
+    )
     assert c.DISABLE_FEATURE_FLAG in c.ALWAYS_SEND_FLAGS
     assert c.STRICT_CONFIG_FLAG in c.ALWAYS_SEND_FLAGS
     assert not set(c.ALWAYS_SEND_FLAGS) & set(c.HELP_GATED_FLAGS)
 
 
-def test_plugin_owned_config_keys_are_the_five_pins():
+def test_memories_and_web_search_are_disclosed_as_pinned_off():
+    """#805: the pins are stated where the implicit context and the egress are disclosed."""
+    from amicus.backends import codex as codex_plugin
+
+    assert c.MEMORIES_FACT in c.IMPLICIT_CONTEXT_DISCLOSURE
+    assert c.CONTRACT.implicit_context_disclosure.endswith(c.MEMORIES_FACT)
+    assert c.WEB_SEARCH_FACT in codex_plugin.EGRESS
+    assert c.MEMORIES_FEATURE in c.MODEL_RUN_DISABLED_FEATURES
+    assert c.WEB_SEARCH_CONFIG_KEY in c.PLUGIN_OWNED_CONFIG_KEYS
+    # codex's own name for the key's replacement flag, as 0.180.0 printed it.
+    assert c.OVERRIDE_DEPRECATION_WARNING_FLAGS[c.WEB_SEARCH_CONFIG_KEY].startswith(
+        c.WEB_SEARCH_FLAG
+    )
+
+
+def test_plugin_owned_config_keys_are_the_six_pins():
     assert (
         frozenset(
             {
                 "approval_policy",
                 "model_reasoning_effort",
+                "web_search",
                 "sandbox_workspace_write.network_access",
                 "sandbox_workspace_write.writable_roots",
                 "developer_instructions",
@@ -210,6 +232,116 @@ def test_invalid_value_grammar_reads_past_the_0_180_override_deprecation_warning
     assert c.parse_invalid_config_value("warning: x\n" + invalid) is None
     assert c.parse_invalid_config_value(effort + "prefix " + invalid) is None
     assert c.parse_invalid_config_value(effort + invalid + effort) is None
+
+
+# What codex-cli 0.152.0, 0.179.0 and 0.180.0 each printed, exit 1, under `--strict-config` with
+# the setting in a scratch config.toml (logged out, 2026-12-25). The file form names the
+# file, line and column and never the key (#804).
+_FILE_VARIANT = (
+    "Error loading config.toml:\n"
+    "/h/.codex/config.toml:1:16: unknown variant `yolo`, expected one of `read-only`, "
+    "`workspace-write`, `danger-full-access`\n"
+    "  |\n"
+    '1 | sandbox_mode = "yolo"\n'
+    "  |                ^^^^^^\n"
+)
+_FILE_TYPED = (
+    "Error loading config.toml:\n"
+    '/h/.codex/config.toml:4:18: invalid type: string "yes", expected a boolean\n'
+    "  |\n"
+    '4 | network_access = "yes"\n'
+    "  |                  ^^^^^\n"
+)
+_FILE_UNIT = (
+    "Error loading config.toml:\n"
+    "/h/.codex/work.config.toml:1:16: invalid type: unit variant, expected string only\n"
+    "  |\n"
+    "1 | sandbox_mode = 5\n"
+    "  |                ^\n"
+)
+
+
+def test_invalid_file_value_grammar_reads_every_observed_form():
+    assert c.parse_invalid_config_file_value(_FILE_VARIANT) == c.InvalidConfigFileValue(
+        source_path="/h/.codex/config.toml",
+        line=1,
+        kind="unknown_variant",
+        expected="`read-only`, `workspace-write`, `danger-full-access`",
+    )
+    assert c.parse_invalid_config_file_value(_FILE_TYPED) == c.InvalidConfigFileValue(
+        source_path="/h/.codex/config.toml", line=4, kind="invalid_type", expected="a boolean"
+    )
+    assert c.parse_invalid_config_file_value(_FILE_UNIT) == c.InvalidConfigFileValue(
+        source_path="/h/.codex/work.config.toml",
+        line=1,
+        kind="invalid_type",
+        expected="string only",
+    )
+    # The offending value is consumed and never captured, on either line that carries it.
+    for text in (_FILE_VARIANT, _FILE_TYPED):
+        got = c.parse_invalid_config_file_value(text)
+        assert got is not None
+        assert "yolo" not in repr(got) and "yes" not in repr(got)
+
+
+def test_invalid_file_value_grammar_does_not_capture_a_value_that_imitates_the_message():
+    # A value holding codex's own separator cannot move the capture onto user text.
+    sneaky = (
+        "Error loading config.toml:\n"
+        '/h/.codex/config.toml:1:10: invalid type: string "a, expected SECRET", '
+        "expected a boolean\n"
+        "  |\n"
+        '1 | flag = "a, expected SECRET"\n'
+        "  |        ^^^^^^^^^^^^^^^^^^^^\n"
+    )
+    got = c.parse_invalid_config_file_value(sneaky)
+    assert got is not None and got.expected == "a boolean"
+    assert "SECRET" not in repr(got)
+
+
+def test_invalid_file_value_grammar_reads_past_the_0_180_override_deprecation_warnings():
+    expected = c.parse_invalid_config_file_value(_FILE_VARIANT)
+    assert expected is not None  # the control
+    effort = _OVERRIDE_DEPRECATION_WARNINGS_0_180[6]
+    assert c.parse_invalid_config_file_value(effort + _FILE_VARIANT) == expected
+    assert c.parse_invalid_config_file_value("warning: x\n" + _FILE_VARIANT) is None
+    assert c.parse_invalid_config_file_value(effort + _FILE_VARIANT + effort) is None
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        None,
+        "",
+        "prefix " + _FILE_VARIANT,
+        _FILE_VARIANT + "trailing\n",
+        # The `-c` override form is the other parser's.
+        "Error loading config.toml: unknown variant `yolo`, expected one of `a`, `b`\n"
+        "in `sandbox_mode`\n",
+        # An unknown KEY in a file is parse_strict_config_rejection's.
+        "Error loading config.toml:\n/h/.codex/config.toml:1:1: unknown configuration field `k`\n",
+        # No excerpt, a different line number in the excerpt, and no caret line: each is a
+        # rendering nobody has observed.
+        "\n".join(_FILE_VARIANT.splitlines()[:2]) + "\n",
+        _FILE_VARIANT.replace("1 | sandbox_mode", "2 | sandbox_mode"),
+        "\n".join(_FILE_VARIANT.splitlines()[:4]) + "\n",
+        # A message with no location is not the file form.
+        _FILE_VARIANT.replace("/h/.codex/config.toml:1:16: ", ""),
+    ],
+)
+def test_invalid_file_value_grammar_rejects_non_matches(text):
+    assert c.parse_invalid_config_file_value(text) is None
+
+
+def test_the_invalid_value_grammars_do_not_overlap():
+    override = (
+        "Error loading config.toml: unknown variant `yolo`, expected one of `a`, `b`\n"
+        "in `sandbox_mode`\n"
+    )
+    assert c.parse_invalid_config_value(override) is not None  # the control
+    assert c.parse_invalid_config_value(_FILE_VARIANT) is None
+    assert c.parse_strict_config_rejection(_FILE_VARIANT) is None
+    assert c.parse_strict_config_rejection(_FILE_TYPED) is None
 
 
 def test_signature_predicates():

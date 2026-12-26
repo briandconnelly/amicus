@@ -20,6 +20,19 @@ _ALL_FLAGS = FlagSupport(
 )
 _NO_MODEL = FlagSupport(supported=frozenset(contract.ALWAYS_SEND_FLAGS), help_parsed=True)
 _EFFORT_KEY = contract.MODEL_REASONING_EFFORT_CONFIG_KEY
+# A codex whose help declares `--effort` (0.180), one whose help only mentions it in another
+# option's description, and a help probe that failed.
+_DECLARES_EFFORT = FlagSupport(
+    supported=_ALL_FLAGS.supported | {contract.EFFORT_FLAG},
+    help_parsed=True,
+    declared=_ALL_FLAGS.supported | {contract.EFFORT_FLAG},
+)
+_MENTIONS_EFFORT = FlagSupport(
+    supported=_ALL_FLAGS.supported | {contract.EFFORT_FLAG},
+    help_parsed=True,
+    declared=_ALL_FLAGS.supported,
+)
+_UNKNOWN_HELP = FlagSupport(supported=frozenset(), help_parsed=False)
 
 
 def _build(**kw):
@@ -47,7 +60,7 @@ def test_build_core_and_ordering():
     assert cmd[cmd.index("--output-last-message") + 1] == "/TMP/last.txt"
     assert "--ephemeral" in cmd and cmd[cmd.index("--model") + 1] == "gpt-5.4"
     assert cmd[-1] == contract.STDIN_PROMPT and dropped == []
-    assert _disabled(cmd) == ["remote_plugin", "sleep_tool", "goals"]
+    assert _disabled(cmd) == ["remote_plugin", "sleep_tool", "goals", "memories", "memory_tool"]
     # The approval pin (#650) rides every model-bearing run, so even a default consult is
     # strict, and it precedes any operator token.
     pin = f"{contract.APPROVAL_POLICY_CONFIG_KEY}={contract.APPROVAL_POLICY_PINNED_VALUE}"
@@ -68,7 +81,7 @@ def test_workspace_write_pins_exactly(sandbox, isolation):
         assert len(pairs) == (1 if sandbox == "workspace-write" else 0)
     assert cmd.count(contract.STRICT_CONFIG_FLAG) == 1  # the approval pin arms it always
     assert 'approval_policy="never"' in cmd
-    assert _disabled(cmd) == ["remote_plugin", "sleep_tool", "goals"]
+    assert _disabled(cmd) == ["remote_plugin", "sleep_tool", "goals", "memories", "memory_tool"]
     if isolation == "ignore-rules":
         assert "--ignore-user-config" in cmd and "--ignore-rules" in cmd
 
@@ -130,7 +143,7 @@ def test_schema_and_skip_git_repo_check():
 def test_plugin_config_keys_for_mirrors_the_builder():
     assert cli.plugin_config_keys_for(
         sandbox="read-only", reasoning_effort=None, developer_instructions=None
-    ) == frozenset({contract.APPROVAL_POLICY_CONFIG_KEY})
+    ) == frozenset({contract.APPROVAL_POLICY_CONFIG_KEY, contract.WEB_SEARCH_CONFIG_KEY})
     keys = cli.plugin_config_keys_for(
         sandbox="workspace-write", reasoning_effort="high", developer_instructions="x"
     )
@@ -202,6 +215,111 @@ def test_version_display_bounds_and_sanitizes():
 
 
 # --- classify_failure ----------------------------------------------------------------------------
+
+
+def _effort_carriers(cmd):
+    by_flag = [t for t in cmd if t == contract.EFFORT_FLAG or t.startswith("--effort=")]
+    by_key = [
+        t for i, t in enumerate(cmd) if t.startswith(f"{_EFFORT_KEY}=") and cmd[i - 1] == "-c"
+    ]
+    return by_flag, by_key
+
+
+def test_effort_rides_the_flag_only_where_the_help_declares_it():
+    """#803: `--effort` where the installed codex declares it, and the `-c` key, which every
+    supported minor reads, wherever that cannot be shown."""
+    cmd, dropped = _build(reasoning_effort="high", flag_support=_DECLARES_EFFORT)
+    assert _effort_carriers(cmd) == (["--effort=high"], []) and dropped == []
+    # One token, ahead of any operator argument and of the stdin marker.
+    cmd, _ = _build(
+        reasoning_effort="high", flag_support=_DECLARES_EFFORT, extra_args=("-p", "work")
+    )
+    assert cmd.index("--effort=high") < cmd.index("-p") < cmd.index(contract.STDIN_PROMPT)
+    for flags in (_ALL_FLAGS, _MENTIONS_EFFORT, _UNKNOWN_HELP):
+        cmd, dropped = _build(reasoning_effort="high", flag_support=flags)
+        assert _effort_carriers(cmd) == ([], ['model_reasoning_effort="high"']), flags
+        assert dropped == []
+    # No effort, no carrier.
+    for flags in (_DECLARES_EFFORT, _ALL_FLAGS):
+        assert _effort_carriers(_build(flag_support=flags)[0]) == ([], [])
+
+
+@pytest.mark.parametrize("effort", ["--model", "-x", "a b", "--", "-c", 'q"uote', "é🙂", " "])
+def test_an_effort_by_flag_is_one_token_whatever_its_value(effort):
+    """clap refuses a separate value that starts with a hyphen, and the help gate reads
+    tokens, so the value is attached: it can neither be read as a flag by codex nor make the
+    gate drop a neighbour."""
+    declares_no_model = FlagSupport(
+        supported=_NO_MODEL.supported | {contract.EFFORT_FLAG},
+        help_parsed=True,
+        declared=_NO_MODEL.supported | {contract.EFFORT_FLAG},
+    )
+    cmd, dropped = _build(reasoning_effort=effort, flag_support=_DECLARES_EFFORT)
+    assert _effort_carriers(cmd) == ([f"--effort={effort}"], []) and dropped == []
+    # With `--model` help-gated away, the gate must not mistake an effort of `--model` for it.
+    cmd, dropped = _build(reasoning_effort=effort, model="m", flag_support=declares_no_model)
+    assert f"--effort={effort}" in cmd and dropped == [contract.MODEL_FLAG]
+    assert cmd[-1] == contract.STDIN_PROMPT and contract.STRICT_CONFIG_FLAG in cmd
+    # The key form still TOML-encodes the same value.
+    cmd, _ = _build(reasoning_effort=effort, flag_support=_ALL_FLAGS)
+    (token,) = _effort_carriers(cmd)[1]
+    assert tomllib.loads(token)[_EFFORT_KEY] == effort
+
+
+_WEB_KEY_PIN = 'web_search="disabled"'
+_DECLARES_WEB_SEARCH = FlagSupport(
+    supported=_ALL_FLAGS.supported | {contract.WEB_SEARCH_FLAG},
+    help_parsed=True,
+    declared=_ALL_FLAGS.supported | {contract.WEB_SEARCH_FLAG},
+)
+
+
+@pytest.mark.parametrize("isolation", cc.VALID_ISOLATIONS)
+@pytest.mark.parametrize("sandbox", contract.VALID_SANDBOXES)
+def test_web_search_is_pinned_off_on_every_run_by_one_carrier(sandbox, isolation):
+    """#805: by `--web-search=disabled` where the help declares the flag, else by the `-c`
+    key, and always ahead of anything an operator added."""
+    extra = ("--enable", "web_search_request", "-p", "work")
+    for flags in (_ALL_FLAGS, _NO_MODEL, _UNKNOWN_HELP, _DECLARES_EFFORT):
+        cmd, dropped = _build(
+            sandbox=sandbox, isolation=isolation, flag_support=flags, extra_args=extra
+        )
+        assert cmd.count(_WEB_KEY_PIN) == 1 and cmd[cmd.index(_WEB_KEY_PIN) - 1] == "-c"
+        assert not [t for t in cmd if t.startswith(contract.WEB_SEARCH_FLAG)]
+        assert cmd.index(_WEB_KEY_PIN) < cmd.index("--enable")
+        assert contract.WEB_SEARCH_FLAG not in dropped
+    cmd, dropped = _build(
+        sandbox=sandbox, isolation=isolation, flag_support=_DECLARES_WEB_SEARCH, extra_args=extra
+    )
+    assert cmd.count("--web-search=disabled") == 1 and _WEB_KEY_PIN not in cmd
+    assert cmd.index("--web-search=disabled") < cmd.index("--enable") and dropped == []
+
+
+def test_a_retired_web_search_value_is_amicus_drift_only_when_it_is_the_pinned_one():
+    def retired(value: str) -> CommandRun:
+        text = f"Error: web_search = {value} is no longer supported; remove this setting\n"
+        return CommandRun("", text, 1, 1, False)
+
+    keys = cli.plugin_config_keys_for(
+        sandbox="read-only", reasoning_effort=None, developer_instructions=None
+    )
+    assert contract.WEB_SEARCH_CONFIG_KEY in keys
+    assert _classify(retired("disabled"), plugin_config_keys=keys).code == "cli_contract_changed"
+    assert _classify(retired('"disabled"'), plugin_config_keys=keys).code == (
+        "cli_contract_changed"
+    )
+    theirs = _classify(retired("live"), plugin_config_keys=keys)
+    assert theirs.code == "user_config_rejected"
+
+
+def test_the_effort_key_is_plugin_owned_under_either_carrier():
+    keys = cli.plugin_config_keys_for(
+        sandbox="read-only", reasoning_effort="high", developer_instructions=None
+    )
+    assert _EFFORT_KEY in keys and _EFFORT_KEY in contract.PLUGIN_OWNED_CONFIG_KEYS
+    assert _EFFORT_KEY not in cli.plugin_config_keys_for(
+        sandbox="read-only", reasoning_effort=None, developer_instructions=None
+    )
 
 
 def _classify(run, **kw):
@@ -610,6 +728,179 @@ def test_invalid_value_attribution_holds_behind_the_0_180_effort_deprecation_war
             "extra_args_rejected"
         ), stderr
         assert _classify(run, reasoning_effort="low").code == "user_config_rejected", stderr
+
+
+# What codex-cli 0.152.0 and 0.179.0 print, exit 2, for the flag 0.180 added (logged out,
+# 2026-12-25): what a run would meet if a help read from 0.180 outlived a downgrade.
+_EFFORT_FLAG_UNKNOWN = (
+    "error: unexpected argument '--effort' found\n\n"
+    "  tip: to pass '--effort' as a value, use '-- --effort'\n\n"
+    "Usage: codex exec [OPTIONS] [PROMPT]\n"
+    "       codex exec [OPTIONS] <COMMAND> [ARGS]\n\n"
+    "For more information, try '--help'.\n"
+)
+# What 0.180.0 prints, exit 2, for `--effort=` (the same day).
+_EFFORT_FLAG_EMPTY = (
+    "error: invalid value '' for '--effort <LEVEL>': reasoning_effort must not be empty\n\n"
+    "For more information, try '--help'.\n"
+)
+
+
+def test_a_codex_that_lacks_the_effort_flag_is_contract_drift_not_the_operators():
+    run = CommandRun("", _EFFORT_FLAG_UNKNOWN, 2, 1, False)
+    keys = cli.plugin_config_keys_for(
+        sandbox="read-only", reasoning_effort="high", developer_instructions=None
+    )
+    assert _classify(run, reasoning_effort="high", plugin_config_keys=keys).code == (
+        "cli_contract_changed"
+    )
+    # An operator's own arguments do not attract the blame: codex named amicus's flag.
+    ea = cc.parse_extra_args("-c model_provider=x -p work --enable some_feature")
+    out = _classify(run, reasoning_effort="high", plugin_config_keys=keys, extra_args=ea)
+    assert out.code == "cli_contract_changed"
+
+
+def test_claps_refusal_of_an_effort_value_is_the_callers_value():
+    run = CommandRun("", _EFFORT_FLAG_EMPTY, 2, 1, False)
+    out = _classify(run, reasoning_effort="")
+    assert out.code == "invalid_reasoning_effort"
+    assert out.details == {"field": "reasoning_effort"}
+    # Control: the same wording for another flag, or with no effort requested, is drift.
+    other = _EFFORT_FLAG_EMPTY.replace("--effort <LEVEL>", "--verbosity <VERBOSITY>")
+    assert _classify(CommandRun("", other, 2, 1, False), reasoning_effort="x").code == (
+        "cli_contract_changed"
+    )
+    assert _classify(run).code == "cli_contract_changed"
+    # clap quotes the value, which must not be read as some other failure's marker.
+    for value in ("unauthorized", "not logged in", "401", "rate limit"):
+        quoted_value = _EFFORT_FLAG_EMPTY.replace("''", f"'{value}'", 1)
+        out = _classify(CommandRun("", quoted_value, 2, 1, False), reasoning_effort=value)
+        assert out.code == "invalid_reasoning_effort", value
+    auth = "Error: Not logged in. Run `codex login` or set CODEX_API_KEY.\n"
+    assert _classify(CommandRun("", auth, 1, 1, False), reasoning_effort="x").code == (
+        "codex_auth_required"
+    )
+    # stderr alone, and only as its first line: model text cannot impersonate it.
+    quoted = CommandRun(
+        _EFFORT_FLAG_EMPTY, "error: unknown option\n" + _EFFORT_FLAG_EMPTY, 2, 1, False
+    )
+    assert _classify(quoted, reasoning_effort="x").code == "cli_contract_changed"
+
+
+def test_a_retired_effort_value_is_amicus_drift_only_when_it_is_the_one_requested():
+    """Whichever carrier took the effort, a retired value codex names that this run did not
+    ask for sits in the user's own config (#803)."""
+
+    def retired(value: str) -> CommandRun:
+        text = (
+            f"Error: model_reasoning_effort = {value} is no longer supported; remove this setting\n"
+        )
+        return CommandRun("", text, 1, 1, False)
+
+    keys = cli.plugin_config_keys_for(
+        sandbox="read-only", reasoning_effort="high", developer_instructions=None
+    )
+    ours = _classify(retired("high"), reasoning_effort="high", plugin_config_keys=keys)
+    assert ours.code == "cli_contract_changed"
+    quoted = _classify(retired('"high"'), reasoning_effort="high", plugin_config_keys=keys)
+    assert quoted.code == "cli_contract_changed"
+    theirs = _classify(retired("minimal"), reasoning_effort="high", plugin_config_keys=keys)
+    assert theirs.code == "user_config_rejected" and "minimal" in theirs.detail
+    # With no effort requested the key was never amicus's.
+    assert _classify(retired("minimal")).code == "user_config_rejected"
+
+
+# codex's stderr for an invalid value in a config FILE, as 0.152.0, 0.179.0 and 0.180.0 print
+# it under `--strict-config` (#804): the file, line and column, and never the key.
+def _file_value(path: str) -> str:
+    return (
+        "Error loading config.toml:\n"
+        f"{path}:3:16: unknown variant `yolo`, expected one of `read-only`, "
+        "`workspace-write`, `danger-full-access`\n"
+        "  |\n"
+        '3 | sandbox_mode = "yolo"\n'
+        "  |                ^^^^^^\n"
+    )
+
+
+def test_an_invalid_value_in_the_users_config_file_is_user_config_rejected():
+    stderr = _file_value("/h/.codex/config.toml")
+    out = _classify(CommandRun("", stderr, 1, 1, False))
+    assert out.code == "user_config_rejected"
+    assert "/h/.codex/config.toml:3" in out.detail
+    assert "`read-only`, `workspace-write`, `danger-full-access`" in out.detail
+    assert out.detail.endswith("No model call was made.")
+    assert out.repair is not None and out.repair.next_step == "correct_config"
+    # The value is free-form user text: it reaches neither the detail nor the repair.
+    assert "yolo" not in out.detail and "yolo" not in (out.repair.alternative or "")
+    typed = (
+        "Error loading config.toml:\n"
+        '/h/.codex/config.toml:4:18: invalid type: string "hunter2", expected a boolean\n'
+        "  |\n"
+        '4 | network_access = "hunter2"\n'
+        "  |                  ^^^^^^^^^\n"
+    )
+    out = _classify(CommandRun("", typed, 1, 1, False))
+    assert out.code == "user_config_rejected"
+    assert "/h/.codex/config.toml:4" in out.detail and "a boolean" in out.detail
+    assert "hunter2" not in out.detail
+    # Control: the same message without its excerpt is a rendering nobody has observed, and
+    # stays the generic failure it was before.
+    bare = "\n".join(stderr.splitlines()[:2]) + "\n"
+    assert _classify(CommandRun("", bare, 1, 1, False)).code == "nonzero_exit"
+
+
+def test_an_invalid_value_in_an_operator_profile_file_is_extra_args_rejected():
+    stderr = _file_value("/h/.codex/work.config.toml")
+    ea = cc.parse_extra_args("-p work")
+    out = _classify(CommandRun("", stderr, 1, 1, False), extra_args=ea)
+    assert out.code == "extra_args_rejected"
+    assert "work" in out.detail and "/h/.codex/work.config.toml:3" in out.detail
+    assert "yolo" not in out.detail and "yolo" not in (out.repair.alternative or "")
+    # A profile nobody selected is not the operator's: without the entry, and with another
+    # profile selected, the file is the user's.
+    assert _classify(CommandRun("", stderr, 1, 1, False)).code == "user_config_rejected"
+    other = cc.parse_extra_args("-p home")
+    assert _classify(CommandRun("", stderr, 1, 1, False), extra_args=other).code == (
+        "user_config_rejected"
+    )
+    # The user's own config.toml stays the user's while a profile is selected.
+    own = _file_value("/h/.codex/config.toml")
+    assert _classify(CommandRun("", own, 1, 1, False), extra_args=ea).code == (
+        "user_config_rejected"
+    )
+
+
+def test_file_value_attribution_holds_behind_the_0_180_effort_deprecation_warning():
+    warning = (
+        "Warning: -c/--config for model_reasoning_effort is deprecated. Use --effort <LEVEL>.\n"
+    )
+    stderr = _file_value("/h/.codex/config.toml")
+    for text in (stderr, warning + stderr):  # the first is the control
+        run = CommandRun("", text, 1, 1, False)
+        assert _classify(run, reasoning_effort="low").code == "user_config_rejected", text
+
+
+def test_a_diagnostic_looking_comment_in_the_excerpt_is_not_read_as_a_diagnostic():
+    """The unknown-key grammar searches every line, and the file-value message ends in a line
+    of the user's own file, so the anchored grammar must be tried first: otherwise a comment
+    shaped like a diagnostic names the wrong problem and echoes the source line as a path."""
+    stderr = (
+        "Error loading config.toml:\n"
+        "/home/u/.codex/config.toml:3:16: unknown variant `yolo-SECRET`, expected one of "
+        "`read-only`, `workspace-write`, `danger-full-access`\n"
+        "  |\n"
+        '3 | sandbox_mode = "yolo-SECRET" # x:1:1: unknown configuration field `k`\n'
+        "  |                ^^^^^^^^^^^^^\n"
+    )
+    # Control: on its own, the older grammar does take the comment for a diagnostic.
+    lured = contract.parse_strict_config_rejection(stderr)
+    assert lured is not None and lured.key == "k" and "SECRET" in (lured.source_path or "")
+    out = _classify(CommandRun("", stderr, 1, 1, False))
+    assert out.code == "user_config_rejected"
+    assert "/home/u/.codex/config.toml:3" in out.detail
+    told = out.detail + (out.repair.alternative if out.repair else "") + str(out.details)
+    assert "SECRET" not in told and "sandbox_mode" not in told and "`k`" not in told
 
 
 # What real binaries printed for amicus's own argv carrying an operator's setting flag, logged

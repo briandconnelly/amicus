@@ -97,6 +97,24 @@ VALID_SANDBOXES = (SANDBOX_READ_ONLY, SANDBOX_WORKSPACE_WRITE, SANDBOX_DANGER_FU
 # persistent thread"); on a persistent thread an active goal can make exec send a "continue
 # working toward the active thread goal" request after the final answer, a turn its JSONL
 # never reports. Disabling goals removes the tools instead of relying on that refusal.
+# memories (#805): `stable` and off by default on 0.152.0, 0.179.0 and 0.180.0, so a run read
+# saved memories only where the user's config enabled the feature, which `isolation: inherit`
+# lets through. With it enabled and a marker in `$CODEX_HOME/memories/memory_summary.md`, the
+# request a run on amicus's argv sent carried the marker on all three, in both sandboxes;
+# with `--disable memories` it did not, and no version warns about that flag (a loopback
+# fake Responses server, logged out, 2026-12-25). 0.180's `--no-read-memories` does the same
+# on that release alone, so the feature is disabled instead and nothing is version-gated.
+# `memory_tool` is codex's legacy alias for the same feature (`features/src/legacy.rs` at
+# rust-v0.180.0) and is applied after it: with `memory_tool = true` in the user's config, or
+# `--enable memory_tool` from the operator, the marker was back in the request on all three
+# releases despite `--disable memories`. `--disable memory_tool` beside it removed the marker
+# against the alias, the feature, both with `memories.use_memories = true`, and an operator's
+# `--enable memory_tool` or `-c features.memory_tool=true` after it (same probe, same day).
+# `features list` does not show an alias, so a consumer that asks what a binary supports
+# reads FEATURE_ALIASES. Neither disable reaches a layer codex ranks above the command line:
+# a legacy managed_config.toml, MDM, or a requirements file that pins a feature
+# (`config/src/loader/README.md`, `core/src/config/managed_features.rs` at rust-v0.180.0).
+# Those need root or device management to create and were not observed.
 # `--disable X` == `-c features.X=false`, wins over any `--enable` in either order, and an
 # unknown feature name fails loud as `Error: Unknown feature flag` (classified
 # cli_contract_changed). One `--disable` per entry, in this order, emitted before operator
@@ -105,11 +123,18 @@ DISABLE_FEATURE_FLAG = "--disable"
 REMOTE_PLUGIN_FEATURE = "remote_plugin"
 SLEEP_TOOL_FEATURE = "sleep_tool"
 GOALS_FEATURE = "goals"
+MEMORIES_FEATURE = "memories"
+MEMORY_TOOL_FEATURE = "memory_tool"
 MODEL_RUN_DISABLED_FEATURES: tuple[str, ...] = (
     REMOTE_PLUGIN_FEATURE,
     SLEEP_TOOL_FEATURE,
     GOALS_FEATURE,
+    MEMORIES_FEATURE,
+    MEMORY_TOOL_FEATURE,
 )
+# A legacy name codex accepts for another feature: absent from `features list`, accepted by
+# `--disable`, and it fails loud as an unknown feature flag if a release retires it.
+FEATURE_ALIASES: dict[str, str] = {MEMORY_TOOL_FEATURE: MEMORIES_FEATURE}
 
 # --- Implicit Codex context (disclosed on every egress carrier) ---------------------
 SKILLS_DISCOVERY_FACT = (
@@ -125,7 +150,22 @@ SKILL_BODY_FACT = (
     "its body, which can reach OpenAI even if your inputs never mention it."
 )
 SKILLS_DISCOVERY_FACT_FULL = f"{SKILLS_DISCOVERY_FACT} {SKILLS_ISOLATION_NOTE}"
-IMPLICIT_CONTEXT_DISCLOSURE = f"{SKILLS_DISCOVERY_FACT_FULL} {SKILL_BODY_FACT}"
+MEMORIES_FACT = (
+    "amicus disables Codex's memories feature on every run, so Codex does not load saved "
+    "memories into a run even where your Codex config enables them; the memory files stay "
+    "readable like any other file. A layer Codex ranks above the command line (a legacy "
+    "managed_config.toml, MDM, or managed requirements that pin the feature on) can "
+    "re-enable memories, which amicus does not detect."
+)
+IMPLICIT_CONTEXT_DISCLOSURE = f"{SKILLS_DISCOVERY_FACT_FULL} {SKILL_BODY_FACT} {MEMORIES_FACT}"
+
+# --- Built-in web search (pinned off, #805) ---------------------------------------------
+WEB_SEARCH_FACT = (
+    "amicus sets Codex's built-in web search to disabled on every run, over your Codex "
+    "config and AMICUS_CODEX_EXTRA_ARGS; that covers the built-in search tool only. A "
+    "legacy managed_config.toml or MDM layer, which Codex ranks above the command line, "
+    "can set another search mode, which amicus does not detect."
+)
 
 # --- Read scope: the sandbox bounds writes, not reads ------------------------------
 READ_SCOPE_FACT = (
@@ -169,16 +209,52 @@ ALWAYS_SEND_FLAGS = frozenset(
 # HELP_GATED: dropping one only reduces depth. Value: whether the flag takes an argument.
 MODEL_FLAG = "--model"
 HELP_GATED_FLAGS: dict[str, bool] = {MODEL_FLAG: True}
+# REPLACES_A_KEY: a flag a release gave to a setting amicus used to send as `-c <key>`. It
+# is sent only where `exec --help` was read and DECLARES it (preflight.is_declared, which
+# fails closed), and the key is sent everywhere else, so the setting is never dropped and a
+# help probe that failed keeps the carrier every supported minor reads. Never in
+# ALWAYS_SEND_FLAGS, whose members exist on every supported minor. Sent as ONE token,
+# `--flag=value`: clap refuses a separate value that starts with a hyphen (`--effort -x` is
+# `unexpected argument '-x'`, `--effort --model` is `a value is required`), while the
+# attached form carries any value (observed on 0.180.0 for `--model`, `-x`, a space and
+# non-ASCII text). codex refuses such a flag given twice (`the argument '--effort <LEVEL>'
+# cannot be used multiple times`), and amicus sends it once.
+EFFORT_FLAG = "--effort"
 
 # --- Config keys the plugin pins through `-c` -------------------------------------------
-# Effort is sent as `-c model_reasoning_effort=<value>` (TOML-string-encoded): `codex exec`
-# had no dedicated flag for it before 0.180, whose `--effort` no older supported minor
-# accepts. 0.180 still reads the key and warns on stderr that it is deprecated
-# (OVERRIDE_DEPRECATION_WARNING_PREFIX below). The two workspace-write pins close the
-# config-file/--profile channels for network egress and writable roots.
-# developer_instructions carries the caller's instructions_append as the FIRST developer-role
-# message.
+# Effort has two carriers. `codex exec` had no flag for it before 0.180, so through 0.179 it
+# is `-c model_reasoning_effort=<value>` (TOML-string-encoded). 0.180 added `--effort`, which
+# no older supported minor accepts (`unexpected argument '--effort' found`), and still reads
+# the key but warns on stderr that it is deprecated (OVERRIDE_DEPRECATION_WARNING_PREFIX
+# below); the key is on a frozen legacy list (`utils/cli/src/legacy_fields.rs` at
+# rust-v0.180.0), and a release that drops it will reject the override outright. So amicus
+# sends the flag where `exec --help` declares it and the key elsewhere (#803). Both reach
+# the backend unvalidated: a value codex has never heard of gets past argument parsing and
+# config loading on either carrier. Every supported minor refuses an EMPTY one at startup
+# (`reasoning_effort must not be empty`, from clap for the flag and from the config loader
+# for the key), so the adapter refuses it before any model-bearing run.
+# The two workspace-write pins close the config-file/--profile channels for network egress
+# and writable roots. developer_instructions carries the caller's instructions_append as
+# the FIRST developer-role message.
 MODEL_REASONING_EFFORT_CONFIG_KEY = "model_reasoning_effort"
+# Built-in web search is an egress channel beside the one amicus discloses: a model that can
+# search sends query text it derives from the prompt, and brings back content that was never
+# in the workspace. It is pinned off on every run (#805), by `--web-search=disabled` where
+# `exec --help` declares that flag (0.180) and by `-c web_search="disabled"` elsewhere, the
+# same selection as the effort. What was observed, on 0.152.0, 0.179.0 and 0.180.0, against a
+# loopback fake Responses server, logged out (2026-12-25): the request for a model with no
+# catalog metadata carries `{"type":"web_search","external_web_access":false}` by default,
+# in both sandboxes, and `external_web_access: true` once the user's config, a profile file,
+# or `--enable web_search_request` (which AMICUS_CODEX_EXTRA_ARGS admits) asks for it. With
+# the pin the tool is absent in every one of those cases, and beside `tools.web_search =
+# true` and each `web_search*` feature flag; on 0.180 the flag also beats a later `-c
+# web_search="live"`. The key form does NOT beat a later `-c` of the same key, so an
+# operator may not set it (config.py refuses the key). Not observed: a catalog model's
+# request offered no top-level search tool with or without the pin, and what a code-mode
+# model is offered inside its `exec` tool was not read.
+WEB_SEARCH_FLAG = "--web-search"
+WEB_SEARCH_CONFIG_KEY = "web_search"
+WEB_SEARCH_PINNED_MODE = "disabled"
 WORKSPACE_WRITE_NETWORK_ACCESS_CONFIG_KEY = "sandbox_workspace_write.network_access"
 WORKSPACE_WRITE_WRITABLE_ROOTS_CONFIG_KEY = "sandbox_workspace_write.writable_roots"
 DEVELOPER_INSTRUCTIONS_CONFIG_KEY = "developer_instructions"
@@ -288,10 +364,52 @@ def parse_allowed_approval_policies(stdout: str) -> tuple[str, list[object] | No
     return "ok", allowed
 
 
+@dataclass(frozen=True)
+class StartupConfigLoadFailure:
+    """Where the startup-config probe says codex could not load its configuration."""
+
+    source_path: str
+    line: int
+
+
+STARTUP_CONFIG_LOAD_REASON = "configLoad"
+_STARTUP_CONFIG_LINE_MAX = 999_999_999
+
+
+def parse_startup_config_load_failure(stdout: str) -> StartupConfigLoadFailure | None:
+    """Read a FAILED startup-config probe's stdout for a config-load error, else None.
+
+    The probe loads config.toml before it composes any requirements, so a file codex cannot
+    load ends it, exit 1, with `Error: startup configuration unavailable` on stderr and one
+    JSON object on stdout: `{"error": {"data": {"reason": "configLoad", "filePath", "line",
+    "column", "detail"}, "message"}}` (observed on 0.171.0, 0.179.0 and 0.180.0 for an
+    unknown variant, a wrong type and a TOML syntax error). Only the location is read:
+    `detail` and `message` quote the file's own text."""
+    try:
+        doc = json.loads(stdout)
+    except (ValueError, RecursionError):
+        return None
+    error = doc.get("error") if isinstance(doc, dict) else None
+    data = error.get("data") if isinstance(error, dict) else None
+    if not isinstance(data, dict) or data.get("reason") != STARTUP_CONFIG_LOAD_REASON:
+        return None
+    path, line = data.get("filePath"), data.get("line")
+    if not isinstance(path, str) or not 0 < len(path) <= STRICT_CONFIG_PATH_MAX_CHARS:
+        return None
+    if "\n" in path or "\r" in path:
+        return None
+    if isinstance(line, bool) or not isinstance(line, int):
+        return None
+    if not 0 < line <= _STARTUP_CONFIG_LINE_MAX:
+        return None
+    return StartupConfigLoadFailure(source_path=path, line=line)
+
+
 PLUGIN_OWNED_CONFIG_KEYS = frozenset(
     {
         APPROVAL_POLICY_CONFIG_KEY,
         MODEL_REASONING_EFFORT_CONFIG_KEY,
+        WEB_SEARCH_CONFIG_KEY,
         WORKSPACE_WRITE_NETWORK_ACCESS_CONFIG_KEY,
         WORKSPACE_WRITE_WRITABLE_ROOTS_CONFIG_KEY,
         DEVELOPER_INSTRUCTIONS_CONFIG_KEY,
@@ -442,16 +560,19 @@ def strip_override_deprecation_warnings(text: str | None) -> str | None:
 
 
 # --- Invalid config VALUE rejection (codex 0.149) -----------------------------------------
-# A recognized key whose value fails serde validation: a two-line message that is the ENTIRE
-# stderr, apart from 0.180's `-c` deprecation warnings ahead of it. Anchored to the whole
-# blob (\A..\Z). The offending value is consumed, never captured (it is free-form user text,
-# plausibly a secret).
+# A recognized key whose value fails serde validation. The OVERRIDE form, for a key from
+# argv, is a two-line message that is the ENTIRE stderr, apart from 0.180's `-c` deprecation
+# warnings ahead of it. Anchored to the whole blob (\A..\Z). The offending value is
+# consumed, never captured (it is free-form user text, plausibly a secret).
 INVALID_CONFIG_VALUE_UNKNOWN_VARIANT_PHRASE = "unknown variant "
 INVALID_CONFIG_VALUE_INVALID_TYPE_PHRASE = "invalid type: "
 INVALID_CONFIG_VALUE_KEY_LINE_PREFIX = "in `"
 INVALID_CONFIG_VALUE_MAX_VARIANTS = 64
-_INVALID_CONFIG_VALUE_PATTERN = re.compile(
-    rf"\A{re.escape(STRICT_CONFIG_ERROR_PREFIX)}: (?:"
+# What both forms say is wrong, after their own lead-in: the serde message, whose offending
+# value is matched lazily and never captured. A value that holds codex's own separator cannot
+# move a capture onto user text, because codex's real `expected` clause always follows it.
+_INVALID_CONFIG_VALUE_MESSAGE = (
+    rf"(?:"
     rf"{re.escape(INVALID_CONFIG_VALUE_UNKNOWN_VARIANT_PHRASE)}"
     rf"`[^\n]*?`, expected one of "
     rf"(?P<variants>`[^`\n]{{1,{STRICT_CONFIG_KEY_MAX_CHARS}}}`"
@@ -462,8 +583,28 @@ _INVALID_CONFIG_VALUE_PATTERN = re.compile(
     rf"[^\n]*?, expected "
     rf"(?P<expected_type>[^\n,]{{1,{STRICT_CONFIG_KEY_MAX_CHARS}}})"
     rf")[ \t\r]*\n"
+)
+_INVALID_CONFIG_VALUE_PATTERN = re.compile(
+    rf"\A{re.escape(STRICT_CONFIG_ERROR_PREFIX)}: "
+    rf"{_INVALID_CONFIG_VALUE_MESSAGE}"
     rf"{re.escape(INVALID_CONFIG_VALUE_KEY_LINE_PREFIX)}"
     rf"(?P<key>[A-Za-z0-9_.]{{1,{STRICT_CONFIG_KEY_MAX_CHARS}}})`[ \t\r\n]*\Z"
+)
+# The FILE form (#804): the same serde message for a value in a config file codex loaded,
+# the user's config.toml or a `--profile` file. Under `--strict-config`, which every run
+# carries, codex prints the file, line and column in place of the key, then a three-line
+# excerpt of the source: a gutter, the offending line under its own line number, and a caret
+# line. Observed on 0.152.0, 0.179.0 and 0.180.0 for `unknown variant` and for `invalid
+# type`, in config.toml and in a profile file. The key is never named, and the excerpt is
+# the user's own text, so nothing is read from it: it is matched only so that the message is
+# the ENTIRE stderr, as above, and a rendering nobody has observed fails to parse.
+_INVALID_CONFIG_FILE_VALUE_PATTERN = re.compile(
+    rf"\A{re.escape(STRICT_CONFIG_ERROR_PREFIX)}:[ \t\r]*\n"
+    rf"(?P<path>[^\n]{{1,{STRICT_CONFIG_PATH_MAX_CHARS}}}?):(?P<line>\d{{1,9}}):\d{{1,9}}: "
+    rf"{_INVALID_CONFIG_VALUE_MESSAGE}"
+    rf"[ \t]*\|[ \t\r]*\n"
+    rf"[ \t]*(?P=line) \|[^\n]*\n"
+    rf"[ \t]*\|[ \t]*\^+[ \t\r\n]*\Z"
 )
 
 
@@ -490,11 +631,47 @@ def parse_invalid_config_value(text: str | None) -> InvalidConfigValue | None:
     )
 
 
+@dataclass(frozen=True)
+class InvalidConfigFileValue:
+    """A parsed invalid VALUE in a config file. codex locates it by `source_path` and `line`
+    and does not name the key."""
+
+    source_path: str
+    line: int
+    kind: Literal["unknown_variant", "invalid_type"]
+    expected: str
+
+
+def parse_invalid_config_file_value(text: str | None) -> InvalidConfigFileValue | None:
+    """Parse the file form of an invalid config value out of STDERR alone, else None."""
+    text = strip_override_deprecation_warnings(text)
+    if not text or not text.startswith(STRICT_CONFIG_ERROR_PREFIX):
+        return None
+    m = _INVALID_CONFIG_FILE_VALUE_PATTERN.match(text)
+    if m is None:
+        return None
+    variants = m.group("variants")
+    return InvalidConfigFileValue(
+        source_path=m.group("path"),
+        line=int(m.group("line")),
+        kind="unknown_variant" if variants is not None else "invalid_type",
+        expected=variants if variants is not None else m.group("expected_type"),
+    )
+
+
 # --- Reasoning effort ---------------------------------------------------------------------
 # The backend's rejection of a bad effort VALUE reads "[ReasoningEffortParam] [reasoning.effort]
 # [invalid_enum_value] ...", which also matches the generic drift patterns; both markers in
 # their bracketed field form distinguish a caller error from contract drift.
 REASONING_EFFORT_REJECTION_MARKERS = ("reasoning.effort", "reasoningeffortparam")
+# clap's own refusal of a value given to `--effort`, on stderr, before any request. Only the
+# empty value has produced it (0.180.0: `error: invalid value '' for '--effort <LEVEL>':
+# reasoning_effort must not be empty`), and amicus refuses that one itself; the line is read
+# so that a later release that validates the level locally reports the caller's value, not a
+# contract change. Matched on stderr alone and anchored to the line clap prints first.
+_EFFORT_FLAG_VALUE_REJECTION = re.compile(
+    rf"\Aerror: invalid value '[^\n]*' for '{re.escape(EFFORT_FLAG)} <LEVEL>'"
+)
 REASONING_EFFORT_TOKEN_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,31}\Z")
 SUPPORTED_EFFORTS_MAX_ENTRIES = 16
 
@@ -634,6 +811,10 @@ def is_contract_drift(*texts: str | None) -> bool:
 def is_reasoning_effort_rejection(*texts: str | None) -> bool:
     blob = _blob(texts).lower()
     return all(f"[{m}]" in blob for m in REASONING_EFFORT_REJECTION_MARKERS)
+
+
+def is_effort_flag_value_rejection(stderr: str | None) -> bool:
+    return bool(stderr) and _EFFORT_FLAG_VALUE_REJECTION.match(stderr or "") is not None
 
 
 def is_auth_failure(*texts: str | None) -> bool:

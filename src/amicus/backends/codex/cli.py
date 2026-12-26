@@ -63,7 +63,9 @@ def build_exec_command(
     """The `codex exec` invocation; the prompt rides stdin (trailing `-`). Returns
     (argv, dropped_help_gated_flags). Plugin-owned tokens precede operator extra args;
     The approval pin is a `-c` override on every run, so `--strict-config` rides on every
-    run too."""
+    run too. A reasoning effort is always sent, by the flag where `flag_support` shows the
+    installed codex declares it and by its `-c` key otherwise, so it is never among the
+    dropped flags."""
     tokens = [codex_bin, *contract.EXEC_SUBCOMMAND, "--json", "--sandbox", sandbox, "--cd", cwd]
     tokens += ["--output-last-message", output_last_message_path, "--ephemeral"]
     for feature in contract.MODEL_RUN_DISABLED_FEATURES:
@@ -72,6 +74,7 @@ def build_exec_command(
         "-c",
         f"{contract.APPROVAL_POLICY_CONFIG_KEY}={contract.APPROVAL_POLICY_PINNED_VALUE}",
     ]
+    tokens += web_search_tokens(flag_support)
     if sandbox == contract.SANDBOX_WORKSPACE_WRITE:
         tokens += ["-c", f"{contract.WORKSPACE_WRITE_NETWORK_ACCESS_CONFIG_KEY}=false"]
         tokens += ["-c", f"{contract.WORKSPACE_WRITE_WRITABLE_ROOTS_CONFIG_KEY}=[]"]
@@ -82,14 +85,8 @@ def build_exec_command(
         tokens += ["--output-schema", output_schema_path]
     if model:
         tokens += [contract.MODEL_FLAG, model]
-    # TOML-string-encoded (JSON string syntax is valid TOML); ensure_ascii=False keeps astral
-    # characters scalar. An explicit "" is the caller's value and is sent.
     if reasoning_effort is not None:
-        tokens += [
-            "-c",
-            f"{contract.MODEL_REASONING_EFFORT_CONFIG_KEY}="
-            f"{json.dumps(reasoning_effort, ensure_ascii=False)}",
-        ]
+        tokens += effort_tokens(reasoning_effort, flag_support)
     if developer_instructions is not None:
         tokens += [
             "-c",
@@ -105,11 +102,37 @@ def build_exec_command(
     return cmd, dropped
 
 
+def effort_tokens(reasoning_effort: str, flag_support: FlagSupport) -> list[str]:
+    """The argv tokens that carry a reasoning effort: codex 0.180's `--effort`, as one
+    attached token, where the help was read and declares it, else the `-c` key every
+    supported minor reads (#803)."""
+    if preflight.is_declared(contract.EFFORT_FLAG, flag_support):
+        return [f"{contract.EFFORT_FLAG}={reasoning_effort}"]
+    # TOML-string-encoded (JSON string syntax is valid TOML); ensure_ascii=False keeps astral
+    # characters scalar.
+    return [
+        "-c",
+        f"{contract.MODEL_REASONING_EFFORT_CONFIG_KEY}="
+        f"{json.dumps(reasoning_effort, ensure_ascii=False)}",
+    ]
+
+
+def web_search_tokens(flag_support: FlagSupport) -> list[str]:
+    """The argv tokens that pin built-in web search off: codex 0.180's `--web-search`, as
+    one attached token, where the help was read and declares it, else the `-c` key (#805)."""
+    if preflight.is_declared(contract.WEB_SEARCH_FLAG, flag_support):
+        return [f"{contract.WEB_SEARCH_FLAG}={contract.WEB_SEARCH_PINNED_MODE}"]
+    return ["-c", f'{contract.WEB_SEARCH_CONFIG_KEY}="{contract.WEB_SEARCH_PINNED_MODE}"']
+
+
 def plugin_config_keys_for(
     *, sandbox: str, reasoning_effort: str | None, developer_instructions: str | None
 ) -> frozenset[str]:
-    """The `-c` KEYS build_exec_command emits for a run of this shape."""
-    keys: set[str] = {contract.APPROVAL_POLICY_CONFIG_KEY}
+    """The config KEYS amicus sets for a run of this shape: by `-c`, or for the effort by
+    the flag that replaces its key where codex has one. Which carrier a run used is not
+    needed to attribute a rejection: the operator cannot set any of these keys, and a value
+    in the user's own file is told apart by the value codex names."""
+    keys: set[str] = {contract.APPROVAL_POLICY_CONFIG_KEY, contract.WEB_SEARCH_CONFIG_KEY}
     if sandbox == contract.SANDBOX_WORKSPACE_WRITE:
         keys.add(contract.WORKSPACE_WRITE_NETWORK_ACCESS_CONFIG_KEY)
         keys.add(contract.WORKSPACE_WRITE_WRITABLE_ROOTS_CONFIG_KEY)
@@ -192,6 +215,20 @@ def approval_pin_refusal(reason: str, detail: str) -> ClassifiedFailure:
     )
 
 
+def _startup_config_load_failure(found: contract.StartupConfigLoadFailure) -> ClassifiedFailure:
+    """The probe could not load a config file (#804): the run is still refused, but as the
+    user's config to fix, located by the file and line codex reported and nothing else."""
+    where = f"{safe_echo(found.source_path)}:{found.line}"
+    return _user_config_rejected(
+        f"codex could not load its configuration ({where}), so amicus could not read "
+        "codex's managed requirements and started no run. No model call was made.",
+        "Fix or remove the setting on that line of the file, then rerun; codex's own "
+        "message is withheld because it can quote the file. backend_options.isolation does "
+        "not help here: amicus reads codex's requirements before every run, and that read "
+        "loads the file whatever the isolation says.",
+    )
+
+
 async def check_approval_requirements(
     binary: str, *, cwd: str, env: dict[str, str], extra_args: tuple[str, ...] = ()
 ) -> ClassifiedFailure | None:
@@ -199,7 +236,8 @@ async def check_approval_requirements(
 
     The caller has ruled out only a legacy release without the probe. Any probe outcome
     other than a well-formed answer fails closed: a run whose pin cannot be
-    confirmed is not started. Only the allowlist is ever echoed, never the probe's output.
+    confirmed is not started. Only the allowlist is ever echoed, and for a config file codex
+    could not load the file and line it named, never the rest of the probe's output.
     Async so a job cancel kills the probe's process group rather than waiting out its
     timeout (#713); cancellation propagates and is never read as a refusal.
     """
@@ -226,6 +264,10 @@ async def check_approval_requirements(
             "the approval_policy=never pin holds.",
         )
     if run.exit_code != 0:
+        if not (run.stdout_truncated or run.stdout_capture_failed):
+            unloadable = contract.parse_startup_config_load_failure(run.stdout)
+            if unloadable is not None:
+                return _startup_config_load_failure(unloadable)
         return approval_pin_refusal(
             "probe_failed",
             f"codex's managed-requirements probe exited {run.exit_code}, so amicus cannot "
@@ -290,11 +332,14 @@ _CAPTURE_FAILED_EXIT_NOTE = (
     " (amicus's output capture failed mid-run, so part of codex's output may have been lost "
     "and this diagnosis may be incomplete)"
 )
-_CONFIG_VALUE_REPAIR_TAIL = (
-    "Remove or change the setting in your Codex config — checking any operator-selected "
-    "profile too — then rerun. As a last resort, backend_options.isolation='ignore-config' "
+_IGNORE_CONFIG_LAST_RESORT = (
+    "As a last resort, backend_options.isolation='ignore-config' "
     "skips your config file for the run — but it drops ALL of it (model provider, MCP "
     "servers, and every other setting), so prefer fixing the setting."
+)
+_CONFIG_VALUE_REPAIR_TAIL = (
+    "Remove or change the setting in your Codex config — checking any operator-selected "
+    "profile too — then rerun. " + _IGNORE_CONFIG_LAST_RESORT
 )
 
 
@@ -402,6 +447,44 @@ def _config_value_failure(
     )
 
 
+def _config_file_value_failure(
+    rejection: contract.InvalidConfigFileValue, extra: ExtraArgs
+) -> ClassifiedFailure:
+    """An invalid VALUE in a config file codex loaded (#804). codex names the file and the
+    line and not the key, and the value is the user's own text, so neither is reported."""
+    expected = safe_echo(rejection.expected)
+    wrong = (
+        f"a value this codex version does not accept (expected one of {expected})"
+        if rejection.kind == "unknown_variant"
+        else f"a value of the wrong type (expected {expected})"
+    )
+    where = f"{safe_echo(rejection.source_path)}:{rejection.line}"
+    profile = extra.profile_for_file(rejection.source_path)
+    if profile is not None:
+        named = safe_echo(profile)
+        return ClassifiedFailure(
+            code="extra_args_rejected",
+            detail=(
+                f"codex refused to start: the profile selected by AMICUS_CODEX_EXTRA_ARGS "
+                f"({named}) sets {wrong} at {where}. No model call was made."
+            ),
+            repair=RepairHint(
+                next_step="correct_config",
+                alternative=(
+                    f"Fix the setting on that line of the profile's file, or remove the "
+                    f"profile ({named}) from AMICUS_CODEX_EXTRA_ARGS; this is operator "
+                    "config, NOT a contract drift. codex reports the line, not the key."
+                ),
+            ),
+        )
+    return _user_config_rejected(
+        f"codex refused to start: your Codex config sets {wrong} at {where}. "
+        "No model call was made.",
+        "Change or remove the setting on that line of the file, then rerun; codex reports "
+        "the line, not the key. " + _IGNORE_CONFIG_LAST_RESORT,
+    )
+
+
 def _descriptor_in_blob(descriptor: str, blob: str) -> bool:
     pattern = rf"(?<![\w-]){re.escape(descriptor)}(?![\w-])"
     return re.search(pattern, blob, re.IGNORECASE) is not None
@@ -499,7 +582,7 @@ def classify_failure(
     plugin_config_keys: frozenset[str],
 ) -> ClassifiedFailure:
     """Map a non-success run into the shared taxonomy. Order: binary missing → timeout →
-    the three config-parse grammars (stderr only, ahead of the substring matchers they could
+    the four config-parse grammars (stderr only, ahead of the substring matchers they could
     satisfy) → auth → drift (with effort/operator attribution) → rate limit → nonzero_exit.
     `sanitize` replaces the generic branch's sanitizer (delegate passes the worktree-aware
     one) and runs BEFORE the 300-char cut."""
@@ -524,18 +607,35 @@ def classify_failure(
     # stdout/last_message contain model prose and tool output, not just diagnostics.
     diagnostics = normalize.failure_diagnostics(events or run.stdout)
     event_error = normalize.extract_error_message(diagnostics)
+    # Before the unknown-key grammar, which searches every line: this message ends in an
+    # excerpt of the user's file, and a comment there can look like a diagnostic (#804).
+    in_file = contract.parse_invalid_config_file_value(run.stderr)
+    if in_file is not None:
+        return _config_file_value_failure(in_file, extra_args)
     strict = contract.parse_strict_config_rejection(run.stderr)
     if strict is not None:
         return _strict_config_failure(strict, extra_args)
     retired = contract.parse_unsupported_config_setting(run.stderr)
     if retired is not None:
         owned = plugin_config_keys
-        if retired.key == contract.APPROVAL_POLICY_CONFIG_KEY and retired.value.strip(
-            '"'
-        ) != contract.APPROVAL_POLICY_PINNED_VALUE.strip('"'):
+        named = retired.value.strip('"')
+        if (
+            retired.key == contract.APPROVAL_POLICY_CONFIG_KEY
+            and named != contract.APPROVAL_POLICY_PINNED_VALUE.strip('"')
+        ):
             # amicus sends approval_policy on every run, but only ever as "never": a retired
             # value codex names is some other layer's, such as the user's own config (#650).
             owned = owned - {contract.APPROVAL_POLICY_CONFIG_KEY}
+        if (
+            retired.key == contract.WEB_SEARCH_CONFIG_KEY
+            and named != contract.WEB_SEARCH_PINNED_MODE
+        ):
+            # Likewise the web search pin, which amicus only ever sends as "disabled" (#805).
+            owned = owned - {contract.WEB_SEARCH_CONFIG_KEY}
+        if retired.key == contract.MODEL_REASONING_EFFORT_CONFIG_KEY and named != reasoning_effort:
+            # The same for the effort, whichever carrier took it (#803): a retired value
+            # that is not the one this run asked for is the user's own config's.
+            owned = owned - {contract.MODEL_REASONING_EFFORT_CONFIG_KEY}
         return _config_value_failure(
             retired.key,
             what_is_wrong=(
@@ -573,6 +673,15 @@ def classify_failure(
     refused_flag = _rejected_setting_flag(extra_args, run.stderr)
     if refused_flag is not None:
         return _extra_args_rejected([refused_flag], extra_args)
+    if reasoning_effort is not None and contract.is_effort_flag_value_rejection(run.stderr):
+        # clap names the flag, which only amicus sends, so the value is the caller's. Before
+        # the auth matcher, which reads the whole text: clap quotes the value, and a value
+        # can spell anything, `unauthorized` included.
+        return ClassifiedFailure(
+            code="invalid_reasoning_effort",
+            detail="codex rejected the requested reasoning_effort before starting a run.",
+            details={"field": "reasoning_effort"},
+        )
     if contract.is_auth_failure(run.stderr, diagnostics, event_error):
         return ClassifiedFailure(code="codex_auth_required", detail="codex is not authenticated.")
     if contract.is_contract_drift(run.stderr, diagnostics, event_error):
@@ -590,7 +699,7 @@ def classify_failure(
                 ),
                 details={"field": "reasoning_effort"},
             )
-        plugin_owns_dash_c = reasoning_effort is not None or bool(plugin_config_keys)
+        plugin_owns_dash_c = bool(plugin_config_keys)
         if matched is not None and not (plugin_owns_dash_c and set(matched) <= {"-c"}):
             return _extra_args_rejected(matched, extra_args)
         return _contract_changed()

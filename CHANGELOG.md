@@ -39,6 +39,33 @@ per-change, as its own lead says.
 
 ### Changed
 
+- **Breaking:** for a deployment that relied on either, every codex run now disables codex's
+  memories feature (`--disable memories`, and `--disable memory_tool`, its legacy alias) and sets its built-in web search to disabled
+  (`--web-search=disabled` where the installed codex declares that flag, `-c
+  web_search="disabled"` elsewhere). Until now a run read saved memories where the user's
+  Codex config enabled them, and could be offered a search tool, with live web access where the
+  user's config, a profile or an operator's `--enable web_search_request` asked for it;
+  neither was disclosed. `AMICUS_CODEX_EXTRA_ARGS` refuses `--enable`/`--disable` of `memories`
+  or `memory_tool`, `-c features.memories`, `-c features.memory_tool` and `-c web_search`. `amicus_backends` states both under the codex
+  backend's implicit context and egress. On codex-cli 0.152.0, 0.179.0 and 0.180.0, a
+  zero-spend capture of the request a run sends showed no memory text and no search tool with
+  the pins, against each of those ways of enabling them; what a code-mode model is offered
+  inside its `exec` tool was not read. A layer codex ranks above the command line (a legacy
+  `managed_config.toml`, MDM, or managed requirements that pin the feature) can override
+  either pin, which amicus does not detect and now discloses. The memory files themselves stay readable like any other file (#805).
+- The codex backend sends a reasoning effort as `--effort=<value>` where the installed codex's
+  `exec --help` declares that flag (0.180 and later), and as `-c model_reasoning_effort`, as
+  before, everywhere else, including when the help could not be read. On 0.180 a run whose
+  help was read no longer draws codex's deprecation warning for the key. The help is cached
+  for five minutes, and is now read again at once when the executable itself is replaced or a
+  different `codex` wins the PATH lookup, so a run is never sent a flag chosen from another
+  binary's help. An empty `reasoning_effort` on a
+  codex call, which every supported codex refused at startup, is now refused before any
+  model-bearing codex run is started, as `invalid_reasoning_effort`.
+  `scripts/check_backend_compat.py compare` gains a probe that sends the pins on the carriers
+  amicus selects from each binary's own help. On 0.180.0 the backend rejected an unknown
+  effort with the same message on both carriers, and amicus reported it as
+  `invalid_reasoning_effort` (#803).
 - **Surface:** `amicus_job_result`, `amicus_job_consume_result` and `amicus_job_export_diff`
   now publish `meta` as a required field of a delivered success, pointing at
   `amicus://result-meta` as every paid tool's own schema does. Every success already carried
@@ -54,7 +81,7 @@ per-change, as its own lead says.
 - **Surface:** `amicus://params` gains a `cursor` contract for `amicus_job_list`: a cursor
   never expires by itself, a walk is best-effort and not a snapshot, omitting `cursor`
   restarts it, and the cursor is unsigned (ADR 0042). Paging itself is unchanged.
-- The fingerprint moves to `amicus/0.1/schema-107`.
+- The fingerprint moves to `amicus/0.1/schema-108`.
 - pi 1.12 is a supported version, so `amicus_backends` no longer warns on it unless
   `AMICUS_PI_SUPPORTED_VERSIONS` is set to a list without it.
   `docs/pi-help/1.12.0/` records its `--help`, which is unchanged from 1.11.0. The live suite
@@ -88,8 +115,9 @@ per-change, as its own lead says.
 - codex-cli 0.180 is a supported version, so `amicus_backends` no longer warns on it. 0.180
   gives reasoning effort a dedicated `--effort` flag and prints a deprecation warning on stderr
   when it arrives as the `-c model_reasoning_effort` override amicus sends, which every older
-  supported version requires; the override still sets the effort, and amicus keeps sending
-  it. That warning lands ahead of any config error, so amicus now reads past it: on a run
+  supported version requires; the override still sets the effort, and amicus sends it
+  wherever it cannot show the installed codex declares the flag (the entry under Changed
+  says when it sends the flag). That warning lands ahead of any config error, so amicus now reads past it: on a run
   with a reasoning effort, a `-c` value codex refuses is still attributed, as
   `extra_args_rejected` when it came from `AMICUS_CODEX_EXTRA_ARGS` and as
   `cli_contract_changed` when it is one of amicus's own pins, rather than reported as a bare
@@ -100,6 +128,16 @@ per-change, as its own lead says.
 
 ### Fixed
 
+- An invalid value in a Codex config file is now reported as `user_config_rejected` with the
+  file and line codex named, where it was a generic `nonzero_exit` or, on codex 0.170 and
+  later, an `approval_pin_overridden` with `reason: probe_failed`. An unknown key in the same
+  file was already reported that way. On codex 0.170 and later the requirements read meets
+  the file first, so a `config.toml` codex cannot load, a TOML syntax error included, is
+  reported by location wherever codex's complete answer names a file and line, and as
+  `approval_pin_overridden` otherwise; on older releases, and for a profile selected through
+  `AMICUS_CODEX_EXTRA_ARGS` (reported as `extra_args_rejected`), the run's own message is
+  read, for the `unknown variant` and `invalid type` wordings. codex's message quotes the
+  offending value, so none of it is passed on (#804).
 - The `collaborating-with-amicus` skill now has a `pi` proposal name the `reasoning_effort` and
   `backend_options` its call will pass, and has the dispatch pass none the proposal did not
   name. In four of five runs of scenario S20 on the earlier wording, the call the subject

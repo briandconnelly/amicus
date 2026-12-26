@@ -30,6 +30,7 @@ _EFFORT_DEPRECATED_0_180 = (
     "Warning: -c/--config for model_reasoning_effort is deprecated. Use --effort <LEVEL>."
 )
 _NEW_FEATURES = {
+    "memories": ["stable", "false"],
     "goals": ["stable", "true"],
     "remote_plugin": ["stable", "true"],
     "sleep_tool": ["stable", "true"],
@@ -202,7 +203,9 @@ def test_the_pins_probe_sends_what_amicus_sends(pair, capsys):
     old, new, docs, log = pair
     assert compat.main(_compare(old, new, docs)) == 0
     pinned = [e["argv"] for e in _exec_runs(_log(log)) if "workspace-write" in e["argv"]]
-    assert len(pinned) == 2
+    # Two probes build amicus's own argv, on two binaries. Neither fake declares a flag for
+    # the effort, so the probe that selects carriers sends the key too.
+    assert len(pinned) == 4
     for argv in pinned:
         keys = {argv[i + 1].split("=")[0] for i, arg in enumerate(argv) if arg == "-c"}
         assert keys == codex_contract.PLUGIN_OWNED_CONFIG_KEYS
@@ -496,7 +499,18 @@ def test_only_the_observed_unauthenticated_endings_get_past_config_loading(
     # Control: amicus's broad classifier accepts every one of these, the false ones included.
     assert codex_contract.is_auth_failure(end.get("stdout"), end.get("stderr"))
     old = _fake(tmp_path, "old", version="0.163.0")
-    new = _fake(tmp_path, "new", version="0.164.0", exec_end=end)
+    spec: dict = {"exec_end": end}
+    warned = f"{_EFFORT_DEPRECATED_0_180}\n"
+    if end.get("stderr", "").startswith(warned):
+        # 0.180 prints that line because the key arrived as `-c`, and declares `--effort`:
+        # the fake prints it for the key alone, as 0.180 does, so the probe that sends the
+        # flag does not meet it.
+        spec = {
+            "exec_end": end | {"stderr": end["stderr"].removeprefix(warned)},
+            "deprecated_keys": {"model_reasoning_effort": "--effort <LEVEL>"},
+            "exec_flags": ["--effort <LEVEL>"],
+        }
+    new = _fake(tmp_path, "new", version="0.164.0", **spec)
     docs = tmp_path / "docs"
     _commit_capture(docs, "0.163.0", _exec_help(old))
     code = compat.main(_compare(old, new, docs))
@@ -519,6 +533,7 @@ def test_a_new_binary_that_warns_the_effort_key_is_deprecated_still_passes(tmp_p
         "new",
         version="0.164.0",
         deprecated_keys={"model_reasoning_effort": "--effort <LEVEL>"},
+        exec_flags=["--effort <LEVEL>"],
         exec_end={"stderr": f"{compat.NOT_LOGGED_IN_0_177}\n"},
     )
     docs = tmp_path / "docs"
@@ -536,6 +551,121 @@ def test_a_new_binary_that_warns_the_effort_key_is_deprecated_still_passes(tmp_p
         )
     assert run.stderr.startswith(_EFFORT_DEPRECATED_0_180), run.stderr
     assert codex_contract.parse_invalid_config_value(run.stderr) is not None
+
+
+_SELECTED = "pins and disables, on the carriers amicus selects"
+
+
+def _effort_carriers(log_path) -> dict[str, list[str]]:
+    """How each logged run that carried an effort sent it, by binary name."""
+    seen: dict[str, list[str]] = {}
+    for line in log_path.read_text(encoding="utf-8").splitlines():
+        argv = json.loads(line)["argv"]
+        if "--output-last-message" not in argv:
+            continue  # only the two pins probes build amicus's own argv
+        carriers = [t for t in argv if t.startswith(("--effort", "model_reasoning_effort="))]
+        seen.setdefault(log_path.stem, []).extend(carriers)
+    return seen
+
+
+def test_the_effort_is_probed_on_the_carrier_each_binary_declares(tmp_path, capsys):
+    """#803: the forced-legacy pins probe still proves the `-c` key is admitted, and a second
+    one proves the argv amicus would really send, flag or key, gets past config loading."""
+    old_log, new_log = tmp_path / "old.jsonl", tmp_path / "new.jsonl"
+    old = _fake(tmp_path, "old", version="0.163.0", log=str(old_log))
+    new = _fake(
+        tmp_path,
+        "new",
+        version="0.164.0",
+        exec_flags=["--effort <LEVEL>"],
+        deprecated_keys={"model_reasoning_effort": "--effort <LEVEL>"},
+        exec_end={"stderr": f"{compat.NOT_LOGGED_IN_0_177}\n"},
+        log=str(new_log),
+    )
+    docs = tmp_path / "docs"
+    _commit_capture(docs, "0.163.0", _exec_help(old))
+    assert compat.main(_compare(old, new, docs)) == 0
+    checked = _section(capsys.readouterr().out, "CHECKED")
+    assert "probe pins and disables: both binaries" in checked
+    assert f"probe {_SELECTED}: both binaries" in checked
+    # The old binary declares no flag: both probes send the key. The new one gets the key
+    # from the forced-legacy probe and the flag from the selecting one.
+    assert sorted(_effort_carriers(old_log)["old"]) == ['model_reasoning_effort="low"'] * 2
+    assert sorted(_effort_carriers(new_log)["new"]) == [
+        "--effort=low",
+        'model_reasoning_effort="low"',
+    ]
+
+
+def test_the_web_search_pin_is_probed_on_the_carrier_each_binary_declares(tmp_path, capsys):
+    """#805: where the help declares `--web-search`, the selecting probe sends the flag and
+    must not draw the key's deprecation warning; the forced-legacy probe still sends the key."""
+    new_log = tmp_path / "new.jsonl"
+    old = _fake(tmp_path, "old", version="0.163.0")
+    new = _fake(
+        tmp_path,
+        "new",
+        version="0.164.0",
+        exec_flags=["--web-search <MODE>"],
+        deprecated_keys={"web_search": "--web-search <MODE>"},
+        exec_end={"stderr": f"{compat.NOT_LOGGED_IN_0_177}\n"},
+        log=str(new_log),
+    )
+    docs = tmp_path / "docs"
+    _commit_capture(docs, "0.163.0", _exec_help(old))
+    assert compat.main(_compare(old, new, docs)) == 0, capsys.readouterr().out
+    capsys.readouterr()
+    pinned = [e["argv"] for e in _exec_runs(_log(new_log)) if "--output-last-message" in e["argv"]]
+    carriers = sorted(t for argv in pinned for t in argv if "web" in t and "search" in t)
+    assert carriers == ["--web-search=disabled", 'web_search="disabled"']
+    # Negative control: the key is deprecated and no flag is declared to replace it.
+    (tmp_path / "again").mkdir()
+    warns = _fake(
+        tmp_path / "again",
+        "new",
+        version="0.164.0",
+        deprecated_keys={"web_search": "--web-search <MODE>"},
+        exec_end={"stderr": f"{compat.NOT_LOGGED_IN_0_177}\n"},
+    )
+    assert compat.main(_compare(old, warns, docs)) == 1
+    fails = [line for line in capsys.readouterr().out.splitlines() if line.startswith("FAIL")]
+    assert any(f"probe {_SELECTED} on the new binary" in f for f in fails), fails
+
+
+@pytest.mark.parametrize(
+    ("spec", "how"),
+    [
+        # The key is deprecated and the help does not declare the flag that replaces it: amicus
+        # would go on sending a carrier this binary warns about.
+        ({"deprecated_keys": {"model_reasoning_effort": "--effort <LEVEL>"}}, "not in the wording"),
+        # The help declares the flag, and the binary refuses it.
+        (
+            {"exec_flags": ["--effort <LEVEL>"], "reject_flags": ["--effort"]},
+            "rejected its arguments",
+        ),
+    ],
+    ids=["deprecated-key-with-no-declared-flag", "declared-flag-rejected"],
+)
+def test_a_carrier_amicus_would_select_wrongly_fails_only_the_selecting_probe(
+    tmp_path, capsys, spec, how
+):
+    old = _fake(tmp_path, "old", version="0.163.0")
+    new = _fake(
+        tmp_path,
+        "new",
+        version="0.164.0",
+        exec_end={"stderr": f"{compat.NOT_LOGGED_IN_0_177}\n"},
+        **spec,
+    )
+    docs = tmp_path / "docs"
+    _commit_capture(docs, "0.163.0", _exec_help(old))
+    assert compat.main(_compare(old, new, docs)) == 1
+    out = capsys.readouterr().out
+    fails = [line for line in out.splitlines() if line.startswith("FAIL")]
+    assert any(f"probe {_SELECTED} on the new binary" in f and how in f for f in fails), fails
+    assert not any(f"probe {_SELECTED} on the old binary" in f for f in fails), fails
+    # The forced-legacy probe is unmoved: the key is still admitted.
+    assert not any("probe pins and disables on the new binary" in f for f in fails), fails
 
 
 def test_a_reworded_effort_deprecation_warning_fails_the_probes_that_meet_it(tmp_path, capsys):
@@ -556,6 +686,60 @@ def test_a_reworded_effort_deprecation_warning_fails_the_probes_that_meet_it(tmp
     for name in ("pins and disables", "invalid value beside the effort pin"):
         assert any(f"probe {name} on the new binary" in f for f in fails), fails
     # The probes that send no effort key never meet the warning and still pass.
+    assert not any("probe invalid value on the new binary" in f for f in fails), fails
+
+
+def test_the_file_form_of_an_invalid_value_is_probed_on_both_binaries(tmp_path, capsys):
+    """#804: an invalid value in the scratch config.toml must be rejected in the grammar
+    parse_invalid_config_file_value reads, alone and on a run that carries the effort key."""
+    old = _fake(tmp_path, "old", version="0.163.0")
+    new = _fake(
+        tmp_path,
+        "new",
+        version="0.164.0",
+        # As 0.180 does: the key is deprecated and the flag that replaces it is declared.
+        exec_flags=["--effort <LEVEL>"],
+        deprecated_keys={"model_reasoning_effort": "--effort <LEVEL>"},
+        exec_end={"stderr": f"{compat.NOT_LOGGED_IN_0_177}\n"},
+    )
+    docs = tmp_path / "docs"
+    _commit_capture(docs, "0.163.0", _exec_help(old))
+    assert compat.main(_compare(old, new, docs)) == 0
+    checked = _section(capsys.readouterr().out, "CHECKED")
+    assert "probe invalid value in config.toml: both binaries" in checked
+    assert "probe invalid value in config.toml beside the effort pin: both binaries" in checked
+    # Control: the fake printed the file form, behind the warning, and it names the location.
+    with compat.Scratch() as scratch:
+        (scratch.codex_home / "config.toml").write_text('sandbox_mode = "yolo"\n', "utf-8")
+        run = scratch.run(
+            [str(new), "exec", "--strict-config", "-c", 'model_reasoning_effort="low"', "-"]
+        )
+        found = codex_contract.parse_invalid_config_file_value(run.stderr)
+        assert run.stderr.startswith(_EFFORT_DEPRECATED_0_180), run.stderr
+        assert found is not None and found.line == 1
+        assert found.source_path == str(scratch.codex_home / "config.toml")
+
+
+def test_a_reworded_file_form_fails_its_probes(tmp_path, capsys):
+    """The negative control for the test above: a wording nobody has observed is a FAIL on
+    the binary that prints it, and the override form's own probes are untouched."""
+    old = _fake(tmp_path, "old", version="0.163.0")
+    new = _fake(
+        tmp_path,
+        "new",
+        version="0.164.0",
+        file_value_message="value `yolo` is not allowed here",
+    )
+    docs = tmp_path / "docs"
+    _commit_capture(docs, "0.163.0", _exec_help(old))
+    assert compat.main(_compare(old, new, docs)) == 1
+    fails = [line for line in capsys.readouterr().out.splitlines() if line.startswith("FAIL")]
+    for name in (
+        "invalid value in config.toml",
+        "invalid value in config.toml beside the effort pin",
+    ):
+        assert any(f"probe {name} on the new binary" in f for f in fails), fails
+        assert not any(f"probe {name} on the old binary" in f for f in fails), fails
     assert not any("probe invalid value on the new binary" in f for f in fails), fails
 
 

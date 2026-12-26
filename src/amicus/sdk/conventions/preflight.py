@@ -20,8 +20,10 @@ in one process never share probe results.
 from __future__ import annotations
 
 import re
+import shutil
 import time
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 from amicus.sdk.core import runtime
@@ -30,12 +32,21 @@ if TYPE_CHECKING:  # pragma: no cover
     from collections.abc import Callable
 
 _LONG_FLAG_RE = re.compile(r"--[a-z][a-z0-9-]+")
+# An option row: an indent of at most eight columns, then the option names, up to the gap
+# before the description. codex indents rows by 2 or 6 and puts the description on the next
+# line; claude indents by 2 and describes on the same line. Description text wraps at 10
+# columns or deeper, and may itself begin with a flag, so the indent is what tells them apart.
+_OPTION_ROW_RE = re.compile(r"^ {1,8}(-\S.*?)(?: {2,}|$)", re.MULTILINE)
+_DECLARED_FLAG_RE = re.compile(r"(?<![\w-])--[A-Za-z][\w-]*")
 
 
 @dataclass(frozen=True)
 class FlagSupport:
     supported: frozenset[str]
     help_parsed: bool  # False => probe failed; callers must fail open
+    # The long flags the help DECLARES, from its option rows alone: a subset of
+    # ``supported`` that leaves out a flag another option's description only mentions.
+    declared: frozenset[str] = frozenset()
 
 
 def parse_supported(help_text: str) -> frozenset[str]:
@@ -44,10 +55,28 @@ def parse_supported(help_text: str) -> frozenset[str]:
     return frozenset(_LONG_FLAG_RE.findall(help_text))
 
 
+def parse_declared(help_text: str) -> frozenset[str]:
+    """The long flags ``help_text`` DECLARES, from its option rows alone.
+    ``parse_supported`` takes every ``--flag`` token in the text, which suits a help-gated
+    flag, where a stray match sends something harmless. It would hide a removal, and it
+    would report a flag another option's description only mentions: claude's help names
+    ``--mcp-config`` inside two other options' descriptions."""
+    return frozenset(
+        flag for row in _OPTION_ROW_RE.findall(help_text) for flag in _DECLARED_FLAG_RE.findall(row)
+    )
+
+
 def is_supported(flag: str, fs: FlagSupport) -> bool:
     """Whether ``flag`` may be sent. Fails OPEN: when the probe could not run
     (``help_parsed=False``) every flag is treated as supported."""
     return (not fs.help_parsed) or (flag in fs.supported)
+
+
+def is_declared(flag: str, fs: FlagSupport) -> bool:
+    """Whether the help was read and declares ``flag``. Fails CLOSED, the opposite of
+    ``is_supported``: it answers for a flag that REPLACES an older carrier, where the
+    older one is what to send whenever the newer cannot be shown to exist."""
+    return fs.help_parsed and flag in fs.declared
 
 
 @dataclass
@@ -67,11 +96,40 @@ class HelpProbe:
     # whose CLI touches its cwd at startup can name (and recreate) a neutral directory on
     # every probe rather than once at load; None means there is none, so the probe does not run.
     probe_cwd: Callable[[], str | None] | None = None
-    _cache: tuple[float, FlagSupport] | None = field(default=None, repr=False)
+    # Which executable to probe, asked on every call; None keeps ``help_argv[0]``. A backend
+    # that resolves its CLI afresh for each run passes the same resolver here, so the help a
+    # run's flags are chosen from is the help of the binary that run will start: a second
+    # install appearing earlier on PATH would otherwise be run on the first one's help.
+    binary: Callable[[], str] | None = None
+    _cache: tuple[float, tuple[object, ...] | None, FlagSupport] | None = field(
+        default=None, repr=False
+    )
+
+    def _argv(self) -> list[str]:
+        if self.binary is None:
+            return list(self.help_argv)
+        return [self.binary(), *self.help_argv[1:]]
+
+    def _binary_identity(self) -> tuple[object, ...] | None:
+        """What the probed executable is right now: its resolved path, inode, size and
+        modification time, or None where it cannot be found or read. A cached answer is
+        reused only for the same identity, so replacing the CLI in place, an upgrade or a
+        downgrade, is noticed on the next call rather than after the TTL. Best effort: a
+        launcher script that stays byte-identical while the program behind it changes
+        looks unchanged, and the TTL is what catches that."""
+        found = shutil.which(self._argv()[0])
+        if found is None:
+            return None
+        try:
+            real = Path(found).resolve()
+            st = real.stat()
+        except OSError:
+            return None
+        return (str(real), st.st_ino, st.st_size, st.st_mtime_ns)
 
     def _probe_help(self) -> str:
         """The probe's raw help text, or "" on any failure (callers fail open)."""
-        argv = list(self.help_argv)
+        argv = self._argv()
         if self.probe_cwd is None:
             # Exactly the call made before probe_cwd existed.
             run = runtime.run_sync_capture(argv, timeout_seconds=self.probe_timeout_seconds)
@@ -91,18 +149,24 @@ class HelpProbe:
     def flag_support(self, force: bool = False) -> FlagSupport:
         """Cached FlagSupport for the installed CLI. ``force=True`` bypasses the
         cache; the cache also expires after ``cache_ttl_seconds`` so a long-lived
-        MCP server notices an in-place CLI upgrade."""
+        MCP server notices an in-place CLI upgrade, and is dropped at once when the
+        executable itself changes (see ``_binary_identity``)."""
         now = time.monotonic()
+        identity = self._binary_identity()
         if not force and self._cache is not None:
-            stamped, value = self._cache
-            if now - stamped < self.cache_ttl_seconds:
+            stamped, cached_identity, value = self._cache
+            if now - stamped < self.cache_ttl_seconds and cached_identity == identity:
                 return value
         help_text = self._probe_help()
         if not help_text.strip():
             value = FlagSupport(supported=frozenset(), help_parsed=False)
         else:
-            value = FlagSupport(supported=parse_supported(help_text), help_parsed=True)
-        self._cache = (now, value)
+            value = FlagSupport(
+                supported=parse_supported(help_text),
+                help_parsed=True,
+                declared=parse_declared(help_text),
+            )
+        self._cache = (now, identity, value)
         return value
 
     def reset_cache(self) -> None:

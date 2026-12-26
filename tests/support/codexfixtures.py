@@ -21,6 +21,11 @@ ALL_FLAGS = FlagSupport(
     help_parsed=True,
 )
 NO_MODEL = FlagSupport(supported=frozenset(contract.ALWAYS_SEND_FLAGS), help_parsed=True)
+# A codex whose `exec --help` declares 0.180's `--effort`; ALL_FLAGS declares nothing, as a
+# 0.179 that has no such flag, and UNKNOWN is a help probe that failed.
+_DECLARING = ALL_FLAGS.supported | {contract.EFFORT_FLAG}
+WITH_EFFORT_FLAG = FlagSupport(supported=_DECLARING, help_parsed=True, declared=_DECLARING)
+UNKNOWN = FlagSupport(supported=frozenset(), help_parsed=False)
 
 
 def make_backend(environ: dict | None = None, flags: FlagSupport = ALL_FLAGS):
