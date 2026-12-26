@@ -38,16 +38,9 @@ _VALUE_CHARS = r"[A-Za-z0-9._~+/=-]"
 # are hand-spelled per their own comments and deliberately untouched — this constant is
 # scoped to the labelled-value family alone.)
 _MIN_SECRET_VALUE_LEN = 16
-# How far the UNCONDITIONAL swallow guard (below) peeks ahead of a candidate's own
-# separator hunting a LATER label, in `_VALUE_CHARS`, when `key_bracket` is falsy (the
-# coverage #436 ADDS — main had no protection here at any distance, bracketed or not).
-# Left unbounded, that peek made the guard quadratic on repeated-anchor input the same way
-# #439's JWT segment was (that bound is defined further below, at the JWT entry in
-# `SECRET_VALUE_PATTERNS`): matching an open-ended run costs O(remaining) even with no
-# backtracking, and the guard is evaluated at every one of a repeated anchor's
-# occurrences, so `("key=", N)` summed that cost across ~N positions — O(N^2). Measured on
-# the unbounded guard: `"key="*20000` (80k chars) 3.5s, `"key="*40000` (160k) 14.2s, ~4x
-# per 2x input.
+# How far the swallow guard looks for a later label in `_VALUE_CHARS` after a
+# non-bracket separator (#436). On `"key="*N` an unbounded peek costs O(remaining)
+# at every anchor even without backtracking, giving O(N^2) overall.
 #
 # This bound applies ONLY to the non-bracket branch. The bracketed branch (below, the
 # `(?(key_bracket)...)` conditional) stays genuinely UNBOUNDED — restoring #434's shipped
@@ -62,10 +55,8 @@ _MIN_SECRET_VALUE_LEN = 16
 # terminated (by hitting a quote/bracket char the value class can't cross) before the NEXT
 # bracketed anchor can even begin — no probe run can span two bracketed anchors, so the
 # per-anchor cost cannot compound across anchors the way an uncapped non-bracket peek did.
-# Measured (`'x["key"]= ' * N`): 5000 reps (50k chars) 0.007s, 10000 (100k) 0.014s, 20000
-# (200k) 0.029s, 40000 (400k) 0.057s — linear, ~2x per 2x input, both branches together
-# proven flat by `test_repeated_anchor_input_is_not_quadratic_for_any_pattern` and a
-# second, bracket-anchor-seeded timing test alongside it.
+# See `test_repeated_anchor_input_is_not_quadratic_for_any_pattern` and
+# `test_repeated_bracketed_anchor_input_is_not_quadratic`.
 #
 # The value-length probe on BOTH branches is an EXACT `_MIN_SECRET_VALUE_LEN` rather than
 # an open `{16,}` — the guard only asks a yes/no question ("is the inner value at least
@@ -75,25 +66,11 @@ _MIN_SECRET_VALUE_LEN = 16
 # label, independent of the peek-cap question above, which is about how far it can reach
 # in the first place.
 #
-# 1024 rather than a smaller cap: measured (`"key="*20000`, the mandated anti-quadratic
-# seed) at 256 -> 0.034s, 1024 -> 0.103s, 4096 -> 0.366s, confirming the cost scales
-# linearly in the cap (not just in input length) — so the cap itself, not only the
-# bound's existence, has to be chosen deliberately. 1024 is 2x the JWT first-segment
-# bound (512, chosen for real JOSE headers ~20-60 chars, ~120 with `kid`/`jku`) and >12x
-# the widest peek distance any fixture in the swallow suites below (:2300-2358,
-# `test_labelled_match_does_not_swallow_a_later_sensitive_label`) exercises (under 80
-# chars), while still leaving ~20x headroom under the 2.0s anti-quadratic budget on this
-# machine — 4096's ~5.5x margin was judged too thin for a slower CI runner, the same
-# reasoning `test_repeated_anchor_input_is_not_quadratic_for_any_pattern`'s own module
-# comment applies to the JWT rep count.
-#
-# Because the bracketed branch is unbounded, this cap is NOT a narrowing of anything main
-# ever shipped: main's bracket-conditional guard is preserved byte-for-byte in reach (see
-# the conditional branch below), so every input it protected is still protected, at any
-# distance. What the cap bounds is exclusively the NEW non-bracket coverage #436 adds —
-# main had zero protection there at ANY distance, so capping it at 1024 is a partial fix
-# of a pre-existing leak, not a regression: a non-bracket swallow chain whose gap exceeds
-# 1024 chars remains exactly as unprotected as it always was on every released version.
+# Cost grows linearly with the cap. 1024 leaves CI headroom, is twice the JWT
+# first-segment bound and exceeds the widest fixture gap (<80 characters) by over 12x
+# (`test_labelled_match_does_not_swallow_a_later_sensitive_label`).
+# Non-bracket chains with gaps beyond 1024 remain unprotected (#436). The bracketed
+# guarantee (#434) holds at any distance. See docs/REDACTION-BENCHMARKS.md for timings.
 # Pinned at the exact cliff by `test_non_bracket_swallow_guard_peek_boundary_is_pinned`.
 _SWALLOW_GUARD_PEEK = 1024
 
@@ -200,58 +177,17 @@ LABELLED_VALUE_PATTERN = re.compile(
 # recognized, never narrow it, EXCEPT under an explicit, characterized trade weighed
 # against a documented false-positive cost (see #442 below, which does exactly that) —
 # and the differential sweep that enforces the default has to substitute one of them to
-# prove it can still see a loss. Addressing them by list POSITION is what that test did
-# first, and appending a matcher pointed it at the wrong one. A name cannot drift that way.
+# prove it can still see a loss. A name, unlike a list position, cannot drift when a
+# matcher is appended. That "EXCEPT" is load-bearing: the bar for a narrowing is not
+# "zero loss", it is "the loss is characterized, pinned by its own test, and smaller than
+# what leaving the class unnarrowed costs".
 #
-# That "EXCEPT" is load-bearing, not throat-clearing: the unqualified version of this
-# sentence is the exact reasoning #440 used to leave the named arm's `?`/`#` admission
-# alone ("narrowing it would be a loss, and this class is one-directional"). Read
-# unqualified, it re-arms the same trap for the next narrowing this file needs — the
-# bar is not "zero loss", it is "the loss is characterized, pinned by its own test, and
-# smaller than what leaving it unnarrowed costs".
-#
-# See the comments at each definition below for why each is shaped as it is.
-#
-# The password run's character class used to be CONDITIONAL on whether a username was
-# present, with the two arms deliberately NOT interchangeable: the named-username arm
-# (`://user:…@`) admitted `?` and `#`, while #440's empty-username arm (`://:…@`) excluded
-# them because `://:` also serializes an empty host with a port, so admitting them made
-# `custom://:8080?email=a@b` — a query string carrying an `@`, no userinfo anywhere — come
-# out as `custom://:[redacted: secret value]@b`.
-#
-# #442 REVERSES that split. Per RFC 3986, `?` and `#` terminate the authority component —
-# nothing after either one can be userinfo, so a run containing them can never be a
-# password, on EITHER arm. The named arm's `?`/`#` admission was reasoned about as
-# "maximal run, narrow only under an established loss" when #438 wrote it, and #440 kept
-# that reasoning for the arm it left alone — but the loss it was protecting
-# (`x://u:ab?cd@h`, a password containing a literal `?`) is RFC-invalid userinfo already,
-# while what admitting them costs is every ordinary URL whose query or fragment carries an
-# `@`: `https://host.example:8443?email=user@example.com` masked its port and query as a
-# credential, and #443's reorder (below) only widened how much of the query that false
-# positive could reach. Weighed against each other, the RFC-invalid password shape is the
-# smaller loss, so both arms now share the SAME run — `_CS_PASSWORD_CHARS` below — and the
-# conditional that used to pick between them collapses (kept anonymous rather than
-# revived: `(?(cs_user)...)`'s two arms are no longer different expressions to pick
-# between). `x://u:ab?cd@h` losing its redaction is the accepted, characterized trade
-# (see the test pinning it).
-#
-# #443 enlarged the pre-#442 false positive's reach without changing this class: running
-# these matchers first removed an accidental brake, a labelled marker landing inside the
-# query used to stop the username arm from matching, so
-# `https://host.example:8443?token=<secret>@x.example` kept its port and query. It no
-# longer does — and since #445 that no longer depends on position either, candidates are
-# collected from the ORIGINAL text. #442 does not undo that enlargement; it removes the
-# false positive the enlargement was making worse.
-#
-# #442 round-2 review: narrowing only the PASSWORD run above was not enough. The
-# USERNAME run below admitted `?`/`#` too, and the same RFC 3986 rationale applies to it —
-# `https://host.example?foo:bar12345678@x.example` has no userinfo at all, but the
-# username slot's un-narrowed class let it consume `host.example?foo` as a "username",
-# the `:` as the separator, and `bar12345678` as an RFC-invalid-but-matched password. A
-# hand-spelled second `[^:@\s/?#]` here — a THIRD near-copy alongside `_CS_PASSWORD_CHARS`
-# and `CONNECTION_STRING_USERNAME_TOKEN_PATTERN`'s own class below — is exactly the drift
-# this module's derived-fragment discipline (`_LABEL_ALT`, `_KEY_STEP`/`_KEY_STEP_ANON`)
-# exists to rule out, so all three now derive from ONE exclusion set instead.
+# Both username and password must stop at `?` and `#` (#442), even with an empty
+# username. Otherwise a port and a query or fragment containing `@` can look like
+# credentials, or a query containing `:` can masquerade as a username and password.
+# Missing RFC-invalid `x://u:ab?cd@h` is the accepted, tested trade. Derive all three
+# runs from one exclusion set so the two username forms and the password cannot drift.
+# See docs/REDACTION-BENCHMARKS.md for the earlier split and its false positives.
 #
 # Characters that terminate ANY connection-string userinfo run, username or password:
 # `@` (the userinfo/host boundary, the lookahead terminator elsewhere), whitespace and
@@ -284,33 +220,15 @@ _CS_USERNAME_CHAR = rf"[^:{_CS_TERMINATORS}]"
 # which holds no secret, and matching it would emit a `[redacted]` marker for a
 # blank value — claiming to have hidden something that was never there.
 #
-# The scan starts AT the `://` and never looks left of it. It used to open with a
-# scheme run, `[a-zA-Z][\w+.-]*://`, which was quadratic (#438): that greedy class
-# holds every character a scheme does, so at each start position it ran to the end
-# of the surrounding word and then backtracked one character at a time hunting the
-# literal — work repeated at every position of a long run. 100 KB of unbroken text
-# took ~15s, and `redact_text` runs on untrusted model output, so a call could hang
-# past its deadline on data the caller never wrote. A possessive quantifier does not
-# fix it (it drops the backtrack, not the rescan) and bounding the run only trades
-# the blowup for a magic constant.
-#
-# Dropping the scheme costs no coverage, because the scheme was never part of the
-# REPLACED span, only of the surrounding match: the old pattern captured it in
-# group 1 and the replacement handed it straight back, and the new one leaves it
-# outside the match entirely. Either way it survives verbatim, so output is
-# byte-identical wherever the old pattern matched — pinned by a differential test
-# that runs the old pattern over the new pipeline's output and requires it to find
-# nothing. It does recognize strictly more — userinfo whose `://` no letter-led run
-# reaches (`://u:pw@h`, `9://u:pw@h`) — which is the safe direction here, and closes
-# a real leak: when the labelled pattern's marker had already eaten the scheme
-# (`key=<...>://user:pw@host`), the old pattern could no longer match and the
-# password went out intact.
+# Start at `://` (#438). Scanning a greedy scheme run from every position of a long
+# word is quadratic even without backtracking, and `redact_text` processes untrusted
+# model output under a deadline. See docs/REDACTION-BENCHMARKS.md for the comparison.
+# The scheme stays outside the replaced span and survives verbatim. The differential
+# test checks that no old match survives. This also covers `://u:pw@h` and `9://u:pw@h`,
+# where no letter-led scheme reaches the delimiter.
 CONNECTION_STRING_PASSWORD_PATTERN = re.compile(
-    # The username slot no longer needs to be a NAMED group: `cs_user` existed only for
-    # the `(?(cs_user)...)` conditional #442 removes above, and nothing else read it by
-    # name (grep before touching this: a named group elsewhere in this file, e.g.
-    # `LABELLED_VALUE_PATTERN`'s `key_bracket`/`key_quote`, is read by `_is_code_reference`
-    # or the swallow guards — this one was not).
+    # The username slot is not a named group: both username forms share one password run,
+    # so no conditional reads it by name.
     rf"(://{_CS_USERNAME_CHAR}*:){_CS_PASSWORD_CHARS}(?=@)"
 )
 # A token in the USERNAME slot, with a password field present but EMPTY
@@ -373,51 +291,17 @@ SECRET_VALUE_PATTERNS = [
     # wins a race. The two connection-string matchers keep their position for readability and
     # because #443's tests address them by name; moving them now changes no output.
     #
-    # What follows is the history that shaped this list, then the invariant that replaced it.
+    # See docs/REDACTION-BENCHMARKS.md for the sequential substitution failures (#443, #445).
+    # No OTHER matcher's replaced run contains the `:` opening a userinfo password or the
+    # `@` closing it. The colon in `Authorization:` or a labelled key is preserved.
+    # `test_no_other_matcher_can_straddle_a_userinfo_boundary` guards this property even
+    # though the merge would absorb a crossing span. This is a claim about replaced runs,
+    # not all character classes: passwords admit colons and PEM spans contain spaces.
     #
-    # HISTORY (#443). These patterns used to be applied one `re.sub` pass each, in this order,
-    # and `sub` never revisits consumed text. Every matcher below them is substring-oriented:
-    # it recognizes a credential's SHAPE wherever it appears, including in the middle of a
-    # longer value. When one of them fired inside a connection-string password, its marker —
-    # which contains a space and a colon — split the credential in two, and both runs below
-    # stop at whitespace, so neither could match what was left. The tail shipped intact,
-    # behind a marker claiming the value had been handled:
-    #
-    #     redis://u:token=s3cr3tvalue0123456789%2Ftailsegment@host
-    #     -> redis://u:token=[redacted: secret value]%2Ftailsegment@host
-    #
-    # Matching the COMPLETE userinfo span before anything could fragment it closed that, and
-    # at the time it had to be an ordering: the defect is a property of the pipeline, not of
-    # any one matcher, so no per-pattern tweak reached it. But an ordering only chooses which
-    # member of the interference class bites. #445 was the mirror image — the vendor matchers
-    # ahead of LABELLED_VALUE_PATTERN rather than behind the userinfo runs — with a narrower
-    # value class consuming a PREFIX of a value the labelled pattern covers whole:
-    #
-    #     token=ghp_<20 chars>-tailsegment -> token=[redacted: secret value]-tailsegment
-    #
-    # WHY RUNNING THE USERINFO MATCHERS FIRST WAS SAFE, kept because the test it names is
-    # still live. Nothing was lost by running them early: a later candidate was either inside
-    # the span they replace — where the marker already covered it — or entirely outside it,
-    # since `sub` rescanned the whole string on each pass. The remaining case was a candidate
-    # STRADDLING the span's boundary, and that could not arise: the boundary characters are
-    # the `:` opening the password and the `@` closing it, and no other matcher's REPLACED run
-    # contains either. Where a `:` does appear in another matcher's match — `Authorization:`
-    # and a labelled key — it sits in the PRESERVED group, never the replaced run.
-    #
-    # That single property was the whole argument, and it is checked by
-    # `test_no_other_matcher_can_straddle_a_userinfo_boundary` rather than asserted here. Under
-    # the merge that test is a pattern-class TRIPWIRE rather than the safety argument — a
-    # straddling candidate is now merged with the span it crosses, not stranded by it — but
-    # resist restating it as a claim about the character CLASSES either way: two successive
-    # review rounds caught a broader version of this sentence being false — the password run
-    # below admits `:` on purpose (so `postgres://user:p1:p2:p3@host` redacts whole), and the
-    # PEM matcher's span contains spaces, so neither "these runs exclude `:`" nor "every value
-    # class is a subset of `[A-Za-z0-9._~+/=-]`" is true. The narrow claim is.
-    #
-    # THE INVARIANT THAT REPLACED THE ORDERING (#445). Each candidate contributes the span it
-    # would REPLACE — the text after the preserved group 1, or the whole match when there is
-    # no group. Spans are sorted and folded on STRICT overlap, and one marker is emitted per
-    # merged interval. Three consequences are load-bearing:
+    # Each candidate contributes the span it would REPLACE — the text after the preserved group 1,
+    # or the whole match when there is no group. Spans are sorted and folded on STRICT
+    # overlap, and one marker is emitted per merged interval.
+    # Three consequences are load-bearing:
     #
     #   * TOUCHING SPANS DO NOT MERGE. Two candidates that abut emit two markers, which is
     #     byte-for-byte what two successive `re.sub` passes did.
@@ -442,7 +326,7 @@ SECRET_VALUE_PATTERNS = [
     # own span, and merging spans cannot widen a match.
     #
     # Adding a matcher here no longer reopens #443 for whatever it recognizes, but the
-    # sentinel sweep in tests/test_redaction.py still checks its payload set against this list
+    # sentinel sweep in tests/sdk/test_redaction.py still checks its payload set against this list
     # and will fail if you add one, so a new matcher has to be given a payload (or classified
     # as unable to reach userinfo).
     CONNECTION_STRING_PASSWORD_PATTERN,
@@ -470,23 +354,13 @@ SECRET_VALUE_PATTERNS = [
     # Unlabeled secrets caught by shape alone (#73), independent of an adjacent label.
     # JWT: three base64url segments after the `eyJ` ("{" base64) header marker.
     #
-    # The FIRST segment alone is bounded (#439): it used to be `{8,}`, unbounded like
-    # the other two, which made this quadratic on repeated-anchor text. On input made
-    # of nothing but `eyJ`, every anchor position scanned the unbounded run to the end
-    # of the string hunting a `.` that never comes, then backtracked one character at a
-    # time before giving up and trying the next anchor — the same shape #438's scheme
-    # run had. Measured: `"eyJ"*26666` (80k chars) 1432ms, `"eyJ"*53332` (160k) 5676ms,
-    # ~4x per 2x input — quadratic, and reachable from untrusted model output the same
-    # way #438 was (`redact_text` runs on it via `redact_tree`, orchestration.py:127,
-    # :234), so a liveness/DoS concern: a sync tool that blows its deadline loses its
-    # paid work.
-    #
-    # Bounding seg1 at 512 caps per-anchor work AND caps how many anchors ever reach
-    # seg2, which is what kills the quadratic blowup rather than just capping one
-    # match's cost: `"eyJ"*26666` 1432ms -> 18ms, `"eyJ"*53332` 5676ms -> 37ms (~2x per
-    # 2x = linear). Real JWTs, a 5000-char-payload JWT, an embedded (`xxx`+JWT) match,
-    # and a JWT with a nested `eyJ` inside its payload all still match, and the embedded
-    # match's span is unchanged.
+    # Only the first segment is bounded (#439). On repeated `eyJ` anchors with no dot,
+    # each unbounded attempt scans the remaining string and backtracks, giving quadratic
+    # work. A possessive run still rescans at every anchor. Untrusted model output reaches
+    # `redact_text` via `redact_tree`, so this can cost a sync call its deadline and paid work.
+    # The cap limits both per-anchor work and how many anchors can reach segment two.
+    # Real JWTs, 5000-character payloads, embedded tokens (same span) and payloads with
+    # nested `eyJ` still match. See docs/REDACTION-BENCHMARKS.md for timings and alternatives.
     #
     # 512 (post-`eyJ` characters, so 515 total for the first segment) rather than a
     # tighter bound: real JOSE headers are base64url of compact JSON — typically 20-60
@@ -497,15 +371,8 @@ SECRET_VALUE_PATTERNS = [
     #
     # seg2/seg3 stay unbounded on purpose: payloads are legitimately KBs, seg3 is
     # greedy with no follower so it has no backtrack pressure, and seg2's backtracking
-    # is transitively bounded once seg1 is capped. A possessive quantifier (`{8,}+`)
-    # and an atomic group (`(?>...)`) are both available on this repo's supported
-    # Pythons (3.11+), but neither fixes this: both only suppress backtracking
-    # *within one match attempt*, not the fresh scan repeated at every successive
-    # anchor position, which is the actual source of the quadratic blowup. A
-    # `(?<![A-Za-z0-9_-])` left-context lookbehind was also rejected: it does kill the
-    # quadratic blowup, but it is a coverage NARROWING — it stops matching an embedded
-    # `xxxeyJ…` token that today redacts — so it became the sweep's sensitivity control
-    # instead of the fix.
+    # is transitively bounded once seg1 is capped. There is no left-context lookbehind
+    # on purpose: an embedded `xxxeyJ…` token must still match.
     re.compile(r"eyJ[A-Za-z0-9_-]{8,512}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}"),
     # Vendor key prefixes: OpenAI (sk-, sk-proj-), Stripe (sk_live_/sk_test_),
     # Google (AIza). `{n,}` rather than a fixed length so a longer/variant token

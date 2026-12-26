@@ -258,7 +258,7 @@ def test_connection_string_redaction_unchanged_for_scheme_led_urls():
 # from either class fails here.
 #
 # `?` and `#` joined this set in #442: the named-username password class used to admit
-# them (RFC 3986 says it should not — see `_CS_PASSWORD_CHARS`'s comment in the source),
+# them (RFC 3986 says it should not — see `_CS_TERMINATORS`'s comment in the source),
 # so this walk's domain narrows here too. The characters this class REJECTS are pinned
 # separately, from the other side, by `test_password_run_stops_at_a_query_or_fragment`.
 _NON_MEMBERS = "@/?#"  # plus whitespace, handled below
@@ -560,7 +560,7 @@ def test_the_jwt_sweep_can_actually_see_a_lost_redaction(monkeypatch):
     """Control: prove the sweep above is a working instrument, not a green rubber stamp.
 
     Narrows the LIVE JWT matcher to the `(?<![A-Za-z0-9_-])` left-context variant the
-    fix's own comment rejects (redaction.py:248-250) — the alternative that also kills
+    JWT section of docs/REDACTION-BENCHMARKS.md rejects — the alternative that also kills
     the quadratic blowup but costs coverage of an embedded `xxxeyJ…` match. The SAME
     sweep body must report leftovers against it, on the `lead="x"` lines.
 
@@ -599,7 +599,7 @@ def test_first_segment_over_512_post_anchor_chars_is_not_redacted():
     # first segment can never reach the `.` within the 512 cap, and there is no later
     # `eyJ` for the engine to retry from, so nothing matches at all. Byte-identical
     # output, not just "no marker" — the accepted x5c-certificate-chain boundary #439's
-    # comment documents (redaction.py:248-250).
+    # JWT comment in redaction.py documents.
     text = "eyJ" + "a" * 513 + "." + "b" * 8 + "." + "c" * 8
     assert redaction.redact_text(text) == text
 

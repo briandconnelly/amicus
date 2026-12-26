@@ -5,7 +5,7 @@ It pairs the mechanical check (`scripts/check_backend_compat.py`, no prompt sent
 It was ported from codex-in-claude's `docs/UPGRADING-CODEX.md` and adapted to what amicus actually ports, pins and records.
 
 Every assumption amicus makes about the CLI lives in `src/amicus/backends/codex/contract.py`, so most steps come down to this: probe the new CLI, confirm or update that one file, and prove it with tests.
-Its docstring records which checks each supported minor received, and a support PR extends that record rather than rewriting it.
+Each support PR appends the checks for the new minor to [`docs/CODEX-CLI-VERSIONS.md`](CODEX-CLI-VERSIONS.md).
 
 This is not a release.
 Cutting a release is `docs/RELEASING.md`, whose precondition "The backend CLIs are current and checked" runs the same mechanical check again, and a supported-version change is its own PR there, ahead of any release.
@@ -284,7 +284,8 @@ The usual places are:
 
 | File | What changes |
 |------|--------------|
-| `src/amicus/backends/codex/contract.py` | `SUPPORTED_VERSIONS`; the docstring's record of what this minor was checked against; the version list in the `MODEL_RUN_DISABLED_FEATURES` comment; the `KNOWN_MODEL_SLUGS` tuple and its provenance comment; any flag, sandbox, grammar or event drift step 3 found |
+| `src/amicus/backends/codex/contract.py` | `SUPPORTED_VERSIONS`; the version list in the `MODEL_RUN_DISABLED_FEATURES` comment; the `KNOWN_MODEL_SLUGS` tuple and its provenance comment; any flag, sandbox, grammar or event drift step 3 found |
+| [`docs/CODEX-CLI-VERSIONS.md`](CODEX-CLI-VERSIONS.md) | Add a row naming the comparison version, checks performed, omissions and unobserved controls |
 | `tests/test_codex_contract.py`, `tests/test_codex_config.py` | the literals that stand for the supported set or the current version |
 | `docs/codex-help/<new-version>/` | the capture, written by `uv run python scripts/check_backend_compat.py --write` or by step 2's `compare --write` from the binary you verified, so the next upgrade can authenticate its baseline against it |
 | `CHANGELOG.md` | an entry under `## [Unreleased]` |

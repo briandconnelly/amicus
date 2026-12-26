@@ -1,51 +1,6 @@
 """Single source of truth for the external `codex` CLI contract (ported from
-codex-in-claude `cli_contract.py`, verified against codex-cli 0.152.0/0.153.x; 0.154.0 is
-checked zero-spend only: `--help`, `features list`, the stderr grammars and the model-facing
-tool catalog; 0.155.1 likewise, but narrower: `--help`, the rows of `features list` amicus
-sends, the unknown-feature and strict-config grammars, the four `-c` pins under
-`--strict-config`, and gpt-5.5's tool catalog; 0.156.1 the same checks, plus the tool catalogs
-of gpt-6-astra, gpt-6-sol and gpt-6-luna with and without the disabled features; 0.157.0 the
-same checks against 0.156.1, plus the invalid-value and retired-setting grammars and the tool
-catalog of every model in KNOWN_MODEL_SLUGS; 0.158.0, 0.159.3 and 0.160.0 the same checks
-against 0.157.1, plus the served catalog's gpt-6.1-sol; 0.161.0 against 0.160.0: the four
-help surfaces, `features list`, the unknown-feature, strict-config and invalid-value stderr
-grammars, the pinned keys and disables under `--strict-config`, and `login status`, but not
-the retired-setting grammar or the model-facing tool catalog; 0.162.1 the same checks against
-0.161.0, plus the retired-setting grammar and the served catalog, but not the model-facing tool
-catalog; 0.163.0 the same checks against 0.162.1; 0.164.0 the same checks against 0.163.0;
-0.165.0 the same checks against 0.164.0, plus the model-facing tool catalog of every model in
-KNOWN_MODEL_SLUGS and the served catalog's gpt-6.1-terra; 0.166.0 the same checks against
-0.165.0; 0.167.0 the same checks against 0.166.0; 0.169.0 the same checks against 0.167.0,
-except that the model-facing tool catalog was compared only for gpt-5.6-sol, gpt-5.6-terra,
-gpt-5.6-luna and codex-auto-review: 0.167.0's runs of the other six models timed out and its
-disable controls were unobserved, so 0.169.0's catalog for those six is captured, with both
-controls passing, but not compared; 0.171.0 the same checks against 0.169.0, plus the
-model-facing tool catalog of every model in KNOWN_MODEL_SLUGS with both controls passing on
-both binaries, the served catalog, and the spending workspace-write network and writable-roots
-pin probes; 0.172.0 the same zero-spend checks against 0.171.0, including the model-facing tool
-catalog of every model in KNOWN_MODEL_SLUGS with both controls passing on both binaries, the
-served catalog and upstream's SandboxWorkspaceWrite struct, plus the spending workspace-write
-network and writable-roots pin probes; 0.174.0 the same zero-spend checks against 0.172.0,
-but not the spending pin probes; 0.177.4 the same zero-spend checks against 0.174.0, with the
-override form of the strict-config grammar reworded and the pins-and-disables probe stopping at
-a local `Not logged in` refusal instead of the 401, the served catalog, upstream's
-SandboxWorkspaceWrite struct and the requirements-probe surface, and the model-facing tool
-catalog of every model then in KNOWN_MODEL_SLUGS with both controls passing on both binaries, the
-goals control reading 0.177.4's `goals.`-namespaced goal tools; not the spending pin probes;
-and, for gpt-6.3-astra, served to 0.177.4 alone and so captured separately, the model-facing
-tool catalog against 0.174.0 with the sleep_tool control passing on both binaries and the goals
-control unobserved on both, since that code_mode_only model offers the goal tools only nested
-in `exec`, so that capture is not validated; 0.179.0 the same zero-spend checks against
-0.177.4, including the served catalog, upstream's SandboxWorkspaceWrite struct and the
-requirements-probe surface, and the model-facing tool catalog of every model in
-KNOWN_MODEL_SLUGS with both controls passing on both binaries, plus the `--json` stream for a
-warning and a failed turn against a loopback fake; not the spending pin probes; 0.180.0 the
-same zero-spend checks against 0.179.0, including the served catalog, upstream's
-SandboxWorkspaceWrite struct and the requirements-probe surface, and the model-facing tool
-catalog of every model in KNOWN_MODEL_SLUGS with both controls passing on both binaries, plus
-the stderr line 0.180.0 prints for each `-c` key it gave a dedicated flag, alone and ahead of
-each config rejection; not the `--json` stream and not the spending pin probes. 0.178 was
-never installed and stays outside the set).
+codex-in-claude `cli_contract.py`).
+See docs/CODEX-CLI-VERSIONS.md for the checks performed on each CLI version.
 
 Every assumption amicus makes about the `codex` CLI — subcommands, flags, sandbox values,
 config keys it pins, the event/result extraction surface, and the stderr phrasings that
