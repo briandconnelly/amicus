@@ -8,7 +8,11 @@ import re
 from typing import TYPE_CHECKING
 
 from amicus.backends.codex import contract, normalize
-from amicus.backends.codex.config import ExtraArgs, isolation_flags
+from amicus.backends.codex.config import (
+    EXTRA_SETTING_FLAGS_MIN_VERSION,
+    ExtraArgs,
+    isolation_flags,
+)
 from amicus.schemas import instructions
 from amicus.sdk.backend.protocol import ClassifiedFailure, RepairHint
 from amicus.sdk.conventions import preflight
@@ -304,8 +308,18 @@ def _contract_changed() -> ClassifiedFailure:
     )
 
 
-def _extra_args_rejected(matched: list[str]) -> ClassifiedFailure:
+def _extra_args_rejected(matched: list[str], extra: ExtraArgs | None = None) -> ClassifiedFailure:
     named = ", ".join(safe_echo(d) for d in matched) if matched else "AMICUS_CODEX_EXTRA_ARGS"
+    # A flag codex gained in 0.180 for a setting that was a `-c` key until then (#806): an
+    # older codex refuses it, and a newer one refuses a value it does not list.
+    newer = [d for d in matched if extra is not None and d in extra.setting_flags]
+    since = ""
+    if newer:
+        since = (
+            f" {', '.join(newer)} is a codex {EXTRA_SETTING_FLAGS_MIN_VERSION}+ flag: an "
+            "older codex refuses it and takes the same setting as a -c key, and a codex "
+            "that has it refuses a value it does not list."
+        )
     return ClassifiedFailure(
         code="extra_args_rejected",
         detail=(
@@ -317,7 +331,7 @@ def _extra_args_rejected(matched: list[str]) -> ClassifiedFailure:
             alternative=(
                 f"Fix or remove the offending entry ({named}) in AMICUS_CODEX_EXTRA_ARGS; "
                 "this is operator config, NOT a contract drift. Verify the option against "
-                "`codex --help` / `codex exec --help` for your installed version."
+                f"`codex --help` / `codex exec --help` for your installed version.{since}"
             ),
         ),
     )
@@ -520,7 +534,7 @@ def classify_failure(
     if contract.is_contract_drift(run.stderr, diagnostics, event_error):
         matched = _extra_args_drift_match(extra_args, run.stderr, diagnostics, event_error)
         if matched is not None and contract.is_reasoning_effort_rejection(*matched):
-            return _extra_args_rejected(matched)
+            return _extra_args_rejected(matched, extra_args)
         if reasoning_effort is not None and contract.is_reasoning_effort_rejection(
             run.stderr, diagnostics, event_error
         ):
@@ -534,7 +548,7 @@ def classify_failure(
             )
         plugin_owns_dash_c = reasoning_effort is not None or bool(plugin_config_keys)
         if matched is not None and not (plugin_owns_dash_c and set(matched) <= {"-c"}):
-            return _extra_args_rejected(matched)
+            return _extra_args_rejected(matched, extra_args)
         return _contract_changed()
     if contract.is_rate_limited(run.stderr, diagnostics, event_error):
         retry_after = contract.parse_retry_after_ms(run.stderr, diagnostics, event_error)

@@ -612,6 +612,61 @@ def test_invalid_value_attribution_holds_behind_the_0_180_effort_deprecation_war
         assert _classify(run, reasoning_effort="low").code == "user_config_rejected", stderr
 
 
+# What real binaries printed for amicus's own argv carrying an operator's setting flag, logged
+# out in a scratch CODEX_HOME (2026-12-25). 0.152.0 and 0.179.0, exit 2, identically:
+_SERVICE_TIER_UNKNOWN = (
+    "error: unexpected argument '--service-tier' found\n\n"
+    "  tip: to pass '--service-tier' as a value, use '-- --service-tier'\n\n"
+    "Usage: codex exec [OPTIONS] [PROMPT]\n"
+    "       codex exec [OPTIONS] <COMMAND> [ARGS]\n\n"
+    "For more information, try '--help'.\n"
+)
+_VERBOSITY_UNKNOWN = (
+    "error: unexpected argument '--verbosity' found\n\n"
+    "  tip: a similar argument exists: '--version'\n\n"
+    "Usage: codex exec [OPTIONS] [PROMPT]\n"
+    "       codex exec [OPTIONS] <COMMAND> [ARGS]\n\n"
+    "For more information, try '--help'.\n"
+)
+# 0.180.0, exit 2:
+_VERBOSITY_BAD_VALUE = (
+    "error: invalid value 'bogus-zzz' for '--verbosity <VERBOSITY>'\n"
+    "  [possible values: low, medium, high]\n\n"
+    "For more information, try '--help'.\n"
+)
+
+
+@pytest.mark.parametrize(
+    ("raw", "stderr", "flag"),
+    [
+        ("--service-tier fast", _SERVICE_TIER_UNKNOWN, "--service-tier"),
+        ("--verbosity=low --service-tier fast", _VERBOSITY_UNKNOWN, "--verbosity"),
+        ("--verbosity bogus-zzz", _VERBOSITY_BAD_VALUE, "--verbosity"),
+    ],
+    ids=["flag-unknown-to-an-older-codex", "first-of-two-unknown", "value-not-listed"],
+)
+def test_a_rejected_setting_flag_is_the_operators_and_names_the_version(raw, stderr, flag):
+    """#806: a flag only codex 0.180+ has is passed as the operator wrote it, and its
+    rejection names the flag and says where the flag exists. It is never dropped."""
+    ea = cc.parse_extra_args(raw)
+    cmd, _ = _build(extra_args=ea.tokens)
+    assert flag in cmd and cmd.index(flag) < cmd.index(contract.STDIN_PROMPT)
+    out = _classify(CommandRun("", stderr, 2, 1, False), extra_args=ea)
+    assert out.code == "extra_args_rejected"
+    assert f"({flag})" in out.detail and "bogus-zzz" not in out.detail
+    assert out.repair is not None
+    assert f"{flag} is a codex 0.180+ flag" in out.repair.alternative
+    assert "bogus-zzz" not in out.repair.alternative
+    # Control: the same stderr with no operator arguments is amicus's own contract drift, and
+    # with only a `-c` key the version hint is absent.
+    assert _classify(CommandRun("", stderr, 2, 1, False)).code == "cli_contract_changed"
+    other = cc.parse_extra_args("-c model_provider=x --enable some_feature")
+    drift = CommandRun("", "error: unexpected argument '--enable' found\n", 2, 1, False)
+    named = _classify(drift, extra_args=other)
+    assert named.code == "extra_args_rejected" and named.repair is not None
+    assert "0.180" not in named.repair.alternative
+
+
 def test_a_rejected_approval_pin_is_amicus_drift_but_a_retired_user_value_is_not():
     # #650: approval_policy is plugin-owned on every run, but amicus only ever sends "never".
     pinned = cli.plugin_config_keys_for(

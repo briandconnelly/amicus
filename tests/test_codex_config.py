@@ -5,6 +5,7 @@ from __future__ import annotations
 import pytest
 
 from amicus.backends.codex import config as cc
+from amicus.backends.codex import contract
 
 
 def test_load_config_defaults(clean_env):
@@ -171,6 +172,26 @@ def test_extra_args_allowlist_and_descriptors():
         ("-c developer_instructions=x", "instructions_append"),
         ("-c model_instructions_file=/x", "replace or redefine"),
         ('-c "unbalanced', "tokenize"),
+        ("--effort high", "reserved"),
+        ("--effort=high", "AMICUS_CODEX_REASONING_EFFORT"),
+        ("--model gpt-5.5", "reserved"),
+        ("-m gpt-5.5", "AMICUS_CODEX_MODEL"),
+        ("--web-search live", "unsupported argument: --web-search"),
+        ("--read-memories x", "unsupported argument"),
+        ("--no-read-memories", "unsupported argument"),
+        ("--subagents", "unsupported argument"),
+        ("--approvals-reviewer user", "unsupported argument"),
+        ("--service-tier", "requires a value"),
+        ("--service-tier=", "non-empty"),
+        ("--verbosity ' '", "non-empty"),
+        ("--verbosity --service-tier", "looks like a flag"),
+        ("--verbosity=-x", "looks like a flag"),
+        ("--verbosity low --verbosity high", "more than once"),
+        ("--verbosity=low --verbosity low", "more than once"),
+        ("--verbosity low -c model_verbosity=high", "keep one"),
+        ("-c 'Model_Verbosity'=high --verbosity=low", "keep one"),
+        ("-c service_tier=fast --service-tier fast", "'service_tier'"),
+        ("--reasoning-summary none -c model_reasoning_summary=auto", "keep one"),
     ],
 )
 def test_extra_args_refusals(raw, fragment):
@@ -183,6 +204,45 @@ def test_extra_args_refusal_never_echoes_a_secret_value():
     secret = "sk-" + "z" * 40
     ea = cc.parse_extra_args(f"-c sandbox_mode={secret}")
     assert secret not in (ea.error or "")
+    # An attached value of an argument amicus does not admit is the operator's too (#806).
+    for raw in (f"--api-key={secret}", f"api_key={secret}", f"--effort={secret}"):
+        ea = cc.parse_extra_args(raw)
+        assert not ea.valid and "sk-" not in (ea.error or ""), raw
+    assert cc.parse_extra_args("--api-key=x").error == "unsupported argument: --api-key"
+
+
+def test_extra_args_admit_the_flags_that_replace_deprecated_keys():
+    """#806: the three 0.180 flags whose `-c` keys are deprecated, in either form, as
+    flag/value pairs; the flag is the descriptor and its value never is."""
+    ea = cc.parse_extra_args("--service-tier fast --verbosity=low --reasoning-summary none")
+    assert ea.valid and ea.option_count == 3
+    assert ea.tokens == (
+        "--service-tier",
+        "fast",
+        "--verbosity",
+        "low",
+        "--reasoning-summary",
+        "none",
+    )
+    assert ea.setting_flags == ("--service-tier", "--verbosity", "--reasoning-summary")
+    assert ea.descriptors == ea.setting_flags
+    assert ea.config_keys == () and ea.profile_names == ()
+    # A value is passed as written: amicus keeps no list of tiers or levels.
+    assert cc.parse_extra_args("--service-tier bogus-zzz").valid
+    # Beside the other kinds, and beside a key that is not the one a flag replaces.
+    mixed = cc.parse_extra_args("-c model_provider=x --verbosity high -p work -c service_tierx=1")
+    assert mixed.valid and mixed.setting_flags == ("--verbosity",)
+    assert mixed.tokens[2:4] == ("--verbosity", "high")
+    assert len(mixed.tokens) % 2 == 0
+    assert cc.ExtraArgs().setting_flags == ()
+
+
+def test_setting_flags_are_not_forwarded_to_the_requirements_probe():
+    """`app-server` was not shown to take them, and they cannot bear on approval policy."""
+    ea = cc.parse_extra_args("--verbosity low -c model_provider=x --service-tier fast")
+    args = contract.requirements_probe_args(ea.tokens)
+    assert "--verbosity" not in args and "--service-tier" not in args
+    assert "model_provider=x" in args
 
 
 @pytest.mark.parametrize(
