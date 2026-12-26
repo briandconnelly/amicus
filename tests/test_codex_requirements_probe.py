@@ -150,6 +150,100 @@ async def test_a_probe_that_cannot_answer_fails_closed(
     assert failure.details == {"reason": reason}
 
 
+# What `app-server --print-startup-config` printed on stdout, exit 1, on codex-cli 0.171.0,
+# 0.179.0 and 0.180.0 with `sandbox_mode = "yolo"` in a scratch config.toml (2026-12-25);
+# stderr was `Error: startup configuration unavailable`. `detail` and `message` quote the
+# offending value.
+def _config_load_failure(path: str = "/h/.codex/config.toml", **data) -> str:
+    located = f"{path}:3:16: unknown variant `hunter2`, expected one of `read-only`"
+    payload = {
+        "reason": "configLoad",
+        "filePath": path,
+        "line": 3,
+        "column": 16,
+        "detail": located,
+    } | data
+    return json.dumps(
+        {
+            "error": {
+                "code": -32600,
+                "data": payload,
+                "message": f"failed to load configuration: {located}",
+            }
+        }
+    )
+
+
+def test_parse_startup_config_load_failure_reads_the_location_and_nothing_else():
+    got = contract.parse_startup_config_load_failure(_config_load_failure())
+    assert got == contract.StartupConfigLoadFailure(source_path="/h/.codex/config.toml", line=3)
+    assert "hunter2" not in repr(got)
+
+
+@pytest.mark.parametrize(
+    "stdout",
+    [
+        "",
+        "not json",
+        "[]",
+        "{}",
+        '{"error": null}',
+        '{"error": {"message": "cloud policy unavailable"}}',
+        '{"error": {"data": "configLoad"}}',
+        _config_load_failure(reason="cloudRequirements"),
+        _config_load_failure(filePath=None),
+        _config_load_failure(filePath=""),
+        _config_load_failure(filePath="/h/a\nb.toml"),
+        _config_load_failure(filePath="x" * (contract.STRICT_CONFIG_PATH_MAX_CHARS + 1)),
+        _config_load_failure(line=None),
+        _config_load_failure(line="3"),
+        _config_load_failure(line=True),
+        _config_load_failure(line=0),
+        _config_load_failure(line=10**9),
+        "[" * 100_000 + "]" * 100_000,
+    ],
+)
+def test_parse_startup_config_load_failure_rejects_every_other_shape(stdout):
+    assert contract.parse_startup_config_load_failure(stdout) is None
+
+
+async def test_a_probe_that_cannot_load_the_config_names_the_file_and_line(
+    fake_codex, tmp_path, probe_env
+):
+    """#804: on codex 0.170 and later the probe meets a broken config.toml before exec does."""
+    probe_env.setenv("FAKE_CODEX_STARTUP_CONFIG", _config_load_failure())
+    probe_env.setenv("FAKE_CODEX_STARTUP_EXIT", "1")
+    failure = await _check(fake_codex, tmp_path)
+    assert failure is not None
+    assert failure.code == "user_config_rejected"
+    assert "/h/.codex/config.toml:3" in failure.detail
+    assert failure.detail.endswith("No model call was made.")
+    assert failure.repair is not None and failure.repair.next_step == "correct_config"
+    # codex's own message quotes the value, so none of it is passed on.
+    assert "hunter2" not in failure.detail and "hunter2" not in failure.repair.alternative
+    # The probe reads the file whatever the isolation, so the repair must not offer it.
+    assert "does not help" in failure.repair.alternative
+
+
+@pytest.mark.parametrize(
+    ("stdout", "exit_code", "code"),
+    [
+        # A config-load report from a probe that exited 0 is not a failure the probe had.
+        (_config_load_failure(), "0", "approval_pin_overridden"),
+        # Any other failing shape still fails closed as before.
+        (_config_load_failure(reason="cloudRequirements"), "1", "approval_pin_overridden"),
+        ('{"error": {"message": "x"}}', "1", "approval_pin_overridden"),
+    ],
+)
+async def test_only_a_failed_probe_reporting_a_config_load_is_reclassified(
+    fake_codex, tmp_path, probe_env, stdout, exit_code, code
+):
+    probe_env.setenv("FAKE_CODEX_STARTUP_CONFIG", stdout)
+    probe_env.setenv("FAKE_CODEX_STARTUP_EXIT", exit_code)
+    failure = await _check(fake_codex, tmp_path)
+    assert failure is not None and failure.code == code
+
+
 async def test_a_probe_that_times_out_fails_closed(fake_codex, tmp_path, probe_env):
     probe_env.setenv("FAKE_CODEX_STARTUP_SLEEP", "5")
     probe_env.setattr(contract, "REQUIREMENTS_PROBE_TIMEOUT_SECONDS", 1)
@@ -250,6 +344,21 @@ async def test_a_disallowed_pin_is_refused_before_exec(make_app, tmp_path, probe
     assert error["repair"]["next_step"] == "correct_config"
     assert _exec_lines(tmp_path) == []
     # The prompt never reached a codex process.
+    assert not (tmp_path / "prompt.txt").exists()
+
+
+async def test_a_config_the_probe_cannot_load_is_refused_before_exec(make_app, tmp_path, probe_env):
+    probe_env.setenv("FAKE_CODEX_STARTUP_CONFIG", _config_load_failure())
+    probe_env.setenv("FAKE_CODEX_STARTUP_EXIT", "1")
+    result = await _consult(make_app(), tmp_path)
+    assert result.is_error
+    error = result.structured_content["error"]
+    assert error["code"] == "user_config_rejected"
+    assert error["backend"] == "codex"
+    assert "/h/.codex/config.toml:3" in error["message"]
+    assert "hunter2" not in json.dumps(result.structured_content)
+    assert error["repair"]["next_step"] == "correct_config"
+    assert _exec_lines(tmp_path) == []
     assert not (tmp_path / "prompt.txt").exists()
 
 

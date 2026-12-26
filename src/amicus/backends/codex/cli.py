@@ -188,6 +188,20 @@ def approval_pin_refusal(reason: str, detail: str) -> ClassifiedFailure:
     )
 
 
+def _startup_config_load_failure(found: contract.StartupConfigLoadFailure) -> ClassifiedFailure:
+    """The probe could not load a config file (#804): the run is still refused, but as the
+    user's config to fix, located by the file and line codex reported and nothing else."""
+    where = f"{safe_echo(found.source_path)}:{found.line}"
+    return _user_config_rejected(
+        f"codex could not load its configuration ({where}), so amicus could not read "
+        "codex's managed requirements and started no run. No model call was made.",
+        "Fix or remove the setting on that line of the file, then rerun; codex's own "
+        "message is withheld because it can quote the file. backend_options.isolation does "
+        "not help here: amicus reads codex's requirements before every run, and that read "
+        "loads the file whatever the isolation says.",
+    )
+
+
 async def check_approval_requirements(
     binary: str, *, cwd: str, env: dict[str, str], extra_args: tuple[str, ...] = ()
 ) -> ClassifiedFailure | None:
@@ -222,6 +236,10 @@ async def check_approval_requirements(
             "the approval_policy=never pin holds.",
         )
     if run.exit_code != 0:
+        if not (run.stdout_truncated or run.stdout_capture_failed):
+            unloadable = contract.parse_startup_config_load_failure(run.stdout)
+            if unloadable is not None:
+                return _startup_config_load_failure(unloadable)
         return approval_pin_refusal(
             "probe_failed",
             f"codex's managed-requirements probe exited {run.exit_code}, so amicus cannot "

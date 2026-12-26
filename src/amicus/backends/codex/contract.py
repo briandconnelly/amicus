@@ -288,6 +288,47 @@ def parse_allowed_approval_policies(stdout: str) -> tuple[str, list[object] | No
     return "ok", allowed
 
 
+@dataclass(frozen=True)
+class StartupConfigLoadFailure:
+    """Where the startup-config probe says codex could not load its configuration."""
+
+    source_path: str
+    line: int
+
+
+STARTUP_CONFIG_LOAD_REASON = "configLoad"
+_STARTUP_CONFIG_LINE_MAX = 999_999_999
+
+
+def parse_startup_config_load_failure(stdout: str) -> StartupConfigLoadFailure | None:
+    """Read a FAILED startup-config probe's stdout for a config-load error, else None.
+
+    The probe loads config.toml before it composes any requirements, so a file codex cannot
+    load ends it, exit 1, with `Error: startup configuration unavailable` on stderr and one
+    JSON object on stdout: `{"error": {"data": {"reason": "configLoad", "filePath", "line",
+    "column", "detail"}, "message"}}` (observed on 0.171.0, 0.179.0 and 0.180.0 for an
+    unknown variant, a wrong type and a TOML syntax error). Only the location is read:
+    `detail` and `message` quote the file's own text."""
+    try:
+        doc = json.loads(stdout)
+    except (ValueError, RecursionError):
+        return None
+    error = doc.get("error") if isinstance(doc, dict) else None
+    data = error.get("data") if isinstance(error, dict) else None
+    if not isinstance(data, dict) or data.get("reason") != STARTUP_CONFIG_LOAD_REASON:
+        return None
+    path, line = data.get("filePath"), data.get("line")
+    if not isinstance(path, str) or not 0 < len(path) <= STRICT_CONFIG_PATH_MAX_CHARS:
+        return None
+    if "\n" in path or "\r" in path:
+        return None
+    if isinstance(line, bool) or not isinstance(line, int):
+        return None
+    if not 0 < line <= _STARTUP_CONFIG_LINE_MAX:
+        return None
+    return StartupConfigLoadFailure(source_path=path, line=line)
+
+
 PLUGIN_OWNED_CONFIG_KEYS = frozenset(
     {
         APPROVAL_POLICY_CONFIG_KEY,
