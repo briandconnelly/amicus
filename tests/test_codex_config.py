@@ -228,9 +228,11 @@ def test_extra_args_refusal_never_echoes_a_secret_value():
         assert not ea.valid and "sk-" not in (ea.error or ""), raw
     assert cc.parse_extra_args("--api-key=x").error == "unsupported argument: --api-key"
     # A value an unquoted space cut loose, or attached to a short flag (#811).
-    for raw in (f"-c model_provider=x {secret}", f"-k{secret}", f"-p work {secret}=1"):
-        ea = cc.parse_extra_args(raw)
-        assert not ea.valid and secret not in str(ea.error), raw
+    # `hunter2` has no shape the redactor knows, so only the parser can withhold it.
+    for value in (secret, "hunter2"):
+        for raw in (f"-c model_provider=x {value}", f"-k{value}", f"-p work {value}=1"):
+            ea = cc.parse_extra_args(raw)
+            assert not ea.valid and value not in str(ea.error), raw
     assert cc.parse_extra_args("-kx").error == "unsupported argument: -k"
 
 
