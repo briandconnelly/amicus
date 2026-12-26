@@ -84,7 +84,8 @@ per-change, as its own lead says.
   `cli_contract_changed` when it is one of amicus's own pins, rather than reported as a bare
   `nonzero_exit`. 0.180 also defaults an eligible `workspace-write`
   session to automatic approval review; that default applies only under an approval policy
-  amicus never runs with, since every run pins `never`. No paid call to codex was made.
+  amicus never runs with, since every run pins `never`. The live suite
+  (`tests/test_codex_live.py`) passed on 0.180.0; the spending pin probes were not run.
 
 ### Fixed
 

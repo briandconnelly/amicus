@@ -538,6 +538,27 @@ def test_a_new_binary_that_warns_the_effort_key_is_deprecated_still_passes(tmp_p
     assert codex_contract.parse_invalid_config_value(run.stderr) is not None
 
 
+def test_a_reworded_effort_deprecation_warning_fails_the_probes_that_meet_it(tmp_path, capsys):
+    """The negative control for the test above: a warning in a wording nobody has observed is
+    not read past, so both probes that carry the effort key fail on the new binary."""
+    old = _fake(tmp_path, "old", version="0.163.0")
+    new = _fake(
+        tmp_path,
+        "new",
+        version="0.164.0",
+        deprecated_keys={"model_reasoning_effort": "--new-effort <VALUE>"},
+        exec_end={"stderr": f"{compat.NOT_LOGGED_IN_0_177}\n"},
+    )
+    docs = tmp_path / "docs"
+    _commit_capture(docs, "0.163.0", _exec_help(old))
+    assert compat.main(_compare(old, new, docs)) == 1
+    fails = [line for line in capsys.readouterr().out.splitlines() if line.startswith("FAIL")]
+    for name in ("pins and disables", "invalid value beside the effort pin"):
+        assert any(f"probe {name} on the new binary" in f for f in fails), fails
+    # The probes that send no effort key never meet the warning and still pass.
+    assert not any("probe invalid value on the new binary" in f for f in fails), fails
+
+
 _SLEEPER = """#!/usr/bin/env python3
 import subprocess, sys, time
 child = subprocess.Popen(

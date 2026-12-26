@@ -148,7 +148,7 @@ Work from step 2's evidence and the release notes for every release between the 
 Step 2's `compare` runs each of these on both binaries except the logged-in `login status` forms, and reports each under `CHECKED` or as a `FAIL`; the list below is what each of its probes asserts.
 Every probe gets its own empty scratch `CODEX_HOME`, `login status` there must report logged out before the probe starts, and no API key or access token is passed, so a run that gets past config loading stops at the unauthenticated 401 instead of spending.
 From 0.177 it stops earlier, at codex's local ``Error: Not logged in. Run `codex login` or set CODEX_API_KEY.``, which codex reaches only after loading config under `--strict-config` and validating every `--disable`, so the probes accept that exact line too and no request is made.
-From 0.180 the pins probe prints ``Warning: -c/--config for model_reasoning_effort is deprecated. Use --effort <LEVEL>.`` ahead of that line, because 0.180 gave the key a dedicated flag; `ended` drops such lines with `contract.strip_override_deprecation_warnings` and nothing else.
+From 0.180 the pins probe prints ``Warning: -c/--config for model_reasoning_effort is deprecated. Use --effort <LEVEL>.`` ahead of that line, because 0.180 gave the key a dedicated flag; `ended` drops such lines with `contract.strip_override_deprecation_warnings` and nothing else, and that function matches only the eight key and flag pairs in `OVERRIDE_DEPRECATION_WARNING_FLAGS`, each as 0.180.0 printed it.
 That stopping point is the expected result, and an exported key would turn it into a real turn, which is why a probe run by hand must unset `OPENAI_API_KEY`, `CODEX_API_KEY` and `CODEX_ACCESS_TOKEN` too.
 macOS has no `timeout`, so bound a probe run by hand with `perl -e 'alarm 90; exec @ARGV' <command>`, where exit 142 means the alarm fired.
 
@@ -168,7 +168,7 @@ macOS has no `timeout`, so bound a probe run by hand with `perl -e 'alarm 90; ex
 - **Invalid-value and retired-setting grammars.**
   An invalid value, such as `-c 'sandbox_mode="yolo"'`, must still parse with `parse_invalid_config_value`, and a retired setting, such as `-c 'approval_policy="untrusted"'`, must still parse with `parse_unsupported_config_setting`.
   The invalid value is also sent after `-c model_reasoning_effort`, as a run with a reasoning effort carries it: 0.180 prints its deprecation warning for that key ahead of the rejection, and `parse_invalid_config_value`, which otherwise requires the message to be the whole of stderr, must read past it.
-  A new line of that kind ahead of a rejection, in any other wording, fails this probe; encode it only as observed.
+  A line of that kind in any other wording, or for a key outside `OVERRIDE_DEPRECATION_WARNING_FLAGS`, is not read past, so it fails this probe and the pins probe; add it to that table only as observed.
 - **Contract-drift grammar.**
   An unknown flag and an invalid `--sandbox` value must still match `CONTRACT_DRIFT_STDERR_PATTERNS`, so `is_contract_drift` classifies them.
 - **Login status.**

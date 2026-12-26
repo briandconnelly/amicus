@@ -176,8 +176,19 @@ def test_override_deprecation_warnings_are_stripped_only_from_the_head():
         "Warning: something else is deprecated. Use --effort <LEVEL>.\n",
         "Warning: -c/--config for model_reasoning_effort is deprecated.\n",
         " " + effort,
+        # Only the eight observed lines: a reworded flag, a key that never printed one, and
+        # one key's line carrying another's flag are all a wording nobody has seen.
+        "Warning: -c/--config for model_reasoning_effort is deprecated. Use --new-effort <V>.\n",
+        "Warning: -c/--config for model_reasoning_effort is deprecated. Use --verbosity <VALUE>.\n",
+        "Warning: -c/--config for model is deprecated. Use --model <MODEL>.\n",
+        "Warning: -c/--config for some_new_key is deprecated. Use --some-new-flag.\n",
     ):
         assert c.strip_override_deprecation_warnings(other + error) == other + error, other
+    # An observed line ahead of an unseen one: the observed one goes and the rest stays.
+    unseen = (
+        "Warning: -c/--config for model_reasoning_effort is deprecated. Use --new-effort <V>.\n"
+    )
+    assert c.strip_override_deprecation_warnings(effort + unseen + error) == unseen + error
 
 
 def test_invalid_value_grammar_reads_past_the_0_180_override_deprecation_warnings():

@@ -403,15 +403,33 @@ def parse_unsupported_config_setting(text: str | None) -> UnsupportedConfigSetti
 # 0.180.0). The key is still read. model_reasoning_effort is the one amicus sends; an
 # operator's AMICUS_CODEX_EXTRA_ARGS can carry the others. The lines are stripped only as
 # whole lines at the head of stderr, so a grammar anchored to the whole blob still sees the
-# message it expects and nothing else.
+# message it expects and nothing else. Only these eight key and flag pairs match, each line
+# exactly as it was printed: a reworded line, or one for a ninth key, is left in place, so
+# the grammar behind it fails to parse and the drift shows up in the compare probes rather
+# than being read past. On `exec resume`, which amicus never runs, upstream appends advice
+# to the reasoning-summary line; that form was not observed and does not match.
 OVERRIDE_DEPRECATION_WARNING_PREFIX = "Warning: -c/--config for "
 OVERRIDE_DEPRECATION_WARNING_PHRASE = " is deprecated. Use "
-OVERRIDE_DEPRECATION_WARNING_ADVICE_MAX_CHARS = 128
+OVERRIDE_DEPRECATION_WARNING_FLAGS: dict[str, str] = {
+    "web_search": "--web-search <MODE>",
+    "approvals_reviewer": "--approvals-reviewer <VALUE>",
+    "agents.enabled": "--subagents or --no-subagents",
+    "model_verbosity": "--verbosity <VALUE>",
+    "model_reasoning_summary": "--reasoning-summary <VALUE>",
+    "service_tier": "--service-tier <TIER>",
+    MODEL_REASONING_EFFORT_CONFIG_KEY: "--effort <LEVEL>",
+    "memories.use_memories": "--read-memories or --no-read-memories",
+}
 _OVERRIDE_DEPRECATION_WARNING_LINES = re.compile(
-    rf"\A(?:{re.escape(OVERRIDE_DEPRECATION_WARNING_PREFIX)}"
-    rf"[A-Za-z0-9_.]{{1,{STRICT_CONFIG_KEY_MAX_CHARS}}}"
-    rf"{re.escape(OVERRIDE_DEPRECATION_WARNING_PHRASE)}"
-    rf"[^\n]{{1,{OVERRIDE_DEPRECATION_WARNING_ADVICE_MAX_CHARS}}}\.[ \t\r]*\n)+"
+    r"\A(?:(?:"
+    + "|".join(
+        re.escape(
+            f"{OVERRIDE_DEPRECATION_WARNING_PREFIX}{key}"
+            f"{OVERRIDE_DEPRECATION_WARNING_PHRASE}{flag}."
+        )
+        for key, flag in OVERRIDE_DEPRECATION_WARNING_FLAGS.items()
+    )
+    + r")[ \t\r]*\n)+"
 )
 
 
