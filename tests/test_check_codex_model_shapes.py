@@ -280,3 +280,38 @@ def test_the_fallback_listing_is_compared_and_never_fails(tmp_path, capsys, monk
     assert _main(exe, cache) == 0
     out = capsys.readouterr().out
     assert "no longer served: gpt-gone; served and not listed: gpt-b" in out
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("client_version", "0.180.0 must-not-print"),
+        ("client_version", "must-not-print 0.180.0"),
+        ("client_version", "0.180.0\x1b[31m"),
+        ("client_version", 180),
+        ("fetched_at", "must-not-print"),
+        ("fetched_at", "2026-12-26T20:36:25Z must-not-print"),
+        ("fetched_at", "\x1b[31m2026-12-26"),
+        ("fetched_at", ["2026-12-26T20:36:25Z"]),
+    ],
+)
+def test_cache_metadata_is_printed_only_in_its_expected_form(tmp_path, capsys, field, value):
+    cache = _cache(tmp_path)
+    cache.write_text(json.dumps(json.loads(cache.read_text()) | {field: value}))
+    code = _main(_fake(tmp_path), cache)
+    out = capsys.readouterr().out
+    assert "must-not-print" not in out and "\x1b" not in out
+    if field == "client_version":
+        # A value that only contains a release is not that release: nothing was observed.
+        assert code == 3 and "written by client version unknown" in out
+    else:
+        assert code == 0 and "fetched unknown" in out
+
+
+def test_well_formed_cache_metadata_is_printed(tmp_path, capsys):
+    cache = _cache(tmp_path)
+    body = json.loads(cache.read_text()) | {"fetched_at": "2026-12-26T20:36:25.988927Z"}
+    cache.write_text(json.dumps(body))
+    assert _main(_fake(tmp_path), cache) == 0
+    out = capsys.readouterr().out
+    assert "written by client version 0.180.0, fetched 2026-12-26T20:36:25.988927Z" in out

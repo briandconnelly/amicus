@@ -22,8 +22,9 @@ Where a cache was read, the report also says how amicus's fallback listing
 (`KNOWN_MODEL_SLUGS`) compares with its slugs. That line never changes the exit code: the
 listing is advisory, and docs/UPGRADING-CODEX.md says when it is refreshed.
 
-Only shapes and slugs are printed. The cache's other fields (its etag and identity among them)
-are never printed, and no entry's text is.
+Only shapes and slugs are printed, with the cache's `client_version` and `fetched_at` where
+the whole value is a release number or a timestamp. The cache's other fields (its etag and
+identity among them) are never printed, and no entry's text is.
 
 Usage:
     uv run python scripts/check_codex_model_shapes.py --bin PATH [--cache PATH]
@@ -43,6 +44,7 @@ import argparse
 import contextlib
 import importlib.util
 import json
+import re
 import sys
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -74,6 +76,17 @@ compat = _load_compat()
 
 DEFAULT_FIELD = "default_reasoning_level"
 SUPPORTED_FIELD = "supported_reasoning_levels"
+
+
+# The two cache fields the report repeats. Each is printed only when the whole value has the
+# expected form, so no other text from the cache reaches the output.
+_CLIENT_VERSION = re.compile(r"\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?")
+_FETCHED_AT = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?(?:Z|[+-]\d{2}:\d{2})")
+
+
+def _stamp(cache: object, key: str, form: re.Pattern[str]) -> str | None:
+    value = cache.get(key) if isinstance(cache, dict) else None
+    return value if isinstance(value, str) and form.fullmatch(value) else None
 
 
 def _kind(value: object) -> str:
@@ -211,16 +224,14 @@ def check(binary: str, cache: Path | None) -> tuple[list[str], int]:
     elif served is None:
         unobserved = f"{cache} is missing or could not be read"
     else:
-        writer = served.get("client_version") if isinstance(served, dict) else None
-        writer = writer if isinstance(writer, str) and compat.release(writer) else None
-        fetched = served.get("fetched_at") if isinstance(served, dict) else None
-        when = fetched if isinstance(fetched, str) and len(fetched) <= 64 else "unknown"
+        writer = _stamp(served, "client_version", _CLIENT_VERSION)
+        when = _stamp(served, "fetched_at", _FETCHED_AT) or "unknown"
         cache_problems = [f"models cache ({cache}): {p}" for p in shape_problems(served)]
         problems += cache_problems
         if not cache_problems:
             lines.append(
                 f"models cache ({cache}): {_count(served)} models, both shapes hold; written "
-                f"by client version {writer or 'unknown'}, fetched {when!r}"
+                f"by client version {writer or 'unknown'}, fetched {when}"
             )
             lines.append(fallback_line(served))
         if writer != version:

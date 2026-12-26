@@ -67,7 +67,7 @@ The steps are those of [`UPGRADING-CODEX.md`](UPGRADING-CODEX.md), and [`CODEX-C
 | 2. `compare`: the help surfaces and `features list` | a removed flag or a feature whose default moved | Keep | yes |
 | 2. Reading upstream source for each feature whose stage or default moved | whether a new feature can reach a `codex exec` run | Keep | yes |
 | 2. The model-facing tool catalog capture, with both disable controls | that the disables still remove the tools | Keep | yes; its models are the bundled catalog's and one run on codex's fallback metadata, read from the binaries (#822) |
-| 2. The served model catalog (`compare --debug-models`, which needs a login) | `KNOWN_MODEL_SLUGS` matching what is served | Diagnostic, relaxed (#822) | no: the capture no longer reads the tuple, and `--debug-models` stays as an option |
+| 2. The served model catalog (`compare --debug-models`, which needs a login) | `KNOWN_MODEL_SLUGS` matching what is served | Diagnostic, relaxed (#822) | no: the capture no longer takes its model set from the tuple, which it reads only to name the slugs it left out, and `--debug-models` stays as an option |
 | 2. The reasoning-level shapes (`check_codex_model_shapes.py`) | the two shapes `models.py` reads, in the bundled catalog and in the models cache | Diagnostic | yes, and it needs no login of its own; it exits 3 until a logged-in run of the new binary has rewritten the cache, which the live gate does |
 | 3. Zero-spend: pins and disables under `--strict-config`, on both carriers | a renamed, removed or no longer admitted pin | Keep | yes |
 | 3. Zero-spend: the strict-config, invalid-value and retired-setting grammars | config rejections attributed to the right party | Keep | yes |
