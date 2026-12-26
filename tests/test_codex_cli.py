@@ -725,6 +725,15 @@ def test_claps_refusal_of_an_effort_value_is_the_callers_value():
         "cli_contract_changed"
     )
     assert _classify(run).code == "cli_contract_changed"
+    # clap quotes the value, which must not be read as some other failure's marker.
+    for value in ("unauthorized", "not logged in", "401", "rate limit"):
+        quoted_value = _EFFORT_FLAG_EMPTY.replace("''", f"'{value}'", 1)
+        out = _classify(CommandRun("", quoted_value, 2, 1, False), reasoning_effort=value)
+        assert out.code == "invalid_reasoning_effort", value
+    auth = "Error: Not logged in. Run `codex login` or set CODEX_API_KEY.\n"
+    assert _classify(CommandRun("", auth, 1, 1, False), reasoning_effort="x").code == (
+        "codex_auth_required"
+    )
     # stderr alone, and only as its first line: model text cannot impersonate it.
     quoted = CommandRun(
         _EFFORT_FLAG_EMPTY, "error: unknown option\n" + _EFFORT_FLAG_EMPTY, 2, 1, False
