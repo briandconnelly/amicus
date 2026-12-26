@@ -68,13 +68,19 @@ CARRIERS = (
 def plugin(environ: Mapping[str, str] | None = None) -> BackendPlugin:
     cfg = codex_config.load_config(environ)
     binary = CodexBinary(cfg)
+
     # resolve() is None only for an unusable AMICUS_CODEX_BIN override (codex_bin() raises
     # exactly then), which always means bin_override is set; probe that same
     # already-known-unusable value rather than falling back to a PATH-searched "codex",
     # which would silently ignore the operator's override and spawn the real CLI.
-    token = binary.resolve() or cfg.bin_override or contract.CODEX_BIN
+    def token() -> str:
+        return binary.resolve() or cfg.bin_override or contract.CODEX_BIN
+
+    # Resolved on every probe, as a run resolves it: `codex` is looked up on PATH each
+    # time, and the carrier a run picks for its effort must come from that binary's help.
     help_probe = HelpProbe(
-        help_argv=(token, *contract.EXEC_HELP_ARGS),
+        help_argv=(token(), *contract.EXEC_HELP_ARGS),
+        binary=token,
         always_send_flags=contract.CONTRACT.always_send_flags,
         cache_ttl_seconds=contract.HELP_CACHE_TTL_SECONDS,
     )

@@ -158,6 +158,11 @@ macOS has no `timeout`, so bound a probe run by hand with `perl -e 'alarm 90; ex
   This probe also checks legacy-key admission: codex 0.175.0 deprecated `-c`/`--config` and restricted it to a frozen list of legacy keys (openai/codex#65357), and from that release `exec` rejects any other key with ``Error: unknown configuration field `<key>` for -c/--config. Use a dedicated flag or set the key in config.toml.``, with or without `--strict-config` (observed on 0.177.4; "from 0.177" in the grammar check below is when amicus began parsing that form, because 0.175 and 0.176 were never supported).
   All five pins are on that list at `codex-rs/utils/cli/src/legacy_fields.rs` in `rust-v0.177.4`, `rust-v0.179.0` and `rust-v0.180.0`, and neither 0.177.4's nor 0.179.0's `exec --help` offers a dedicated flag for any of them; `--add-dir` only adds writable roots, so it cannot express `writable_roots=[]`.
   0.180.0 adds `--effort` for `model_reasoning_effort` and still reads the key from `-c`, with the deprecation warning above; its `exec --help` offers no flag for the other four.
+- **Pins and disables, on the carriers amicus selects.**
+  The same run, built from that binary's own `exec --help` as a run builds it: `--effort=<value>` where the help declares `--effort`, `-c model_reasoning_effort` elsewhere (#803).
+  It must get past config loading without the effort key's deprecation warning, so a binary that deprecates the key without declaring the flag, or declares a flag it then refuses, fails here.
+  The probe above leaves the help unread and so keeps every pin on its `-c` key: that is what a run sends when its help probe fails, and it is the only check that the key is still admitted.
+  "Declares" means the flag heads an option row of the help, read by `preflight.parse_declared`; 0.180.0's help also names `--effort` inside `--remote`'s description, and a mention there does not count.
   `app-server` skips the legacy-key check, so `--print-startup-config` showing a key accepted says nothing about `exec`; only the `exec` probe here answers that.
   If a release drops a pin from the list or removes `-c` altogether, follow the fallback in ADR 0007's addendum rather than moving the key into a config file.
 - **Strict-config grammar.**
@@ -167,7 +172,7 @@ macOS has no `timeout`, so bound a probe run by hand with `perl -e 'alarm 90; ex
   If the wording moves, a pin drift degrades from `cli_contract_changed` to a generic `nonzero_exit`: the run still fails, but the diagnosis is lost.
 - **Invalid-value and retired-setting grammars.**
   An invalid value, such as `-c 'sandbox_mode="yolo"'`, must still parse with `parse_invalid_config_value`, and a retired setting, such as `-c 'approval_policy="untrusted"'`, must still parse with `parse_unsupported_config_setting`.
-  The invalid value is also sent after `-c model_reasoning_effort`, as a run with a reasoning effort carries it: 0.180 prints its deprecation warning for that key ahead of the rejection, and `parse_invalid_config_value`, which otherwise requires the message to be the whole of stderr, must read past it.
+  The invalid value is also sent after `-c model_reasoning_effort`, as a run with a reasoning effort carries it where the help does not declare `--effort`: 0.180 prints its deprecation warning for that key ahead of the rejection, and `parse_invalid_config_value`, which otherwise requires the message to be the whole of stderr, must read past it.
   A line of that kind in any other wording, or for a key outside `OVERRIDE_DEPRECATION_WARNING_FLAGS`, is not read past, so it fails this probe and the pins probe; add it to that table only as observed.
   The same invalid value written to the scratch `config.toml` must parse with `parse_invalid_config_file_value`, alone and on a run that carries `-c model_reasoning_effort`: under `--strict-config` codex reports a value in a file by file, line and column, with an excerpt of the source and no key, which is a different message from the override form's.
   That parser reads the location and what codex expected, and nothing from the excerpt, which is the user's own text.
@@ -215,9 +220,15 @@ Each run below spends a trivial request, so run them when the notes touch the sa
 They guard the case `--strict-config` cannot see: a key that keeps its name while its meaning, default or accepted values change.
 
 - **Reasoning effort.**
-  Effort rides `-c model_reasoning_effort=…` (`MODEL_REASONING_EFFORT_CONFIG_KEY`), TOML-string-encoded, because `codex exec` had no effort flag before 0.180 and no older supported minor accepts 0.180's `--effort`.
-  With a valid model and a bogus effort, the run must fail with both `REASONING_EFFORT_REJECTION_MARKERS` in bracketed form, which proves the key is still read.
-  0.180's `--effort` takes precedence over the `-c` key, which 0.180 still reads and warns about; adopting the flag is a change of its own, gated on the installed version, and due before a release stops reading the key.
+  Effort has two carriers, chosen per run from the installed codex's `exec --help`: `--effort=<value>` as one token where the help declares `--effort` (0.180 and later), and `-c model_reasoning_effort=…` (`MODEL_REASONING_EFFORT_CONFIG_KEY`), TOML-string-encoded, everywhere else, which includes a help probe that failed (#803).
+  The key is the fallback because every supported minor reads it and 0.152 and 0.179 reject the flag as `unexpected argument '--effort' found`; the flag is preferred because 0.180 calls the key deprecated and a later release may stop reading it.
+  The value is attached because clap refuses a separate value that starts with a hyphen, and an attached one passes whatever it holds.
+  With a valid model and a bogus effort, the run must fail with both `REASONING_EFFORT_REJECTION_MARKERS` in bracketed form, which proves the carrier is still read; run it once per carrier the new release offers, building the argv with `cli.build_exec_command` so the probe sends what a run sends.
+  On 0.180.0 both carriers drew ``[ReasoningEffortParam] [reasoning.effort] [invalid_enum_value] Invalid value: 'bogus-zzz'.`` in a 400 `invalid_request_error`, and both were classified `invalid_reasoning_effort`.
+  amicus picks the carrier from a help text cached for `HELP_CACHE_TTL_SECONDS` and read again at once when the executable's path, inode, size or modification time changes, so swap the binary in place and confirm the next run's argv follows the new help.
+  Neither carrier validates the level locally on 0.180.0: a bogus value passes argument parsing and config loading on both, and only an empty one is refused at startup (`reasoning_effort must not be empty`), which amicus refuses itself as `invalid_reasoning_effort` before any model-bearing codex run; a model policy check may already have read `exec --help`.
+  If a release starts validating the level in clap, its refusal reaches `contract.is_effort_flag_value_rejection`, which reads only the opening `error: invalid value '…' for '--effort <LEVEL>'` that 0.180.0 prints for the empty value; confirm the wording still matches.
+  0.180's `--effort` takes precedence over the `-c` key, and it refuses the flag given twice, so amicus sends exactly one carrier per run.
 - **Approval-policy pin.**
   `-c 'approval_policy="never"'` (`APPROVAL_POLICY_CONFIG_KEY`) rides every model-bearing run, so an approval policy or `approvals_reviewer` in the user's config or profile cannot grant an escalation (#650).
   The zero-spend check above proves only that the key and value still load.

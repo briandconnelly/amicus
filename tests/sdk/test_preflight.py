@@ -158,3 +158,125 @@ def test_a_timed_out_probe_fails_open_rather_than_reading_its_marker_as_help(mon
     monkeypatch.setattr(runtime, "run_sync_capture", fake)
     fs = _probe().flag_support()
     assert not fs.help_parsed and preflight.is_supported("--model", fs)
+
+
+# clap's layout, as codex prints it: rows indented by two or six columns, each description on
+# the line below at ten. `--effort` is declared once and mentioned in another's description.
+CLAP_HELP = """Usage: fakecli exec [OPTIONS] [PROMPT]
+
+Options:
+  -c, --config <key=value>
+          Deprecated. Prefer a dedicated flag such as --verbosity
+
+      --effort <LEVEL>
+          Reasoning effort for the conversation
+
+      --remote <ADDR>
+          Use --model and --effort to update those defaults
+
+  -m, --model <MODEL>
+          Model the agent should use
+"""
+
+
+def test_parse_declared_reads_option_rows_and_not_descriptions():
+    declared = preflight.parse_declared(CLAP_HELP)
+    assert declared == {"--config", "--effort", "--remote", "--model"}
+    # Control: the tolerant reader does take the mention.
+    assert "--verbosity" in preflight.parse_supported(CLAP_HELP)
+    assert "--verbosity" not in declared
+    # A one-line layout, description beside the flag, declares its flags too.
+    assert preflight.parse_declared(HELP_TEXT) == {"--prompt", "--output-format", "--model"}
+    assert preflight.parse_declared("") == frozenset()
+
+
+def test_is_declared_fails_closed_where_is_supported_fails_open(monkeypatch):
+    _stub_run(monkeypatch, stdout=CLAP_HELP)
+    parsed = _probe().flag_support()
+    assert parsed.declared == preflight.parse_declared(CLAP_HELP)
+    assert preflight.is_declared("--effort", parsed)
+    # Mentioned, not declared: supported by the tolerant reading, never declared.
+    assert preflight.is_supported("--verbosity", parsed)
+    assert not preflight.is_declared("--verbosity", parsed)
+    _stub_run(monkeypatch, missing=True)
+    unknown = _probe().flag_support()
+    assert not unknown.help_parsed
+    assert preflight.is_supported("--effort", unknown)
+    assert not preflight.is_declared("--effort", unknown)
+    # A FlagSupport built without the field declares nothing.
+    bare = preflight.FlagSupport(supported=frozenset({"--effort"}), help_parsed=True)
+    assert not preflight.is_declared("--effort", bare)
+
+
+def _write_cli(path, body: str) -> None:
+    path.write_text(body)
+    path.chmod(0o755)
+
+
+def test_replacing_the_executable_drops_the_cache_before_the_ttl(tmp_path, monkeypatch):
+    """A CLI swapped in place, upgrade or downgrade, is probed again on the next call: a
+    flag chosen from the old help would be sent to a binary that never had it."""
+    exe = tmp_path / "fakecli"
+    _write_cli(exe, "#!/bin/sh\n# one\n")
+    calls = _stub_run(monkeypatch, stdout=CLAP_HELP)
+    probe = _probe(help_argv=(str(exe), "--help"), cache_ttl_seconds=3600.0)
+    assert preflight.is_declared("--effort", probe.flag_support())
+    probe.flag_support()
+    assert len(calls) == 1, "control: an unchanged executable is served from the cache"
+    # Downgrade: a different file at the same path, whose help declares no --effort.
+    exe.unlink()
+    _write_cli(exe, "#!/bin/sh\n# two, and longer\n")
+    _stub_run(monkeypatch, stdout=HELP_TEXT)
+    downgraded = probe.flag_support()
+    assert not preflight.is_declared("--effort", downgraded)
+    assert preflight.is_declared("--model", downgraded)
+    # A symlink retargeted to another install is a change too.
+    other = tmp_path / "other"
+    _write_cli(other, "#!/bin/sh\n# three\n")
+    link = tmp_path / "linked"
+    link.symlink_to(exe)
+    linked = _probe(help_argv=(str(link), "--help"), cache_ttl_seconds=3600.0)
+    calls = _stub_run(monkeypatch, stdout=HELP_TEXT)
+    linked.flag_support()
+    link.unlink()
+    link.symlink_to(other)
+    linked.flag_support()
+    assert len(calls) == 2
+
+
+def test_an_executable_that_cannot_be_found_still_caches_by_ttl(monkeypatch):
+    calls = _stub_run(monkeypatch, stdout=HELP_TEXT)
+    probe = _probe(help_argv=("/nonexistent/fakecli", "--help"))
+    probe.flag_support()
+    probe.flag_support()
+    assert len(calls) == 1
+
+
+def test_a_resolver_names_the_executable_on_every_probe(tmp_path, monkeypatch):
+    """A backend that looks its CLI up afresh for each run probes whatever that lookup
+    returns now, and a change of answer drops the cache."""
+    first, second = tmp_path / "b" / "fakecli", tmp_path / "a" / "fakecli"
+    for exe in (first, second):
+        exe.parent.mkdir()
+        _write_cli(exe, f"#!/bin/sh\n# {exe.parent.name}\n")
+    chosen = [str(first)]
+    probe = _probe(
+        help_argv=(str(first), "exec", "--help"),
+        binary=lambda: chosen[0],
+        cache_ttl_seconds=3600.0,
+    )
+    calls = _stub_run(monkeypatch, stdout=CLAP_HELP)
+    assert preflight.is_declared("--effort", probe.flag_support())
+    probe.flag_support()
+    assert calls == [[str(first), "exec", "--help"]]
+    # An older install now wins the lookup: it is the one probed, at once.
+    chosen[0] = str(second)
+    calls = _stub_run(monkeypatch, stdout=HELP_TEXT)
+    assert not preflight.is_declared("--effort", probe.flag_support())
+    assert calls == [[str(second), "exec", "--help"]]
+    # Control: with no resolver the probe stays on the path it was given.
+    fixed = _probe(help_argv=(str(first), "--help"), cache_ttl_seconds=3600.0)
+    calls = _stub_run(monkeypatch, stdout=HELP_TEXT)
+    fixed.flag_support()
+    fixed.flag_support()
+    assert calls == [[str(first), "--help"]]

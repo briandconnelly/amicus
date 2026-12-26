@@ -28,6 +28,19 @@ per-change, as its own lead says.
 
 ### Changed
 
+- The codex backend sends a reasoning effort as `--effort=<value>` where the installed codex's
+  `exec --help` declares that flag (0.180 and later), and as `-c model_reasoning_effort`, as
+  before, everywhere else, including when the help could not be read. On 0.180 a run whose
+  help was read no longer draws codex's deprecation warning for the key. The help is cached
+  for five minutes, and is now read again at once when the executable itself is replaced or a
+  different `codex` wins the PATH lookup, so a run is never sent a flag chosen from another
+  binary's help. An empty `reasoning_effort` on a
+  codex call, which every supported codex refused at startup, is now refused before any
+  model-bearing codex run is started, as `invalid_reasoning_effort`.
+  `scripts/check_backend_compat.py compare` gains a probe that sends the pins on the carriers
+  amicus selects from each binary's own help. On 0.180.0 the backend rejected an unknown
+  effort with the same message on both carriers, and amicus reported it as
+  `invalid_reasoning_effort` (#803).
 - **Surface:** `amicus_job_result`, `amicus_job_consume_result` and `amicus_job_export_diff`
   now publish `meta` as a required field of a delivered success, pointing at
   `amicus://result-meta` as every paid tool's own schema does. Every success already carried
@@ -77,8 +90,9 @@ per-change, as its own lead says.
 - codex-cli 0.180 is a supported version, so `amicus_backends` no longer warns on it. 0.180
   gives reasoning effort a dedicated `--effort` flag and prints a deprecation warning on stderr
   when it arrives as the `-c model_reasoning_effort` override amicus sends, which every older
-  supported version requires; the override still sets the effort, and amicus keeps sending
-  it. That warning lands ahead of any config error, so amicus now reads past it: on a run
+  supported version requires; the override still sets the effort, and amicus sends it
+  wherever it cannot show the installed codex declares the flag (the entry under Changed
+  says when it sends the flag). That warning lands ahead of any config error, so amicus now reads past it: on a run
   with a reasoning effort, a `-c` value codex refuses is still attributed, as
   `extra_args_rejected` when it came from `AMICUS_CODEX_EXTRA_ARGS` and as
   `cli_contract_changed` when it is one of amicus's own pins, rather than reported as a bare

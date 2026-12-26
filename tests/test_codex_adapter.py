@@ -88,9 +88,47 @@ async def test_prepare_applies_isolation_and_env_defaults(pinned_codex_bin):
     async with backend.prepare(_req()) as p:
         assert p.argv[p.argv.index("--model") + 1] == "gpt-5.5"
         assert 'model_reasoning_effort="low"' in p.argv and "--ignore-user-config" in p.argv
-    async with backend.prepare(_req(model="other", reasoning_effort="", isolation="inherit")) as p:
+    async with backend.prepare(
+        _req(model="other", reasoning_effort="high", isolation="inherit")
+    ) as p:
         assert p.argv[p.argv.index("--model") + 1] == "other"
-        assert 'model_reasoning_effort=""' in p.argv and "--ignore-user-config" not in p.argv
+        assert 'model_reasoning_effort="high"' in p.argv and "--ignore-user-config" not in p.argv
+
+
+async def test_an_explicit_empty_effort_is_refused_before_anything_is_spawned(pinned_codex_bin):
+    """#803: every supported codex refuses an empty effort at startup, by either carrier, so
+    amicus refuses it first. It stays the caller's value: no configured default replaces it."""
+    for flags in (cf.ALL_FLAGS, cf.WITH_EFFORT_FLAG, cf.UNKNOWN):
+        _, backend = cf.make_backend({"AMICUS_CODEX_REASONING_EFFORT": "low"}, flags=flags)
+        refused = backend.validate_request(_req(reasoning_effort=""))
+        assert refused is not None and refused.code == "invalid_reasoning_effort"
+        assert refused.details == {"field": "reasoning_effort"}
+        with pytest.raises(ValueError, match="reasoning_effort is empty"):
+            async with backend.prepare(_req(reasoning_effort="")):
+                pass
+        # Control: omitting it takes the configured default, and a blank one is still a value.
+        assert backend.validate_request(_req()) is None
+        assert backend.validate_request(_req(reasoning_effort=" ")) is None
+    # An empty configured default is no default at all, not an empty effort.
+    _, backend = cf.make_backend({"AMICUS_CODEX_REASONING_EFFORT": ""})
+    assert backend.validate_request(_req()) is None
+
+
+@pytest.mark.parametrize(
+    ("flags", "flag_form"),
+    [(cf.WITH_EFFORT_FLAG, True), (cf.ALL_FLAGS, False), (cf.UNKNOWN, False)],
+)
+async def test_prepare_sends_the_effort_by_the_carrier_the_installed_codex_declares(
+    pinned_codex_bin, flags, flag_form
+):
+    _, backend = cf.make_backend(flags=flags)
+    async with backend.prepare(_req(reasoning_effort="high")) as p:
+        by_flag = [t for t in p.argv if t.startswith(contract.EFFORT_FLAG)]
+        by_key = [t for t in p.argv if t.startswith(contract.MODEL_REASONING_EFFORT_CONFIG_KEY)]
+        assert by_flag == (["--effort=high"] if flag_form else [])
+        assert by_key == ([] if flag_form else ['model_reasoning_effort="high"'])
+        # Either way the effort was sent, so it is never reported as dropped.
+        assert p.dropped_flags == ()
 
 
 async def test_prepare_folds_instructions_and_fails_closed(pinned_codex_bin):

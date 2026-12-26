@@ -59,7 +59,9 @@ def build_exec_command(
     """The `codex exec` invocation; the prompt rides stdin (trailing `-`). Returns
     (argv, dropped_help_gated_flags). Plugin-owned tokens precede operator extra args;
     The approval pin is a `-c` override on every run, so `--strict-config` rides on every
-    run too."""
+    run too. A reasoning effort is always sent, by the flag where `flag_support` shows the
+    installed codex declares it and by its `-c` key otherwise, so it is never among the
+    dropped flags."""
     tokens = [codex_bin, *contract.EXEC_SUBCOMMAND, "--json", "--sandbox", sandbox, "--cd", cwd]
     tokens += ["--output-last-message", output_last_message_path, "--ephemeral"]
     for feature in contract.MODEL_RUN_DISABLED_FEATURES:
@@ -78,14 +80,8 @@ def build_exec_command(
         tokens += ["--output-schema", output_schema_path]
     if model:
         tokens += [contract.MODEL_FLAG, model]
-    # TOML-string-encoded (JSON string syntax is valid TOML); ensure_ascii=False keeps astral
-    # characters scalar. An explicit "" is the caller's value and is sent.
     if reasoning_effort is not None:
-        tokens += [
-            "-c",
-            f"{contract.MODEL_REASONING_EFFORT_CONFIG_KEY}="
-            f"{json.dumps(reasoning_effort, ensure_ascii=False)}",
-        ]
+        tokens += effort_tokens(reasoning_effort, flag_support)
     if developer_instructions is not None:
         tokens += [
             "-c",
@@ -101,10 +97,28 @@ def build_exec_command(
     return cmd, dropped
 
 
+def effort_tokens(reasoning_effort: str, flag_support: FlagSupport) -> list[str]:
+    """The argv tokens that carry a reasoning effort: codex 0.180's `--effort`, as one
+    attached token, where the help was read and declares it, else the `-c` key every
+    supported minor reads (#803)."""
+    if preflight.is_declared(contract.EFFORT_FLAG, flag_support):
+        return [f"{contract.EFFORT_FLAG}={reasoning_effort}"]
+    # TOML-string-encoded (JSON string syntax is valid TOML); ensure_ascii=False keeps astral
+    # characters scalar.
+    return [
+        "-c",
+        f"{contract.MODEL_REASONING_EFFORT_CONFIG_KEY}="
+        f"{json.dumps(reasoning_effort, ensure_ascii=False)}",
+    ]
+
+
 def plugin_config_keys_for(
     *, sandbox: str, reasoning_effort: str | None, developer_instructions: str | None
 ) -> frozenset[str]:
-    """The `-c` KEYS build_exec_command emits for a run of this shape."""
+    """The config KEYS amicus sets for a run of this shape: by `-c`, or for the effort by
+    the flag that replaces its key where codex has one. Which carrier a run used is not
+    needed to attribute a rejection: the operator cannot set any of these keys, and a value
+    in the user's own file is told apart by the value codex names."""
     keys: set[str] = {contract.APPROVAL_POLICY_CONFIG_KEY}
     if sandbox == contract.SANDBOX_WORKSPACE_WRITE:
         keys.add(contract.WORKSPACE_WRITE_NETWORK_ACCESS_CONFIG_KEY)
@@ -542,12 +556,18 @@ def classify_failure(
     retired = contract.parse_unsupported_config_setting(run.stderr)
     if retired is not None:
         owned = plugin_config_keys
-        if retired.key == contract.APPROVAL_POLICY_CONFIG_KEY and retired.value.strip(
-            '"'
-        ) != contract.APPROVAL_POLICY_PINNED_VALUE.strip('"'):
+        named = retired.value.strip('"')
+        if (
+            retired.key == contract.APPROVAL_POLICY_CONFIG_KEY
+            and named != contract.APPROVAL_POLICY_PINNED_VALUE.strip('"')
+        ):
             # amicus sends approval_policy on every run, but only ever as "never": a retired
             # value codex names is some other layer's, such as the user's own config (#650).
             owned = owned - {contract.APPROVAL_POLICY_CONFIG_KEY}
+        if retired.key == contract.MODEL_REASONING_EFFORT_CONFIG_KEY and named != reasoning_effort:
+            # The same for the effort, whichever carrier took it (#803): a retired value
+            # that is not the one this run asked for is the user's own config's.
+            owned = owned - {contract.MODEL_REASONING_EFFORT_CONFIG_KEY}
         return _config_value_failure(
             retired.key,
             what_is_wrong=(
@@ -580,6 +600,15 @@ def classify_failure(
             extra=extra_args,
             plugin_config_keys=plugin_config_keys,
         )
+    if reasoning_effort is not None and contract.is_effort_flag_value_rejection(run.stderr):
+        # clap names the flag, which only amicus sends, so the value is the caller's. Before
+        # the auth matcher, which reads the whole text: clap quotes the value, and a value
+        # can spell anything, `unauthorized` included.
+        return ClassifiedFailure(
+            code="invalid_reasoning_effort",
+            detail="codex rejected the requested reasoning_effort before starting a run.",
+            details={"field": "reasoning_effort"},
+        )
     if contract.is_auth_failure(run.stderr, diagnostics, event_error):
         return ClassifiedFailure(code="codex_auth_required", detail="codex is not authenticated.")
     if contract.is_contract_drift(run.stderr, diagnostics, event_error):
@@ -597,7 +626,7 @@ def classify_failure(
                 ),
                 details={"field": "reasoning_effort"},
             )
-        plugin_owns_dash_c = reasoning_effort is not None or bool(plugin_config_keys)
+        plugin_owns_dash_c = bool(plugin_config_keys)
         if matched is not None and not (plugin_owns_dash_c and set(matched) <= {"-c"}):
             return _extra_args_rejected(matched)
         return _contract_changed()
