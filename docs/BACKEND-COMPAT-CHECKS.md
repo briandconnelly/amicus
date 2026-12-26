@@ -49,7 +49,7 @@ Every row is in `src/amicus/backends/codex/contract.py` unless it names another 
 | `REASONING_EFFORT_REJECTION_MARKERS` and `is_effort_flag_value_rejection` | a rejected effort is reported as contract drift | Keep | wrong repair: `invalid_reasoning_effort` names the argument to fix |
 | The disclosure strings (`READ_SCOPE_FACT`, `WORKSPACE_WRITE_SCOPE_FACT`, `SKILLS_DISCOVERY_FACT`, `MEMORIES_FACT`, `WEB_SEARCH_FACT`, `APPROVAL_POLICY_FACT`) | `amicus_backends` states something the CLI no longer does | Keep | exposure: the disclosure is what a caller consents on |
 | `SUPPORTED_VERSIONS` | a version nobody checked carries no warning | Keep | it is advisory and never blocks, but it is the only record that the rows above were re-read for a minor |
-| `parse_usage_limit_reset` and its date, clock and zone grammar | the reset time is not echoed | Diagnostic, chosen to relax (#821) | the code, `inspect_and_retry` and the absence of a `retry_after_ms` are the same with or without a time read; what differs is the message, `details.reason` and the repair's prose, which without a time say the delay is unknown |
+| `parse_usage_limit_reset` and its date, clock and zone grammar | the reset time is not echoed | Diagnostic, relaxed (#821) | the code, `inspect_and_retry` and the absence of a `retry_after_ms` are the same with or without a time read; what differs is the message, `details.reason` and the repair's prose, which without a time say the delay is unknown; the parser is kept as it is and its wording is no longer reconciled on an upgrade |
 | `KNOWN_MODEL_SLUGS` as the fallback model listing, with its dated provenance comment | `amicus_models` lists a stale set when codex's own cache is unreadable | Diagnostic, chosen to relax (#822) | the listing is advisory and marked `source: "static"`, and a slug it lacks is still accepted on a call |
 | The served catalog's `default_reasoning_level` and `supported_reasoning_levels` shapes (`models.py`) | a model's efforts are listed as unknown | Diagnostic | the parser degrades to `None` and the backend validates the real value; kept because the degradation is silent, and observed on each upgrade while the served catalog is read, which #822 has to account for |
 | The switch-models advice added by `is_model_at_capacity` | the advice is not added | Diagnostic | once the phrase is recognised as a rate limit, which the keep row above covers, the advice changes only the repair's prose; it rides the same pattern, so there is nothing separate to relax |
@@ -76,7 +76,7 @@ The steps are those of [`UPGRADING-CODEX.md`](UPGRADING-CODEX.md), and [`CODEX-C
 | 3. Notes and source: flag meaning, sandbox values and the `SandboxWorkspaceWrite` struct | a flag that kept its name and changed its guarantee, or a new widening key that arrives unpinned | Keep | yes |
 | 3. Notes and source: implicit context | what codex loads with no flag at all | Keep | yes |
 | 3. Notes and source: structured output, event and result surface | the answer and its metadata | Keep | yes for the answer; a lost usage field is diagnostic and is recorded in `CHANGELOG.md` |
-| 3. Notes and source: failure classification | auth, capacity and rate-limit wording | Keep, except the reset time | yes for detection; the reset-time wording is the part #821 would stop tracking |
+| 3. Notes and source: failure classification | auth, capacity and rate-limit wording | Keep, except the reset time | yes for detection and for a relative delay; the reset-time wording is no longer tracked (#821) |
 | 3. Notes and source: new capabilities | nothing shipped: it is a scan for what a later change might adopt | Diagnostic | it gates nothing in the support PR; kept because it costs one read of `--help` and is where a new carrier would first show |
 | 3. Notes and source: carriers | the rule-18 exemption for the argv token | Keep | yes, and again before every release |
 | 3. By hand, zero-spend, on every new minor: the managed-requirements cases with the unpinned run as the positive control, the `app-server --print-startup-config` flag, JSON path and `never` spelling, and the config-load failure shape (`sandbox_mode = "yolo"` in a scratch `config.toml`) | whether a requirements pin is still read and refused as `feature_pin_overridden` or `approval_pin_overridden`, and whether an unloadable config is still refused as `user_config_rejected` | Keep | yes, whatever the notes say: `compare` covers none of them |
@@ -131,12 +131,14 @@ Their contracts are classified here by section rather than by line, because noth
 ## What was chosen to relax
 
 Two items, each with its own issue.
-Neither is relaxed by this page.
+Neither was relaxed by this page: each is relaxed by the change that resolves its issue, and is marked relaxed below once that change has landed.
 
-**The usage-limit reset time (#821).**
+**The usage-limit reset time (#821), relaxed.**
 `parse_usage_limit_reset` reads a clock time out of codex's usage-limit message.
 A miss changes the error's message, its `details.reason` and the prose of its repair, and leaves its code, its `inspect_and_retry` step and the absence of an automatic delay as they are.
-Once resolved, a new codex release no longer requires re-observing the reset phrase, or changing the grammar when its date, clock or zone format moves.
+The decision is to keep the parser exactly as it is and to stop reconciling its wording, rather than to reduce the grammar: the grammar costs nothing while it reads what codex prints, and cutting it would only lose the zone and seconds forms it already tolerates.
+A new codex release no longer requires re-observing the reset phrase, or changing the grammar when its date, clock or zone format moves; `UPGRADING-CODEX.md`'s "Failure classification" step says so.
+A phrase the grammar does not read is held to the same code and repair by `test_a_usage_limit_whose_reset_phrase_is_not_read_keeps_its_code_and_repair` in `tests/test_codex_cli.py`, and at the wire by the `try again at noon.` case of `test_usage_limit_retry_guidance_reaches_wire` in `tests/test_codex_adapter.py`.
 `is_usage_limit`, which decides that the failure is a plan limit at all, and `parse_retry_after_ms`, which reads a relative delay, are not part of this and stay in the keep class.
 
 **The fallback model listing and the served-catalog log (#822).**
