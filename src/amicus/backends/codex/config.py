@@ -35,7 +35,8 @@ ENV = EnvNamespace(
             f"{PREFIX}EXTRA_ARGS",
             "Operator-only extra global codex options (-c/--config, -p/--profile, "
             "--enable/--disable, and --service-tier, --verbosity, --reasoning-summary, which "
-            "need codex 0.180+) added to every paid run; allowlisted, never echoed.",
+            "need codex 0.180+) added to every paid run; allowlisted, never echoed. An invalid "
+            "value refuses every codex run.",
             None,
             removed=(f"{_RETIRED}EXTRA_ARGS",),
         ),

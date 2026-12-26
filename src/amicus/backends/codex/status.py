@@ -29,7 +29,10 @@ class CodexStatus:
     def probe(self) -> StatusReport:
         warnings: list[str] = [*self._config.errors, *self._config.warnings]
         if not self._config.extra_args.valid:
-            warnings.append(f"AMICUS_CODEX_EXTRA_ARGS is invalid: {self._config.extra_args.error}.")
+            warnings.append(
+                f"AMICUS_CODEX_EXTRA_ARGS is invalid: {self._config.extra_args.error}. Every "
+                "codex run is refused until it is fixed."
+            )
         if self._config.home_error is not None:
             warnings.append(self._config.home_error)
         override_error = self._binary.override_error()

@@ -439,6 +439,31 @@ async def test_a_dry_run_reports_the_probe_refusal(make_app, tmp_path, probe_env
     assert _exec_lines(tmp_path) == []
 
 
+async def test_invalid_extra_args_reach_no_codex_process(make_app, tmp_path, probe_env):
+    """#811, end to end: refused by the paid call and its dry run, before the probe or exec."""
+    from amicus.tools.discovery import TOOL_DETAILS
+
+    probe_env.setenv("AMICUS_CODEX_EXTRA_ARGS", "--sandbox danger-full-access -p work")
+    app = make_app()
+    result = await _consult(app, tmp_path)
+    async with Client(app) as c:
+        preview = await c.call_tool(
+            "amicus_consult_dry_run",
+            {"backend": "codex", "question": "why?", "workspace_root": str(tmp_path)},
+            raise_on_error=False,
+        )
+    for tool, got in (("amicus_consult", result), ("amicus_consult_dry_run", preview)):
+        assert got.is_error, tool
+        error = got.structured_content["error"]
+        assert error["code"] == "extra_args_rejected"
+        assert error["backend"] == "codex"
+        assert "--sandbox" in error["message"]
+        assert error["code"] in TOOL_DETAILS[tool]["error_codes"]
+    assert _exec_lines(tmp_path) == []
+    assert not (tmp_path / "probe.jsonl").exists()
+    assert not (tmp_path / "prompt.txt").exists()
+
+
 def test_sync_validation_spawns_no_probe(tmp_path, fake_codex, probe_env):
     # The probe moved to validate_request_async (#713): the sync half is local-only, so
     # a caller on the event loop can never block on a subprocess there.

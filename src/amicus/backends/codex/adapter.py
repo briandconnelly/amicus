@@ -94,6 +94,25 @@ class CodexBackend:
                     ),
                 ),
             )
+        extra_args = self._config.extra_args
+        if not extra_args.valid:
+            # Refused rather than run without them (#811): an invalid value yields no tokens
+            # at all, so one bad entry would silently drop every other, such as a profile.
+            return ClassifiedFailure(
+                code="extra_args_rejected",
+                detail=(
+                    f"AMICUS_CODEX_EXTRA_ARGS is invalid: {extra_args.error}. amicus will not "
+                    "run codex without the arguments you configured. No model call was made."
+                ),
+                repair=RepairHint(
+                    next_step="correct_config",
+                    alternative=(
+                        "Fix or remove the offending entry in AMICUS_CODEX_EXTRA_ARGS in the "
+                        "environment the amicus server starts with, restart the server, then "
+                        "rerun amicus_backends."
+                    ),
+                ),
+            )
         effort = self._effort(request)
         if effort == "":
             # Every supported codex refuses an empty effort at startup, on either carrier

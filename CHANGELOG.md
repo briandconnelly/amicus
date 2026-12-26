@@ -81,7 +81,12 @@ per-change, as its own lead says.
 - **Surface:** `amicus://params` gains a `cursor` contract for `amicus_job_list`: a cursor
   never expires by itself, a walk is best-effort and not a snapshot, omitting `cursor`
   restarts it, and the cursor is unsigned (ADR 0042). Paging itself is unchanged.
-- The fingerprint moves to `amicus/0.1/schema-108`.
+- **Breaking:** for a deployment whose `AMICUS_CODEX_EXTRA_ARGS` is invalid, every codex run is
+  now refused before spending as `extra_args_rejected`, naming the variable and what is wrong
+  with it but no value. Until now one bad entry dropped every argument in the variable, and the
+  run spent quota without them, with only a warning on `amicus_backends`. The dry-run tools
+  report the same refusal, and their `error_codes` rows on `amicus_capabilities` list it (#811).
+- The fingerprint moves to `amicus/0.1/schema-109`.
 - pi 1.12 is a supported version, so `amicus_backends` no longer warns on it unless
   `AMICUS_PI_SUPPORTED_VERSIONS` is set to a list without it.
   `docs/pi-help/1.12.0/` records its `--help`, which is unchanged from 1.11.0. The live suite
