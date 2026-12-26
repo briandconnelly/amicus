@@ -176,6 +176,8 @@ def test_extra_args_allowlist_and_descriptors():
         ("--effort=high", "AMICUS_CODEX_REASONING_EFFORT"),
         ("--model gpt-5.5", "reserved"),
         ("-m gpt-5.5", "AMICUS_CODEX_MODEL"),
+        ("-m=gpt-5.5", "-m is reserved"),
+        ("-m=", "AMICUS_CODEX_MODEL"),
         ("--web-search live", "unsupported argument: --web-search"),
         ("--read-memories x", "unsupported argument"),
         ("--no-read-memories", "unsupported argument"),

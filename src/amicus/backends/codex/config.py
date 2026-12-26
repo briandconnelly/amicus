@@ -280,16 +280,18 @@ def _config_key_denial(normalized: str, key: str) -> str | None:
     return None
 
 
-def _unsupported_argument(flag: str, tok: str) -> str:
-    reserved = _RESERVED_META_FLAGS.get(flag)
+def _unsupported_argument(tok: str) -> str:
+    # By the text before `=`: only a `--flag=value` is split upstream, so `-m=x` arrives whole.
+    name = tok.split("=", 1)[0]
+    reserved = _RESERVED_META_FLAGS.get(name)
     if reserved is not None:
         meta_field, env_var, param = reserved
         return (
-            f"{flag} is reserved — it would contradict the provenance reported in result "
+            f"{name} is reserved — it would contradict the provenance reported in result "
             f"envelopes ({meta_field}); set {env_var} or the per-call {param} parameter instead"
         )
     # Never the text after `=`: an attached value is the operator's, and may be secret.
-    return f"unsupported argument: {_safe_token(tok.split('=', 1)[0])}"
+    return f"unsupported argument: {_safe_token(name)}"
 
 
 def _setting_flag_refusal(flag: str, value: str, seen: list[str]) -> str | None:
@@ -343,7 +345,7 @@ def _parse_extra_arg_tokens(raw: str) -> ExtraArgs:
             flag = tok
         kind = _flag_kind(flag)
         if kind is None:
-            return ExtraArgs(configured=True, error=_unsupported_argument(flag, tok))
+            return ExtraArgs(configured=True, error=_unsupported_argument(tok))
         if not attached:
             if i + 1 >= len(toks):
                 return ExtraArgs(configured=True, error=f"{flag} requires a value")
