@@ -118,9 +118,9 @@ _PLUGIN_OWNED_FEATURE_REASONS: dict[str, str] = {
         "operator override cannot re-enable it"
     ),
     contract.MEMORIES_FEATURE: (
-        "amicus disables codex's saved memories on every model-bearing run so a run takes "
-        "in no context from earlier sessions that the caller neither supplied nor can see; "
-        "an operator override cannot re-enable them"
+        "amicus disables codex's memories feature on every model-bearing run so codex "
+        "loads no saved memories from earlier sessions into it; an operator override "
+        "cannot re-enable the feature"
     ),
 }
 _FEATURES_NAMESPACE = "features"
@@ -234,9 +234,8 @@ def _config_key_denial(normalized: str, key: str) -> str | None:
         f"{contract.WEB_SEARCH_CONFIG_KEY}."
     ):
         return (
-            f"config key '{shown}' is refused: amicus turns codex's built-in web search off "
-            "on every model-bearing run, so a run sends nothing to a search provider and "
-            "takes in no web content; an operator override cannot turn it back on"
+            f"config key '{shown}' is refused: amicus sets codex's built-in web search to "
+            "disabled on every model-bearing run; an operator override cannot change it"
         )
     if normalized == "developer_instructions":
         return (

@@ -221,7 +221,9 @@ They guard the case `--strict-config` cannot see: a key that keeps its name whil
   Neither is a tool the wire capture's controls can see removed in a scratch home, so check them by hand when the release notes touch memories, web search or the `-c` legacy list: point a run built by `cli.build_exec_command` at a loopback fake Responses server, as `scripts/capture_codex_wire_tools.py` does, and read the request body.
   For memories, enable the feature in the scratch `config.toml`, put a marker string in `$CODEX_HOME/memories/memory_summary.md`, and confirm the body carries the marker without `--disable memories` (the positive control) and not with it.
   For web search, use a model slug with no catalog metadata, whose request carries a top-level `web_search` tool by default, and confirm the tool is absent with the pin while `web_search = "live"` in `config.toml`, the same in a profile file, `tools.web_search = true`, and `--enable` of each `web_search*` feature are each set.
-  On 0.152.0, 0.179.0 and 0.180.0 all of that held on both carriers, and on 0.180.0 the flag also beat a later `-c web_search="live"`.
+  On 0.152.0, 0.179.0 and 0.180.0 all of that held with the `-c` key, and on 0.180.0, the only one of the three with the flag, with `--web-search=disabled` too, which there also beat a later `-c web_search="live"`.
+  A user's own invalid `web_search` or `features.memories` value is reported in the file form, by file and line, on all three, so the override form naming `web_search` can only be amicus's pin.
+  Whether managed requirements can force either on was not probed: the requirements read looks only at approval policies.
   The key does not beat a later `-c` of the same key, which is why `AMICUS_CODEX_EXTRA_ARGS` refuses it.
   What a catalog model in code mode is offered inside its `exec` tool was not read, and a model that needs a login to list was not captured.
 - **Reasoning effort.**

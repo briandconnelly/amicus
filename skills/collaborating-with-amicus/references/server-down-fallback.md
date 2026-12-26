@@ -93,11 +93,12 @@ then.
 are sent only under a non-default isolation, and `--skip-git-repo-check` conditionally, so this
 command is deliberately stricter than the default paid path, not a reproduction of it.
 
-`--disable sleep_tool` is spend hygiene rather than a guarantee — it removes a native sleep whose
-single call can last up to 12 hours, and no server deadline bounds this route. `--disable goals` is
+`--disable sleep_tool` is spend hygiene, not a guarantee: it removes a native sleep of up to
+12 hours, and no server deadline bounds this route. `--disable goals` is
 the same: it removes codex's goal tools, whose active goal can start another turn after the
 answer. `--disable memories` and the `web_search`
-pin keep saved memories and built-in web search out.
+pin, added since and accepted on 0.180.0 but not run end to end, turn off memory loading and
+built-in web search.
 
 **Verification status of this command.** Every flag was checked against `codex exec --help` on
 codex-cli 0.174.0 with a negative control, and the full command was run end to end once on that

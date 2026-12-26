@@ -29,7 +29,7 @@ per-change, as its own lead says.
 ### Changed
 
 - **Breaking for a deployment that relied on either:** every codex run now disables codex's
-  saved memories (`--disable memories`) and turns its built-in web search off
+  memories feature (`--disable memories`) and sets its built-in web search to disabled
   (`--web-search=disabled` where the installed codex declares that flag, `-c
   web_search="disabled"` elsewhere). Until now a run read saved memories where the user's
   Codex config enabled them, and could be offered a search tool, with live web access where the
@@ -39,7 +39,8 @@ per-change, as its own lead says.
   backend's implicit context and egress. On codex-cli 0.152.0, 0.179.0 and 0.180.0, a
   zero-spend capture of the request a run sends showed no memory text and no search tool with
   the pins, against each of those ways of enabling them; what a code-mode model is offered
-  inside its `exec` tool was not read (#805).
+  inside its `exec` tool was not read, and whether managed requirements can force either on
+  was not probed. The memory files themselves stay readable like any other file (#805).
 - The codex backend sends a reasoning effort as `--effort=<value>` where the installed codex's
   `exec --help` declares that flag (0.180 and later), and as `-c model_reasoning_effort`, as
   before, everywhere else, including when the help could not be read. On 0.180 a run whose

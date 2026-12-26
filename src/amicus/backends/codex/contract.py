@@ -135,15 +135,16 @@ SKILL_BODY_FACT = (
 )
 SKILLS_DISCOVERY_FACT_FULL = f"{SKILLS_DISCOVERY_FACT} {SKILLS_ISOLATION_NOTE}"
 MEMORIES_FACT = (
-    "amicus disables Codex's saved memories on every run, so a run reads none even where "
-    "your Codex config enables them."
+    "amicus disables Codex's memories feature on every run, so Codex does not load saved "
+    "memories into a run even where your Codex config enables them; the memory files stay "
+    "readable like any other file."
 )
 IMPLICIT_CONTEXT_DISCLOSURE = f"{SKILLS_DISCOVERY_FACT_FULL} {SKILL_BODY_FACT} {MEMORIES_FACT}"
 
 # --- Built-in web search (pinned off, #805) ---------------------------------------------
 WEB_SEARCH_FACT = (
-    "amicus turns Codex's built-in web search off on every run, whatever your Codex config "
-    "or AMICUS_CODEX_EXTRA_ARGS says."
+    "amicus sets Codex's built-in web search to disabled on every run, over your Codex "
+    "config and AMICUS_CODEX_EXTRA_ARGS; that covers the built-in search tool only."
 )
 
 # --- Read scope: the sandbox bounds writes, not reads ------------------------------
