@@ -754,6 +754,7 @@
           "user_config_rejected",
           "approval_pin_overridden",
           "feature_pin_overridden",
+          "cli_contract_changed",
           "model_denied",
           "model_policy_invalid",
           "api_key_missing",
@@ -805,6 +806,7 @@
           "user_config_rejected",
           "approval_pin_overridden",
           "feature_pin_overridden",
+          "cli_contract_changed",
           "model_denied",
           "model_policy_invalid",
           "api_key_missing",
@@ -853,6 +855,7 @@
           "user_config_rejected",
           "approval_pin_overridden",
           "feature_pin_overridden",
+          "cli_contract_changed",
           "model_denied",
           "model_policy_invalid",
           "internal_error"
@@ -1921,7 +1924,7 @@
                 "type": "integer"
               },
               "fingerprint": {
-                "default": "amicus/0.1/schema-111",
+                "default": "amicus/0.1/schema-112",
                 "title": "Fingerprint",
                 "type": "string"
               },
@@ -5039,7 +5042,7 @@
             "type": "integer"
           },
           "fingerprint": {
-            "default": "amicus/0.1/schema-111",
+            "default": "amicus/0.1/schema-112",
             "title": "Fingerprint",
             "type": "string"
           },
