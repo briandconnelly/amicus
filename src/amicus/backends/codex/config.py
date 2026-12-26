@@ -314,7 +314,13 @@ def _unsupported_argument(tok: str) -> str:
             f"{name} is reserved — it would contradict the provenance reported in result "
             f"envelopes ({meta_field}); set {env_var} or the per-call {param} parameter instead"
         )
-    # Never the text after `=`: an attached value is the operator's, and may be secret.
+    # Never a value: text with no leading `-` is usually one an unquoted space cut loose, and
+    # a short flag can have its value attached. The refusal reaches callers (#811).
+    if not name.startswith("-"):
+        return "unsupported argument that is not a flag (withheld; check the quoting)"
+    if not name.startswith("--"):
+        name = name[:2]
+    # Nor the text after `=`: an attached value is the operator's, and may be secret.
     return f"unsupported argument: {_safe_token(name)}"
 
 

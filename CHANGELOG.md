@@ -85,7 +85,9 @@ per-change, as its own lead says.
   now refused before spending as `extra_args_rejected`, naming the variable and what is wrong
   with it but no value. Until now one bad entry dropped every argument in the variable, and the
   run spent quota without them, with only a warning on `amicus_backends`. The dry-run tools
-  report the same refusal, and their `error_codes` rows on `amicus_capabilities` list it (#811).
+  report the same refusal, and their `error_codes` rows on `amicus_capabilities` list it. The
+  message no longer repeats a stray word that is not a flag, or text attached to a short flag,
+  since either can be a value (#811).
 - The fingerprint moves to `amicus/0.1/schema-109`.
 - pi 1.12 is a supported version, so `amicus_backends` no longer warns on it unless
   `AMICUS_PI_SUPPORTED_VERSIONS` is set to a list without it.
