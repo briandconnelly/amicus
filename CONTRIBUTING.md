@@ -47,6 +47,7 @@ everyone working in the repository.
 | Which checks each supported codex CLI version received | [`docs/CODEX-CLI-VERSIONS.md`](docs/CODEX-CLI-VERSIONS.md) |
 | Why each raise of the `tools/list` discovery budget was made | [`docs/DISCOVERY-BUDGET.md`](docs/DISCOVERY-BUDGET.md) |
 | The timings and superseded designs behind the redaction bounds | [`docs/REDACTION-BENCHMARKS.md`](docs/REDACTION-BENCHMARKS.md) |
+| Which backend CLI checks guard authority, exposure, spend or result integrity, and which are diagnostic only | [`docs/BACKEND-COMPAT-CHECKS.md`](docs/BACKEND-COMPAT-CHECKS.md) |
 | How new pi, claude, fastmcp and mcp releases become issues | [`docs/WATCHING.md`](docs/WATCHING.md) |
 | How long Claude Code and Codex let one tool call run, and how to re-measure it | [`docs/HOST-TOOL-TIMEOUTS.md`](docs/HOST-TOOL-TIMEOUTS.md) |
 | How a `FINGERPRINT` bump regenerates its test pins | [`scripts/regenerate_fingerprint_pins.py`](scripts/regenerate_fingerprint_pins.py) (its docstring) |
