@@ -57,9 +57,11 @@ def test_the_captures_are_the_ones_the_contract_claims():
         "1.8.0",
         "1.10.0",
         "1.11.0",
+        "1.12.0",
     ]
     assert (
-        frozenset({(1, 5), (1, 6), (1, 7), (1, 8), (1, 10), (1, 11)}) == contract.SUPPORTED_VERSIONS
+        frozenset({(1, 5), (1, 6), (1, 7), (1, 8), (1, 10), (1, 11), (1, 12)})
+        == contract.SUPPORTED_VERSIONS
     )
 
 
