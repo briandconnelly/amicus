@@ -191,6 +191,17 @@ per-change, as its own lead says.
 
 ### Fixed
 
+- **claude:** an Anthropic API account whose usage tier's monthly spend cap is reached is no
+  longer reported as a temporary rate limit. The API answers that with a 429, which amicus
+  classed `claude_rate_limited` with a repair to wait and retry, after Claude Code had
+  already retried it for about three minutes; it is now a non-temporary `nonzero_exit` that
+  carries Claude Code's message and a repair naming the cap. It is read from the
+  `api_error_code` Claude Code 2.1.358 puts on its result, `enforced_spend_limit_reached`,
+  and from the documented start of the API's message where no code arrives, which also covers
+  a spend limit the account set for itself if that arrives as a 429. Observed on
+  2.1.358 against a loopback fake that returned the response Anthropic documents, not on an
+  account at its cap. A 429 without that code or wording is still `claude_rate_limited`. What
+  a claude.ai subscription at its usage limit returns was not observed (#761).
 - A `-c` override in `AMICUS_CODEX_EXTRA_ARGS` that codex refuses before the run starts is
   reported as `extra_args_rejected` naming the key: a value codex does not accept, on every
   supported codex, and a key it does not know, on codex 0.175 and later. The reads amicus

@@ -26,6 +26,7 @@ from amicus.sdk.core import redaction, runtime
 if TYPE_CHECKING:  # pragma: no cover
     from collections.abc import Callable, Mapping
 
+    from amicus.sdk.backend.protocol import Usage
     from amicus.sdk.conventions.preflight import FlagSupport
     from amicus.sdk.core.runtime import CommandRun
 
@@ -54,6 +55,13 @@ PERMISSION_REPAIR = (
     "Use backend_options.access='toolless', or 'readonly' when Claude must read files itself "
     "(the default for amicus_review_changes unless AMICUS_CLAUDE_ACCESS is set); a denied tool "
     "is never granted by amicus."
+)
+SPEND_EXHAUSTED_REASON = "the API account's spend cap is reached"
+SPEND_EXHAUSTED_REPAIR = (
+    "The Anthropic API refused the call because the account's spend cap is reached. It "
+    "answers that with a 429, but no retry window resets it, so do not retry automatically. "
+    "Wait for the cap to reset or raise it in the Claude Console (the detail quotes the "
+    "message), or call another backend."
 )
 DRIFT_DETAIL = (
     "claude rejected a flag or value amicus sent — its CLI contract likely changed for your "
@@ -264,6 +272,20 @@ def _hint(next_step: str, alternative: str, tool: str | None = None) -> RepairHi
     return RepairHint(next_step=next_step, tool=tool, alternative=alternative)
 
 
+def _spend_exhausted_failure(text: str, usage: Usage | None = None) -> ClassifiedFailure:
+    """#761: nonzero_exit, never temporary and with no backoff, carrying claude's own sanitized
+    text. Not a new code, so the published error catalog is unchanged (as pi's #759)."""
+    detail = text.strip()[:_RESULT_ECHO_MAX_CHARS] or "API spend cap reached"
+    return ClassifiedFailure(
+        code="nonzero_exit",
+        detail=f"claude reported an error: {detail}",
+        retryable=False,
+        details={"reason": SPEND_EXHAUSTED_REASON},
+        repair=_hint("correct_config", SPEND_EXHAUSTED_REPAIR),
+        usage=usage,
+    )
+
+
 def classify_envelope(
     env: dict[str, Any],
     *,
@@ -272,7 +294,8 @@ def classify_envelope(
     sanitize: Callable[[str], str] | None,
 ) -> ClassifiedFailure:
     """A zero-exit (or any-exit) FAILURE envelope into the shared taxonomy, in the sibling's
-    order: logged out → invalid key → auth-ish → budget → permission → rate limit → drift →
+    order: logged out → invalid key → auth-ish → budget → permission → a spent API spend cap
+    (#761) → rate limit → drift →
     generic. The result text is model-derived and may carry secrets, so it is sanitized before
     any of it is echoed or matched. Usage the envelope still reports rides along."""
     subtype = str(env.get("subtype") or "").lower()
@@ -319,6 +342,11 @@ def classify_envelope(
             repair=_hint("correct_arguments", PERMISSION_REPAIR),
             usage=usage,
         )
+    # Before rate limit: a spent spend cap also arrives as a 429, and no backoff resets it (#761).
+    if env.get("api_error_code") == contract.SPEND_CAP_ERROR_CODE or contract.is_spend_exhausted(
+        structured
+    ):
+        return _spend_exhausted_failure(result, usage)
     if contract.is_rate_limited(structured):
         return ClassifiedFailure(
             code="claude_rate_limited",
@@ -343,8 +371,8 @@ def classify_failure(
 ) -> ClassifiedFailure:
     """Map a non-success process into the shared taxonomy: binary missing → timeout → a
     failure envelope on stdout (whatever the exit code) → the stderr/stdout blob: logged out →
-    invalid key → budget → rate limit → drift (last, so an auth message is never misread as
-    drift) → nonzero_exit."""
+    invalid key → budget → a spent API spend cap (#761) → rate limit → drift (last, so an auth
+    message is never misread as drift) → nonzero_exit."""
     if run.binary_missing:
         return ClassifiedFailure(code="claude_not_found", detail=NOT_FOUND_DETAIL)
     if run.timed_out:
@@ -378,6 +406,8 @@ def classify_failure(
             details={"field": "backend_options.max_budget_usd"},
             repair=_hint("reduce_input", BUDGET_REPAIR),
         )
+    if contract.is_spend_exhausted(blob):
+        return _spend_exhausted_failure(extra or safe_stderr)
     if contract.is_rate_limited(blob):
         return ClassifiedFailure(code="claude_rate_limited", detail="claude hit a rate limit.")
     if contract.is_contract_drift(blob):
