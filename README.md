@@ -71,7 +71,7 @@ Point your client at the same command the plugins use, pinned to a published rel
   "mcpServers": {
     "amicus": {
       "command": "uvx",
-      "args": ["--from", "git+https://github.com/briandconnelly/amicus.git@v0.22.0", "amicus-mcp"],
+      "args": ["--from", "git+https://github.com/briandconnelly/amicus.git@v0.23.0", "amicus-mcp"],
       "env": { "AMICUS_BACKENDS": "codex,claude" }
     }
   }
@@ -204,9 +204,10 @@ settings onto the new ones.
 
 ## Status and known limits
 
-amicus 0.22.0 supports codex 0.179 and pi 1.11, no longer reports a spent provider budget on pi
-as a temporary rate limit, and makes each tool's description stand on its own. See
-[`docs/MIGRATION.md`](docs/MIGRATION.md#upgrading-from-0210) for upgrade notes and
+amicus 0.23.0 supports codex 0.180 and pi 1.12, turns codex's memories feature and built-in web
+search off on every codex run, refuses a codex run whose `AMICUS_CODEX_EXTRA_ARGS` is invalid,
+and no longer reports a spent Anthropic API spend cap on claude as a temporary rate limit. See
+[`docs/MIGRATION.md`](docs/MIGRATION.md#upgrading-from-0220) for upgrade notes and
 [`CHANGELOG.md`](CHANGELOG.md) for every user-visible change.
 
 Known limits:
