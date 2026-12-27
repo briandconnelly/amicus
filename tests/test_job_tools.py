@@ -2112,21 +2112,31 @@ async def test_lookup_failures_match_amicus_job_result_and_write_nothing(
             )
         ).structured_content["job_id"]
         cases.append({"job_id": running, "workspace_root": str(repo)})
-        for args in cases:
-            exported = await c.call_tool(
-                "amicus_job_export_diff", {**args, "path": str(target)}, raise_on_error=False
-            )
-            fetched = await c.call_tool("amicus_job_result", args, raise_on_error=False)
-            assert exported.structured_content["ok"] is False, args
-            got = _without_request_ids(exported.structured_content)
-            want = _without_request_ids(fetched.structured_content)
-            if args["job_id"] == running:
-                # Only the prose differs: it finishes with the export, not an inline fetch.
-                alternative = got["error"]["repair"].pop("alternative")
-                want["error"]["repair"].pop("alternative")
-                assert "amicus_job_export_diff" in alternative
-            assert got == want, args
-        await c.call_tool("amicus_job_cancel", {"job_id": running, "workspace_root": str(repo)})
+        try:
+            with monkeypatch.context() as aged:
+                # The hint follows a running job's age, which each call reads afresh (#830).
+                # Pin the age above the 1000 ms floor, so equality checks a derived hint.
+                aged.setattr(JobStore, "_elapsed_ms", staticmethod(lambda _meta: 5000))
+                for args in cases:
+                    exported = await c.call_tool(
+                        "amicus_job_export_diff",
+                        {**args, "path": str(target)},
+                        raise_on_error=False,
+                    )
+                    fetched = await c.call_tool("amicus_job_result", args, raise_on_error=False)
+                    assert exported.structured_content["ok"] is False, args
+                    got = _without_request_ids(exported.structured_content)
+                    want = _without_request_ids(fetched.structured_content)
+                    if args["job_id"] == running:
+                        assert got["error"]["retry_after_ms"] == 5000
+                        # Only the prose differs: it finishes with the export, not an inline
+                        # fetch.
+                        alternative = got["error"]["repair"].pop("alternative")
+                        want["error"]["repair"].pop("alternative")
+                        assert "amicus_job_export_diff" in alternative
+                    assert got == want, args
+        finally:
+            await c.call_tool("amicus_job_cancel", {"job_id": running, "workspace_root": str(repo)})
     assert not target.exists()
     assert _delivered(store, repo, old) is None
 
