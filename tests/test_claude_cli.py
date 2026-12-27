@@ -312,6 +312,53 @@ def test_a_429_without_the_spend_cap_code_or_wording_is_still_a_rate_limit(extra
     assert failure.code == "claude_rate_limited" and failure.retryable is None
 
 
+@pytest.mark.parametrize(
+    "denial",
+    [
+        "You have not reached your API usage limits.",
+        "You have not yet reached your API usage limits.",
+        "You haven't reached your specified API usage limits.",
+        "You have never reached your API usage limits.",
+    ],
+)
+def test_a_throttle_that_denies_the_spend_cap_is_still_a_rate_limit(denial):
+    text = f"429 Too Many Requests. {denial}"
+    env = json.loads(_envelope(text, subtype="success", api_error_status=429))
+    assert (
+        cli.classify_envelope(env, stderr="", config_mode="inherit", sanitize=None).code
+        == "claude_rate_limited"
+    )
+    assert (
+        cli.classify_failure(_run(stderr=text), config_mode="inherit", sanitize=None).code
+        == "claude_rate_limited"
+    )
+
+
+def test_a_spend_cap_on_plain_stdout_keeps_its_own_line_and_is_sanitized():
+    secret = "sk-ant-api03-" + "A" * 40
+    said = "You have reached your API usage limits. Resets 2027-01-01."
+    stdout = f"warming up\nkey {secret} SITE-SECRET: {said}\n"
+    failure = cli.classify_failure(
+        _run(stdout=stdout, stderr="unrelated warning"),
+        config_mode="inherit",
+        sanitize=lambda text: text.replace("SITE-SECRET", "[site]"),
+    )
+    _assert_spend_exhausted(failure)
+    assert "Resets 2027-01-01" in failure.detail and "[site]" in failure.detail
+    assert "unrelated warning" not in failure.detail and "warming up" not in failure.detail
+    assert "SITE-SECRET" not in failure.detail
+    # With no site sanitizer the default one still runs on plain stdout.
+    default = cli.classify_failure(_run(stdout=stdout), config_mode="inherit", sanitize=None)
+    assert secret not in default.detail and "Resets 2027-01-01" in default.detail
+
+
+def test_a_spend_cap_on_stderr_is_quoted_from_the_line_that_names_it():
+    stderr = "x" * 400 + "\n" + _SPEND_CAP_RESULT
+    failure = cli.classify_failure(_run(stderr=stderr), config_mode="inherit", sanitize=None)
+    _assert_spend_exhausted(failure)
+    assert "xxxx" not in failure.detail
+
+
 def test_classify_envelope_repairs_are_mode_aware():
     env = json.loads(_envelope("Not logged in"))
     inherit = cli.classify_envelope(env, stderr="", config_mode="inherit", sanitize=None)

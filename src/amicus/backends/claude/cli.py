@@ -406,8 +406,13 @@ def classify_failure(
             details={"field": "backend_options.max_budget_usd"},
             repair=_hint("reduce_input", BUDGET_REPAIR),
         )
-    if contract.is_spend_exhausted(blob):
-        return _spend_exhausted_failure(extra or safe_stderr)
+    # Quoted from the line that states it, on whichever stream carries it, since the repair
+    # points at the detail; plain stdout is sanitized first, as stderr and the envelope are.
+    spend_line = contract.spend_exhausted_line(
+        extra, _clean(run.stdout, sanitize) if env is None else "", safe_stderr
+    )
+    if spend_line is not None:
+        return _spend_exhausted_failure(spend_line)
     if contract.is_rate_limited(blob):
         return ClassifiedFailure(code="claude_rate_limited", detail="claude hit a rate limit.")
     if contract.is_contract_drift(blob):
