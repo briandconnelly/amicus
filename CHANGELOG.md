@@ -133,7 +133,7 @@ per-change, as its own lead says.
   that would start codex reports the same refusal, and the dry-run tools' `error_codes` rows on `amicus_capabilities` list it. The
   message no longer repeats a stray word that is not a flag, or text attached to a short flag,
   since either can be a value (#811).
-- The fingerprint moves to `amicus/0.1/schema-110`.
+- The fingerprint moves to `amicus/0.1/schema-112`.
 - pi 1.12 is a supported version, so `amicus_backends` no longer warns on it unless
   `AMICUS_PI_SUPPORTED_VERSIONS` is set to a list without it.
   `docs/pi-help/1.12.0/` records its `--help`, which is unchanged from 1.11.0. The live suite
@@ -168,8 +168,8 @@ per-change, as its own lead says.
   gives reasoning effort a dedicated `--effort` flag and prints a deprecation warning on stderr
   when it arrives as the `-c model_reasoning_effort` override amicus sends, which every older
   supported version requires; the override still sets the effort, and amicus sends it
-  wherever it cannot show the installed codex declares the flag (the entry under Changed
-  says when it sends the flag). That warning lands ahead of any config error, so amicus now reads past it: on a run
+  wherever it cannot show the installed codex declares the flag (the entry above on
+  `--effort=<value>` says when it sends the flag). That warning lands ahead of any config error, so amicus now reads past it: on a run
   with a reasoning effort, a `-c` value codex refuses is still attributed, as
   `extra_args_rejected` when it came from `AMICUS_CODEX_EXTRA_ARGS` and as
   `cli_contract_changed` when it is one of amicus's own pins, rather than reported as a bare
@@ -191,6 +191,19 @@ per-change, as its own lead says.
 
 ### Fixed
 
+- A `-c` override in `AMICUS_CODEX_EXTRA_ARGS` that codex refuses, a key it does not know or
+  a value it does not accept, is reported as `extra_args_rejected` naming the key. The two
+  reads amicus makes before every codex run receive the same overrides and met the refusal
+  first: on codex 0.170 and later the call failed as `approval_pin_overridden` with
+  `details.reason: probe_failed`, and on an older codex a refused value failed as
+  `user_config_rejected` with advice to fix a config file that was not at fault. Only a key
+  the variable set, spelled as it was written, is blamed, and no value is repeated.
+- A setting flag from `AMICUS_CODEX_EXTRA_ARGS` whose value codex refuses is still reported
+  as `extra_args_rejected` when codex adds a reason after the flag on that line, which no
+  supported codex was seen to do for these flags.
+- The codex backend chooses a run's flags from the help of the executable that run starts.
+  A second `codex` winning the PATH lookup between two reads could leave one install's help
+  cached under the other's identity, or have a run sent a flag read from the other's help.
 - **Breaking:** `job_result_incompatible` carries `repair.next_step: inspect_and_retry`, where
   it said `start_new_job` with the text "The stored result predates this server version; start
   a new job." The code is returned for a result stored under any result format but this
