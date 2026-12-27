@@ -56,10 +56,16 @@ LOCAL_CODES: dict[str, RepairRule] = {
         "correct_config",
         None,
         False,
-        "amicus disables codex's memories feature, and codex's managed requirements (an "
-        "administrator's requirements.toml, MDM or cloud policy) turn it on, so the run was "
-        "refused; details.reason is memories_required. Ask the administrator to remove that "
-        "feature requirement, or use another backend. No model call was made.",
+        "amicus disables codex's memories and remote_plugin features, and before a run it "
+        "reads the feature state codex resolves to confirm that a layer above the command "
+        "line (an administrator's requirements.toml, MDM or cloud policy, or a legacy "
+        "managed_config.toml) has not turned one back on; it refused this run, and "
+        "details.reason says why. memories_required: the managed requirements pin memories "
+        "on. memories_enabled or remote_plugin_enabled: codex resolves that feature on "
+        "despite the disable. For those three, ask the administrator to remove the setting. "
+        "probe_failed, probe_timeout or probe_malformed: the feature state could not be read, "
+        "so check that `codex features list` runs and that the installed codex is a version "
+        "amicus supports. Or use another backend. No model call was made.",
     ),
 }
 EGRESS = (

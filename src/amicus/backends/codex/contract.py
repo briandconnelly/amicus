@@ -72,7 +72,8 @@ VALID_SANDBOXES = (SANDBOX_READ_ONLY, SANDBOX_WORKSPACE_WRITE, SANDBOX_DANGER_FU
 # 2026-12-26, #812): `[features] memories = true` or `memory_tool = true` in
 # /etc/codex/requirements.toml brought the marker back, and so did `memory_tool = true` in a
 # legacy /etc/codex/managed_config.toml, where `memories = true` alone did not. amicus reads
-# the requirements before a run and refuses the first case; the second is only disclosed.
+# the requirements before a run and refuses the first case, and the resolved-feature probe
+# below refuses both (#812, #815).
 # `--disable X` == `-c features.X=false`, wins over any `--enable` in either order, and an
 # unknown feature name fails loud as `Error: Unknown feature flag` (classified
 # cli_contract_changed). One `--disable` per entry, in this order, emitted before operator
@@ -108,25 +109,36 @@ SKILL_BODY_FACT = (
     "its body, which can reach OpenAI even if your inputs never mention it."
 )
 SKILLS_DISCOVERY_FACT_FULL = f"{SKILLS_DISCOVERY_FACT} {SKILLS_ISOLATION_NOTE}"
-# The probe takes neither --profile nor --ignore-user-config, and `codex exec` bootstraps its
+# Neither probe takes --profile or --ignore-user-config, and `codex exec` bootstraps its
 # cloud policy with both (`exec/src/lib.rs` at rust-v0.180.0). Read from source, not observed.
+# Both isolations that skip the user's config send --ignore-user-config (config.isolation_flags).
 REQUIREMENTS_PROBE_CONFIG_GAP = (
-    "on a run with isolation ignore-config or an operator profile, Codex can pick its cloud "
-    "policy by login settings the check did not read"
+    "on a run with isolation ignore-config or ignore-rules, or an operator profile, Codex "
+    "can pick its cloud policy by login settings the check did not read"
 )
 MEMORIES_FACT = (
     "amicus disables Codex's memories feature on every run, over your Codex config and "
     "AMICUS_CODEX_EXTRA_ARGS, so that saved memories are not loaded; the memory files stay "
-    "readable like any other file. Managed requirements (an administrator's "
-    "requirements.toml, MDM or cloud policy) that pin the feature on would override that, so "
-    "on codex 0.170 and later amicus reads the composed requirements before each run and "
-    "refuses it, pre-spend, when they do. Three gaps remain: on codex 0.152 through 0.169, "
-    "which cannot report its requirements, amicus does not check; "
-    f"{REQUIREMENTS_PROBE_CONFIG_GAP}; and a legacy "
-    "managed_config.toml, from a file or MDM, can re-enable memories, which amicus does not "
-    "detect."
+    "readable like any other file. A layer Codex ranks above the command line (an "
+    "administrator's requirements.toml, MDM or cloud policy, or a legacy "
+    "managed_config.toml) can turn the feature back on, so before each run amicus reads the "
+    "feature state Codex resolves with the disables applied, and on codex 0.170 and later "
+    "the composed requirements too, and refuses the run, pre-spend, when memories is left "
+    f"on. One gap remains: {REQUIREMENTS_PROBE_CONFIG_GAP}. The check was observed against "
+    "the file forms of both layers, not their MDM or cloud forms."
 )
 IMPLICIT_CONTEXT_DISCLOSURE = f"{SKILLS_DISCOVERY_FACT_FULL} {SKILL_BODY_FACT} {MEMORIES_FACT}"
+
+# --- The other features disabled on every run (#815) ------------------------------------
+DISABLED_FEATURES_FACT = (
+    "amicus also disables Codex's remote_plugin connectors, its sleep tool and its goal "
+    "tools on every run, over your Codex config and AMICUS_CODEX_EXTRA_ARGS. The same "
+    "managed layers can turn each back on. The check that reads Codex's resolved feature "
+    "state refuses the run, pre-spend, when remote_plugin is left on, under the gap and "
+    "the limit named for memories. It does not refuse for sleep_tool or goals: where an "
+    "administrator turns either on, Codex can offer that tool, to a model it offers it to "
+    "at all, despite the disable, and amicus does not report it on the run."
+)
 
 # --- Built-in web search (pinned off, #805) ---------------------------------------------
 WEB_SEARCH_FACT = (
@@ -242,14 +254,20 @@ APPROVAL_POLICY_FACT = (
     "config or isolation option says, so a command that would need approval is declined. "
     "Managed requirements (an administrator's requirements.toml, MDM or cloud policy) that "
     "disallow never would override the pin, so on codex 0.170 and later amicus reads the "
-    "composed requirements before each run and refuses it, pre-spend, when they do. Three "
-    "gaps remain: on codex 0.152 through 0.169, which cannot report its requirements, amicus "
-    f"does not check; {REQUIREMENTS_PROBE_CONFIG_GAP}; and a legacy "
-    "managed_config.toml can still make another policy effective while the requirements "
-    "permit never, which amicus does not detect."
+    "composed requirements before each run and refuses it, pre-spend, when they do. A "
+    "legacy managed_config.toml that sets another policy is reported there as the only "
+    "allowed one, and is refused the same way. Two gaps remain: on codex 0.152 through "
+    "0.169, which cannot report its requirements, amicus does not check either layer; and "
+    f"{REQUIREMENTS_PROBE_CONFIG_GAP}."
 )
 
 # --- Managed-requirements probe (#672, #812) ---------------------------------------------------
+# A legacy /etc/codex/managed_config.toml's `approval_policy` surfaces here as a requirement:
+# with `approval_policy = "on-request"` there the probe printed `allowedApprovalPolicies:
+# ["on-request"]` on 0.170.0, 0.171.0, 0.179.0 and 0.180.0, and on 0.171.0 and 0.180.0 still
+# did with a requirements.toml beside it that allowed both `never` and `on-request`; with
+# `"never"` it printed `["never"]` (container, as root, logged out, 2026-12-26). So the
+# allowlist check below refuses that layer too. Its `web_search` does not surface here.
 # `codex app-server --print-startup-config` (codex 0.170+) composes every managed
 # requirements layer, starts no thread and makes no model request, and prints one JSON
 # object. It reads requirements from its cwd, so it runs in the run's own cwd. It is waived
@@ -288,21 +306,41 @@ _READ_REQUIREMENTS = frozenset({"allowedApprovalPolicies", "featureRequirements"
 _PROBE_FORWARDED_FLAGS = frozenset({"-c", "--config", "--enable", "--disable"})
 
 
-def requirements_probe_args(extra_args: tuple[str, ...] = ()) -> tuple[str, ...]:
-    """The probe's argv after the binary: the same pin the run sends, the operator's
-    validated config and feature overrides from AMICUS_CODEX_EXTRA_ARGS (which the run also
-    receives, and which can never name approval_policy), then the subcommand.
+def _forwarded_overrides(extra_args: tuple[str, ...]) -> tuple[str, ...]:
+    """The operator's validated config and feature overrides from AMICUS_CODEX_EXTRA_ARGS,
+    which a probe forwards because the run receives them too.
 
     `extra_args` is ExtraArgs.tokens, always flag/value pairs. A profile is not forwarded:
-    codex accepts --profile only on runtime subcommands, not app-server."""
+    codex accepts --profile only on runtime subcommands, not `app-server` or `features`.
+    Nothing a caller supplied is ever among them (AGENTS.md rule 18): a probe's argv is built
+    from this allowlist and amicus's own literals, never from a run's argv."""
     forwarded: list[str] = []
     for flag, value in zip(extra_args[::2], extra_args[1::2], strict=True):
         if flag in _PROBE_FORWARDED_FLAGS:
             forwarded += [flag, value]
+    return tuple(forwarded)
+
+
+_FEATURE_TOGGLE_FLAGS = frozenset({"--enable", "--disable"})
+
+
+def operator_feature_names(extra_args: tuple[str, ...]) -> frozenset[str]:
+    """The feature names the operator's AMICUS_CODEX_EXTRA_ARGS enables or disables: the
+    value of each `--enable`/`--disable` pair and nothing else."""
+    return frozenset(
+        value
+        for flag, value in zip(extra_args[::2], extra_args[1::2], strict=True)
+        if flag in _FEATURE_TOGGLE_FLAGS
+    )
+
+
+def requirements_probe_args(extra_args: tuple[str, ...] = ()) -> tuple[str, ...]:
+    """The probe's argv after the binary: the same pin the run sends, the operator's
+    overrides (which can never name approval_policy), then the subcommand."""
     return (
         "-c",
         f"{APPROVAL_POLICY_CONFIG_KEY}={APPROVAL_POLICY_PINNED_VALUE}",
-        *forwarded,
+        *_forwarded_overrides(extra_args),
         "app-server",
         PRINT_STARTUP_CONFIG_FLAG,
     )
@@ -357,6 +395,74 @@ def parse_managed_requirements(stdout: str) -> ManagedRequirements | None:
     if forces is None:
         return None
     return ManagedRequirements(allowed_approval_policies=allowed, forces_memories=forces)
+
+
+# --- Resolved-feature probe (#812, #815) ----------------------------------------------------
+# `codex <the run's --disable flags> features list` prints one row per feature, `name  stage
+# state`, with the state codex resolves after every layer. It makes no model request, wrote
+# nothing into a fresh CODEX_HOME, and exists on every supported release, 0.152.0 included.
+# Observed as root in a throwaway Linux container on 0.152.0, 0.171.0, 0.179.0 and 0.180.0,
+# logged out, with all five disables on argv (2026-12-26): with no managed file every row
+# below read `false`, whatever a user or project config.toml or an operator `--enable` said;
+# `[features] X = true` in /etc/codex/requirements.toml turned X's row `true` for each of
+# remote_plugin, sleep_tool, goals and memories, and `memory_tool = true` there turned the
+# memories row `true`; in a legacy /etc/codex/managed_config.toml, `remote_plugin = true` and
+# `memory_tool = true` did the same, while `memories = true` alone left its row `false`. The
+# memories rows agreed with what the request carried in every case #812 measured, and the
+# sleep_tool and goals rows with the tool catalog: with the requirement, `clock.sleep` was
+# back in the request despite the disables on 0.171.0, 0.179.0 and 0.180.0 for models of each
+# release's own bundled catalog, and on 0.152.0 for models of 0.171.0's (its own catalog has
+# none that is offered the tool), and the three goal tools were back on 0.171.0, 0.179.0 and
+# 0.180.0 (0.152.0 offered them to no model captured, pinned or not). What remote_plugin
+# turns on was not observed: its tools need a login. The MDM and cloud forms of either layer
+# were not tested.
+# An alias has no row of its own (FEATURE_ALIASES), so the rows read are the canonical names.
+FEATURES_LIST_ARGS = ("features", "list")
+RESOLVED_FEATURES: tuple[str, ...] = tuple(
+    name for name in MODEL_RUN_DISABLED_FEATURES if name not in FEATURE_ALIASES
+)
+# A run is refused when one of these resolves on. sleep_tool and goals are not among them
+# (#815): what they cost is spend the run's own deadline bounds, codex refuses create_goal
+# under the `--ephemeral` every run sends, and refusing would stop every codex run for an
+# organization that pins either on for its interactive users. They stay disclosed.
+REFUSED_WHEN_ENABLED: dict[str, str] = {
+    REMOTE_PLUGIN_FEATURE: "remote_plugin_enabled",
+    MEMORIES_FEATURE: "memories_enabled",
+}
+# stderr's first line when `features list` cannot load a config file; the lines after it
+# quote the file. Identical on 0.152.0 and 0.180.0.
+BOOTSTRAP_CONFIG_FAILURE_LINE = "Error: failed to load bootstrap configuration"
+# stderr when a release no longer knows a feature amicus disables: `exec` fails the same way.
+UNKNOWN_FEATURE_FLAG_MARKER = "Error: Unknown feature flag"
+_FEATURE_STATES = {"true": True, "false": False}
+
+
+def features_probe_args(extra_args: tuple[str, ...] = ()) -> tuple[str, ...]:
+    """The resolved-feature probe's argv after the binary: every disable a run sends, in the
+    run's order and before the operator's overrides as the run has them, then the
+    subcommand."""
+    disables = [
+        token for name in MODEL_RUN_DISABLED_FEATURES for token in (DISABLE_FEATURE_FLAG, name)
+    ]
+    return (*disables, *_forwarded_overrides(extra_args), *FEATURES_LIST_ARGS)
+
+
+def parse_resolved_features(stdout: str) -> dict[str, bool] | None:
+    """The state `features list` resolved for each RESOLVED_FEATURES name, or None unless
+    every one of them has exactly one row ending in `true` or `false`.
+
+    A stage can hold a space (`under development`), so the state is the last field and the
+    name the first. Rows for other features are not read."""
+    found: dict[str, bool] = {}
+    for line in stdout.splitlines():
+        fields = line.split()
+        if not fields or fields[0] not in RESOLVED_FEATURES:
+            continue
+        state = _FEATURE_STATES.get(fields[-1]) if len(fields) >= 3 else None
+        if state is None or fields[0] in found:
+            return None
+        found[fields[0]] = state
+    return found if len(found) == len(RESOLVED_FEATURES) else None
 
 
 @dataclass(frozen=True)
@@ -899,7 +1005,7 @@ CONTRACT = _pc.BackendContract(
         "Read-only runs under codex's --sandbox read-only OS sandbox. Redaction of "
         "gathered diffs and returned output is best-effort defense-in-depth; it never "
         f"covers supplied inputs or files Codex reads itself. {READ_SCOPE_FACT} "
-        f"{APPROVAL_POLICY_FACT}"
+        f"{APPROVAL_POLICY_FACT} {DISABLED_FEATURES_FACT}"
     ),
     implicit_context_disclosure=IMPLICIT_CONTEXT_DISCLOSURE,
     structured_output="argv_flag",

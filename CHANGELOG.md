@@ -63,23 +63,41 @@ per-change, as its own lead says.
   backend's implicit context and egress. On codex-cli 0.152.0, 0.179.0 and 0.180.0, a
   zero-spend capture of the request a run sends showed no memory text and no search tool with
   the pins, against each of those ways of enabling them; what a code-mode model is offered
-  inside its `exec` tool was not read. A legacy `managed_config.toml`, from a
-  file or MDM, ranks above the command line and can override either pin, which amicus does not
-  detect and now discloses; for managed requirements, see the next entry. The memory files themselves stay readable like any other file (#805).
-- **Breaking:** on codex 0.170 and later, a run is refused before spending as the new
-  `feature_pin_overridden`, with `details.reason: memories_required`, when the administrator's
-  managed requirements leave codex's memories feature on, because that overrides the disables
-  above. The feature has two names there, `memories` and `memory_tool`, and `memory_tool` wins
-  where both are pinned. Requirements that also disallow `approval_policy = "never"` are still
-  reported as `approval_pin_overridden`, whose repair now says what to do when the requirements
-  could not be read. The override was observed on 0.152.0, 0.170.0, 0.171.0, 0.179.0 and
-  0.180.0, and the probe that reveals it on all of those but 0.152.0, as root in a container,
-  logged out and against a fake server. codex 0.152 through 0.169 cannot report its
-  requirements, so a run there is not checked. Requirements cannot override the web-search pin:
-  codex adds `disabled` to every list of allowed modes. `amicus_backends` also discloses that a
-  run with `isolation: ignore-config` or an operator profile can resolve a different cloud
-  policy from the one amicus checked. `RESULT_FORMAT` moves to 15, because a stored job result
-  can carry the new code (#812).
+  inside its `exec` tool was not read. A layer codex ranks above the command line can override
+  either pin. For memories, see the next entry. A legacy `managed_config.toml`, from a file or
+  MDM, that sets another web-search mode is not detected, and `amicus_backends` discloses it. The memory files themselves stay readable like any other file (#805).
+- **Breaking:** a codex run is refused before spending as the new `feature_pin_overridden`
+  when a layer codex ranks above the command line, an administrator's managed requirements or
+  a legacy `managed_config.toml`, leaves on the memories feature or the `remote_plugin`
+  connectors, because that overrides the disables amicus sends. Before every run, on every
+  supported codex, amicus reads the feature state codex resolves with those disables applied
+  (`codex --disable … features list`, which makes no model request); on codex 0.170 and later
+  it also reads the composed requirements, as before. `details.reason` is `memories_required`
+  when the requirements pin memories on, `memories_enabled` or `remote_plugin_enabled` when
+  the feature resolves on, and `probe_failed`, `probe_timeout` or `probe_malformed` when the
+  feature state could not be read, which refuses the run too. Memories has two names,
+  `memories` and `memory_tool`, and `memory_tool` wins where both are pinned. Requirements that
+  also disallow `approval_policy = "never"` are still reported first, as
+  `approval_pin_overridden`, whose repair now says what to do when the requirements could not
+  be read; a legacy `managed_config.toml` that sets another approval policy is reported there
+  as the only allowed one and refused the same way, which `amicus_backends` no longer lists as
+  a gap on codex 0.170 and later. The same layers can turn `sleep_tool` and `goals` back on,
+  and a run is not refused for those: codex can then offer the sleep tool or the goal tools,
+  to a model it offers them to at all, despite the disable, which `amicus_backends` now
+  discloses with the three disables themselves. The feature state was observed on 0.152.0,
+  0.170.0, 0.171.0, 0.179.0 and 0.180.0, with files under `/etc/codex` as root in a
+  container, logged out and against a fake server. With the requirement, the sleep tool came
+  back on all of those but 0.170.0, which was not captured, on 0.152.0 only for models of a
+  later release's catalog; the goal tools came back on 0.171.0, 0.179.0 and 0.180.0, and
+  0.152.0 offered them to no model captured. What `remote_plugin` turns on needs a login and
+  was not observed. The MDM and cloud forms of either layer were not tested. A dry run can
+  now return `cli_contract_changed`, when the installed codex no longer knows a feature
+  amicus disables.
+  Requirements cannot override the web-search pin: codex adds `disabled` to every list of
+  allowed modes. `amicus_backends` also discloses that a run with `isolation: ignore-config`
+  or `ignore-rules`, or an operator profile, can resolve a different cloud policy from the
+  one amicus checked.
+  `RESULT_FORMAT` moves to 15, because a stored job result can carry the new code (#812, #815).
 - The codex backend sends a reasoning effort as `--effort=<value>` where the installed codex's
   `exec --help` declares that flag (0.180 and later), and as `-c model_reasoning_effort`, as
   before, everywhere else, including when the help could not be read. On 0.180 a run whose
@@ -189,10 +207,13 @@ per-change, as its own lead says.
   file was already reported that way. On codex 0.170 and later the requirements read meets
   the file first, so a `config.toml` codex cannot load, a TOML syntax error included, is
   reported by location wherever codex's complete answer names a file and line, and as
-  `approval_pin_overridden` otherwise; on older releases, and for a profile selected through
-  `AMICUS_CODEX_EXTRA_ARGS` (reported as `extra_args_rejected`), the run's own message is
-  read, for the `unknown variant` and `invalid type` wordings. codex's message quotes the
-  offending value, so none of it is passed on (#804).
+  `approval_pin_overridden` otherwise. On older releases the feature-state read described
+  above meets such a file first, and the run is refused as `user_config_rejected` without a
+  location, because `codex features list` names none amicus can pass on. For a profile
+  selected through `AMICUS_CODEX_EXTRA_ARGS` (reported as `extra_args_rejected`), which no
+  pre-run read loads, the run's own message is read, for the `unknown variant` and `invalid
+  type` wordings. codex's message quotes the offending value, so none of it is passed on
+  (#804).
 - The `collaborating-with-amicus` skill now has a `pi` proposal name the `reasoning_effort` and
   `backend_options` its call will pass, and has the dispatch pass none the proposal did not
   name. In four of five runs of scenario S20 on the earlier wording, the call the subject

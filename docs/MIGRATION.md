@@ -200,11 +200,14 @@ The `amicus://backends/{backend}` resource is always the full entry.
 
 ## Upgrading from 0.22.0
 
-The fingerprint moves to `amicus/0.1/schema-111`, so a fingerprint-aware client re-reads the catalog.
+The fingerprint moves to `amicus/0.1/schema-112`, so a fingerprint-aware client re-reads the catalog.
 Nothing a caller sends has to change.
 Every codex run now disables codex's memories feature and sets its built-in web search to disabled (#805), and `amicus_backends(detail="full")` says so under the codex backend's `implicit_context` and `egress`; a deployment that relied on either in a codex run loses it, unless a managed layer above the command line sets it, and an operator whose `AMICUS_CODEX_EXTRA_ARGS` sets `-c web_search`, `-c features.memories`, `-c features.memory_tool`, or `--enable`/`--disable` of `memories` or `memory_tool` must remove that entry, which is now refused.
 An `AMICUS_CODEX_EXTRA_ARGS` that amicus cannot accept, that entry included, now refuses every codex run before spending as `extra_args_rejected` (#811), where the run used to go ahead without any of the variable's arguments; `amicus_backends` shows the reason as a warning.
-On codex 0.170 and later, a codex run is now refused before spending as `feature_pin_overridden` when the administrator's managed requirements leave codex's memories feature on (`memories`, or its alias `memory_tool`, which wins where both are pinned) and do not disallow `approval_policy = "never"`, which is still reported first as `approval_pin_overridden` (#812); ask the administrator to drop that requirement, or use another backend.
+A codex run is now refused before spending as `feature_pin_overridden` when a layer codex ranks above the command line, an administrator's managed requirements or a legacy `managed_config.toml`, leaves on codex's memories feature (`memories`, or its alias `memory_tool`, which wins where both are pinned) or its `remote_plugin` connectors (#812, #815); ask the administrator to drop that setting, or use another backend.
+amicus reads the resolved feature state before every run on every supported codex, and a run whose feature state cannot be read is refused under the same code, with `details.reason` saying which case it is.
+Requirements that disallow `approval_policy = "never"` are still reported first, as `approval_pin_overridden`.
+A deployment whose administrator turns `sleep_tool` or `goals` on is not refused: codex can then offer those tools, to a model it offers them to at all, despite amicus's disables, which `amicus_backends(detail="full")` now says.
 `RESULT_FORMAT` moves to 15, because a stored error can carry that code; fetch or consume any result a 0.22.0 server stored before upgrading.
 `job_result_incompatible` now carries `repair.next_step: inspect_and_retry` where it said `start_new_job` (#816): the record is kept, reading it again on this release returns the same error, and a release that reads its result format can still deliver it from the same `AMICUS_STATE_DIR` while the record lasts, so a caller that started a new job on this code now offers that recovery to the user first.
 A client that read `error.backend: null` as "refused before dispatch" must stop: a paid call refused for a blank prompt input or a `backend_options` violation now carries the selected backend there, as `meta.backend` already did.

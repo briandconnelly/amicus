@@ -164,9 +164,11 @@ _LOCAL_RULES: dict[str, RepairRule] = {
         "correct_config",
         None,
         False,
-        "The backend's managed requirements turn on a feature amicus disables, so the run was "
-        "refused; details.reason says which. Ask the administrator to remove that "
-        "requirement, or use another backend. No model call was made.",
+        "The backend's managed policy leaves on a feature amicus disables, or the backend's "
+        "feature state could not be read to confirm the disables, so the run was refused; "
+        "details.reason says which. For an enabled feature, ask the administrator to remove "
+        "that setting; otherwise check the installed CLI. Or use another backend. No model "
+        "call was made.",
     ),
     "budget_exceeded": RepairRule(
         "reduce_input",
