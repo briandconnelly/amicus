@@ -866,9 +866,13 @@ async def test_a_features_probe_that_cannot_start_fails_closed(tmp_path):
 
 # What `features list` printed on stderr, exit 1, on codex-cli 0.152.0 and 0.180.0 with
 # `sandbox_mode = "yolo"` in config.toml; the value stands in for anything a file can hold.
+# The first line is what they print ahead of it when CODEX_HOME cannot be written to.
+_PATH_ALIASES_WARNING = (
+    "WARNING: proceeding, even though we could not create PATH aliases: "
+    "Permission denied (os error 13)\n"
+)
 _BOOTSTRAP_FAILURE = (
-    "WARNING: proceeding, even though we could not create PATH aliases\n"
-    "Error: failed to load bootstrap configuration\n\nCaused by:\n"
+    _PATH_ALIASES_WARNING + "Error: failed to load bootstrap configuration\n\nCaused by:\n"
     "    unknown variant `hunter2`, expected one of `read-only`, `workspace-write`\n"
     "    in `sandbox_mode`\n"
 )
@@ -1069,7 +1073,8 @@ _FEATURES_REFUSED_TYPE = (
     "    invalid type: integer `5`, expected a boolean\n"
     "    in `tui.animations`\n    \n"
 )
-# On 0.180.0 alone; older releases accept an unknown key here and leave it to exec.
+# From 0.175.0 on; older releases accept an unknown key here and leave it to exec. The
+# startup-config probe carries the same sentence from 0.178.0 on.
 _UNKNOWN_KEY_SENTENCE = (
     "unknown configuration field `bogus_key_zz` for -c/--config. "
     "Use a dedicated flag or set the key in config.toml."
@@ -1092,7 +1097,13 @@ def _override_load_failure(detail: str = _STARTUP_REFUSED_VARIANT_DETAIL, **data
         (_FEATURES_REFUSED_VARIANT, "model_verbosity"),
         (_FEATURES_REFUSED_TYPE, "tui.animations"),
         (_FEATURES_UNKNOWN_KEY, "bogus_key_zz"),
-        (contract.PATH_ALIASES_WARNING_LINE + "\n" + _FEATURES_REFUSED_VARIANT, "model_verbosity"),
+        # Behind codex's PATH-aliases warning, which ends in the OS error (observed on
+        # 0.152.0, 0.171.0 and 0.180.0 with a read-only CODEX_HOME).
+        (_PATH_ALIASES_WARNING + _FEATURES_REFUSED_VARIANT, "model_verbosity"),
+        (_PATH_ALIASES_WARNING + _FEATURES_UNKNOWN_KEY, "bogus_key_zz"),
+        # The warning without its error is no line codex prints, and it is read once.
+        (contract.PATH_ALIASES_WARNING_LINE + "\n" + _FEATURES_REFUSED_VARIANT, None),
+        (_PATH_ALIASES_WARNING * 2 + _FEATURES_REFUSED_VARIANT, None),
         (_FEATURES_REFUSED_VARIANT.replace("\n", "\r\n"), "model_verbosity"),
         ("", None),
         # Anything but the whole observed message: text before it, after it, or inside it.
@@ -1171,12 +1182,17 @@ _THEIRS = ("-c", "model_verbosity=hunter2")
     [
         (_THEIRS, "extra_args_rejected"),
         (("--config", "model_verbosity=hunter2"), "extra_args_rejected"),
-        # Nobody's override, another key's, a parent, a child, another spelling: the config
-        # codex could not load is then the user's own, as before.
+        # A key below the one codex names: codex 0.152.0 and 0.171.0 refuse
+        # `-c model_verbosity.sub=1` as a value of `model_verbosity`.
+        (("-c", "model_verbosity.x=hunter2"), "extra_args_rejected"),
+        (("-c", "model_verbosity.x.y=hunter2"), "extra_args_rejected"),
+        # Nobody's override, another key's, one that only starts the same, another spelling:
+        # the config codex could not load is then the user's own, as before.
         ((), "user_config_rejected"),
         (("-c", "model_provider=hunter2"), "user_config_rejected"),
-        (("-c", "model_verbosity.x=hunter2"), "user_config_rejected"),
+        (("-c", "model_verbosity_x.y=hunter2"), "user_config_rejected"),
         (("-c", "model=hunter2"), "user_config_rejected"),
+        (("-c", "Model_Verbosity.x=hunter2"), "user_config_rejected"),
         (("-c", "Model_Verbosity=hunter2"), "user_config_rejected"),
         (("-c", '"model_verbosity"=hunter2'), "user_config_rejected"),
         # A feature of that name is not a config key.
@@ -1196,12 +1212,32 @@ async def test_a_value_the_features_probe_refuses_is_the_operators_only_for_thei
     assert ("(model_verbosity)" in failure.detail) is (code == "extra_args_rejected")
 
 
+async def test_a_refusal_below_the_operators_key_is_not_theirs(fake_codex, tmp_path, features_env):
+    """codex merges an override into the table a config file wrote: with `network_access = 5`
+    under `[sandbox_workspace_write]` in config.toml and an override of the table, 0.152.0,
+    0.171.0 and 0.180.0 named the file's member. So a key under the operator's is not read
+    as theirs, and the config codex could not load stays the user's own."""
+    features_env.setenv("FAKE_CODEX_FEATURES_EXIT", "1")
+    features_env.setenv("FAKE_CODEX_FEATURES_STDERR", _FEATURES_REFUSED_TYPE)
+    for theirs in ("tui={show_tooltips=true}", "tui={animations=5}"):
+        failure = await _features(fake_codex, tmp_path, ("-c", theirs))
+        assert failure is not None and failure.code == "user_config_rejected", theirs
+    # Control: the key itself, and one below it, are theirs.
+    for theirs in ("tui.animations=5", "tui.animations.x=5"):
+        failure = await _features(fake_codex, tmp_path, ("-c", theirs))
+        assert failure is not None and failure.code == "extra_args_rejected", theirs
+        assert "(tui.animations)" in failure.detail
+
+
+@pytest.mark.parametrize("written", ["bogus_key_zz", "bogus_key_zz.sub", "bogus_key_zz.a.b"])
 async def test_an_unknown_key_the_features_probe_refuses_is_the_operators(
-    fake_codex, tmp_path, features_env
+    fake_codex, tmp_path, features_env, written
 ):
+    """codex names a dotted key only up to its first unknown segment: `-c bogus_key_zz.sub=1`
+    as `bogus_key_zz` on 0.175.0 to 0.180.0. The key codex named is the one reported."""
     features_env.setenv("FAKE_CODEX_FEATURES_EXIT", "1")
     features_env.setenv("FAKE_CODEX_FEATURES_STDERR", _FEATURES_UNKNOWN_KEY)
-    failure = await _features(fake_codex, tmp_path, ("-c", "bogus_key_zz=hunter2"))
+    failure = await _features(fake_codex, tmp_path, ("-c", f"{written}=hunter2"))
     assert failure is not None and failure.code == "extra_args_rejected"
     assert "(bogus_key_zz)" in failure.detail and "hunter2" not in failure.detail
     # Control: the same message with no such override is still a probe that failed.
@@ -1224,6 +1260,21 @@ async def _check_with(fake_codex, tmp_path, extra_args):
             _override_load_failure(_UNKNOWN_KEY_SENTENCE),
             ("-c", "bogus_key_zz=hunter2"),
             "extra_args_rejected",
+        ),
+        # codex names only the first unknown segment of a dotted key (0.178.0 to 0.180.0).
+        (
+            _override_load_failure(_UNKNOWN_KEY_SENTENCE),
+            ("-c", "bogus_key_zz.sub=hunter2"),
+            "extra_args_rejected",
+        ),
+        (_override_load_failure(), ("-c", "model_verbosity.sub=hunter2"), "extra_args_rejected"),
+        # An ancestor of a key amicus pins is amicus's first, whoever else sits under it.
+        (
+            _override_load_failure(
+                _UNKNOWN_KEY_SENTENCE.replace("bogus_key_zz", "sandbox_workspace_write")
+            ),
+            ("-c", "sandbox_workspace_write.hunter2=1"),
+            "approval_pin_overridden",
         ),
         # No override of that key: the pin still cannot be confirmed, as before.
         (_override_load_failure(), (), "approval_pin_overridden"),

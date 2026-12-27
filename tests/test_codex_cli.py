@@ -1046,6 +1046,18 @@ def test_a_refused_setting_value_is_the_operators_whatever_follows_it_on_the_lin
     ):
         vague = _classify(CommandRun("", f"{line}\n{rest}", 2, 1, False), extra_args=both)
         assert vague.code != "extra_args_rejected", line
+    # Nor is either blamed where a REASON ends as a refusal of the other would: the line
+    # reads as that flag's refusal with no reason just as well, whatever trails it.
+    for trail in ("", " ", " \t\r"):
+        line = f"{first}: invalid value 'x' for '--service-tier <TIER>'{trail}"
+        vague = _classify(CommandRun("", f"{line}\n{rest}", 2, 1, False), extra_args=both)
+        assert vague.code != "extra_args_rejected", repr(trail)
+    # Control: a value that spells another flag, with no reason anywhere, still ends at the
+    # flag clap refused, and that one is blamed.
+    line = first.replace("bogus-zzz", "x' for '--service-tier <TIER>")
+    plain = _classify(CommandRun("", f"{line}\n{rest}", 2, 1, False), extra_args=both)
+    assert plain.code == "extra_args_rejected"
+    assert "(--verbosity)" in plain.detail and "--service-tier" not in plain.detail
     # Control: text after the closing quote that is not a reason is not this refusal.
     odd = CommandRun("", f"{first} and more\n{rest}", 2, 1, False)
     assert _classify(odd, extra_args=ea).code != "extra_args_rejected"

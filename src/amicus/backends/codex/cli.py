@@ -262,12 +262,18 @@ def _operator_override_rejection(
     key: str | None, extra_args: tuple[str, ...]
 ) -> ClassifiedFailure | None:
     """A probe's config rejection as the operator's to fix, when the key codex names is one
-    their AMICUS_CODEX_EXTRA_ARGS set, spelled as they wrote it; else None, and the probe's
-    own classification stands. The run sends the same override and codex would refuse it
-    the same way. Never for a key amicus pins, and only the key is echoed, never a value."""
+    their AMICUS_CODEX_EXTRA_ARGS set, spelled as they wrote it, or a dot-boundary ancestor
+    of one: codex names only the first segment it does not know of a dotted key, and the
+    parent of one whose value it cannot place (#722). Else None, and the probe's own
+    classification stands. Never a descendant: codex merges an override into the table a
+    config file wrote, so a refusal below an operator's key can be the file's. The run sends
+    the same override and codex would refuse it the same way. Never for a key amicus pins,
+    and only the key codex named is echoed, never a value."""
     if key is None or _covers_plugin_owned_key(key):
         return None
-    if key not in contract.operator_config_keys(extra_args):
+    if not any(
+        own == key or own.startswith(key + ".") for own in contract.operator_config_keys(extra_args)
+    ):
         return None
     return _extra_args_rejected([key])
 
@@ -659,10 +665,15 @@ def _extra_args_drift_match(extra: ExtraArgs, *texts: str | None) -> list[str] |
 # With a reason the line no longer ends at the flag, so that form is read only where
 # nothing on the line spells a second `' for '--flag`: the flag is then the first one named,
 # and a value or a reason written to look like another refusal cannot move the blame.
+# The form without a reason ends at its flag, so the flag is the last one named, but only
+# where nothing before it reads as a flag followed by a reason: a line that does is a
+# reasoned refusal of that earlier flag just as well, and neither flag is blamed.
 _CLAP_NO_SECOND_FLAG = r"(?:(?!' for '--)[^\n])*"
+_CLAP_NO_REASONED_FLAG = r"(?:(?!' for '--[a-z][a-z-]* <[A-Z_]+>': )[^\n])*"
 _CLAP_REFUSED_FLAG = re.compile(
     r"\Aerror: (?:unexpected argument '(?P<unknown>--[a-z][a-z-]*)' found[ \t\r]*$"
-    r"|invalid value '[^\n]*' for '(?P<valued>--[a-z][a-z-]*) <[A-Z_]+>'[ \t\r]*$"
+    rf"|invalid value '{_CLAP_NO_REASONED_FLAG}' for '(?P<valued>--[a-z][a-z-]*) <[A-Z_]+>'"
+    r"[ \t\r]*$"
     rf"|invalid value '{_CLAP_NO_SECOND_FLAG}' for '(?P<reasoned>--[a-z][a-z-]*) <[A-Z_]+>'"
     rf": {_CLAP_NO_SECOND_FLAG}$)",
     re.MULTILINE,

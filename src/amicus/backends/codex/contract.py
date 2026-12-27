@@ -738,24 +738,43 @@ class InvalidConfigValue:
 # `features list`, exit 1, the whole of stderr: for a refused VALUE, on 0.152.0, 0.171.0 and
 # 0.180.0, BOOTSTRAP_CONFIG_FAILURE_LINE, a blank line, `Caused by:`, then the serde message
 # and the ``in `key` `` line of the override form above, each indented; for an unknown KEY,
-# on 0.180.0 alone, the 0.177 override sentence above (0.152.0 and 0.171.0 accept the key
-# here, exit 0, and leave it to `exec --strict-config`).
+# from 0.175.0 on (0.175.0 to 0.180.0 observed), the 0.177 override sentence above (0.152.0
+# and 0.171.0 to 0.174.0 accept the key here, exit 0, and leave it to `exec --strict-config`).
 # `app-server --print-startup-config`, exit 1 on 0.171.0 and 0.180.0: the configLoad object
 # of parse_startup_config_load_failure with `filePath`, `line` and `column` all null, and a
 # `detail` that is the serde message and key line unindented, or the unknown-key sentence
-# without its `Error: ` lead-in (on 0.180.0; 0.171.0 accepts the key here too).
-# The key is codex's echo of the override's own spelling, case and quotes included, and the
-# full dotted path. A config FILE that sets the same key to a refused value prints the same
+# without its `Error: ` lead-in (from 0.178.0 on; 0.171.0 to 0.177.0 accept the key here).
+# The key is codex's echo of the override's own spelling, case and quotes included. It is
+# the full dotted path for a refused value of a key codex knows, and otherwise stops short:
+# an unknown key is named up to its first unknown segment (`-c bogus_key_zz.sub=1` as
+# `bogus_key_zz`, `-c tui.bogus_zz.deeper=1` as `tui.bogus_zz`, 0.175.0 to 0.180.0), and
+# where a release does not refuse `-c model_verbosity.sub=1` as an unknown key it refuses
+# the value and names `model_verbosity` (`features list` to 0.174.0, the startup probe to
+# 0.177.0). So the key named can be a dot-boundary ancestor of the one the operator wrote.
+# It can also lie BELOW an operator's key without being theirs: codex merges an override
+# into the table a file wrote, and with `network_access = 5` under `[sandbox_workspace_write]`
+# in config.toml and `-c sandbox_workspace_write={exclude_slash_tmp=true}`, `features list`
+# named `sandbox_workspace_write.network_access` on 0.152.0, 0.171.0 and 0.180.0. A
+# descendant is therefore never read as the operator's, which leaves an inline-table
+# override with a bad member (`-c sandbox_workspace_write={network_access=5}`) unattributed.
+# A config FILE that sets the same key to a refused value prints the same
 # bootstrap text, but not while an override sets that key: with `model_verbosity = "bogus"`
 # in config.toml and `-c model_verbosity=low`, `features list` succeeded on 0.152.0, 0.171.0
 # and 0.180.0, and the startup-config probe on 0.171.0 and 0.180.0 (0.152.0 has no such probe).
-# So a refusal naming a key the operator set is the operator's, with one case not observed:
+# The same holds one level up: with `sandbox_workspace_write = "bogus"` in config.toml and
+# `-c sandbox_workspace_write.network_access=true`, both succeeded on those releases.
+# So a refusal naming a key the operator set, or its ancestor, is the operator's, with one
+# case not observed:
 # a managed layer above the command line setting that same key to a refused value.
 # Each grammar is the ENTIRE text, so a file excerpt cannot impersonate it; the value is
 # consumed and never captured.
 BOOTSTRAP_CAUSE_LINE = "Caused by:"
-# What codex prints first, as root in a container, when it cannot write its PATH helpers.
+# What codex prints first when it cannot write its PATH helpers, as root in a container or
+# with a CODEX_HOME it cannot write to: this text, `: `, and the OS error, on one line
+# (`arg0/src/lib.rs` at rust-v0.152.0 and rust-v0.180.0; observed on 0.152.0, 0.171.0 and
+# 0.180.0 as `: Permission denied (os error 13)`). The error is consumed and never read.
 PATH_ALIASES_WARNING_LINE = "WARNING: proceeding, even though we could not create PATH aliases"
+_PATH_ALIASES_WARNING = re.compile(rf"\A{re.escape(PATH_ALIASES_WARNING_LINE)}: [^\n]*\n")
 _PROBE_KEY_LINE = (
     rf"{re.escape(INVALID_CONFIG_VALUE_KEY_LINE_PREFIX)}"
     rf"(?P<key>[^`\n]{{1,{STRICT_CONFIG_KEY_MAX_CHARS}}})`"
@@ -794,8 +813,7 @@ def parse_features_probe_override_rejection(stderr: str | None) -> str | None:
     else, behind only codex's own PATH-aliases warning."""
     if not stderr:
         return None
-    warning = PATH_ALIASES_WARNING_LINE + "\n"
-    text = stderr.removeprefix(warning)
+    text = _PATH_ALIASES_WARNING.sub("", stderr, count=1)
     return _first_key(
         text, _FEATURES_PROBE_INVALID_VALUE_PATTERN, _FEATURES_PROBE_UNKNOWN_KEY_PATTERN
     )
