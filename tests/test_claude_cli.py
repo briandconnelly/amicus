@@ -227,6 +227,138 @@ def test_classify_envelope_is_error_with_subtype_success_and_the_author_is_not_a
     assert failure.code == "nonzero_exit" and "author" in failure.detail
 
 
+# The result claude 2.1.358 gave when a loopback fake answered 429 `rate_limit_error` with
+# `details.error_code: enforced_spend_limit_reached`, the shape Anthropic documents for a usage
+# tier's monthly spend cap (#761). The text after the colon is the fake's own.
+_SPEND_CAP_RESULT = (
+    "API Error: Request rejected (429) \u00b7 You have reached your API usage limits: your "
+    "organization has reached its monthly spend cap."
+)
+
+
+def _assert_spend_exhausted(failure):
+    assert failure.code == "nonzero_exit"
+    assert failure.retryable is False and failure.retry_after_ms is None
+    assert failure.details == {"reason": cli.SPEND_EXHAUSTED_REASON}
+    assert failure.repair is not None and failure.repair.next_step == "correct_config"
+    assert failure.repair.alternative == cli.SPEND_EXHAUSTED_REPAIR
+    assert "API usage limits" in failure.detail
+
+
+def test_a_spent_api_spend_cap_is_not_a_temporary_rate_limit():
+    env = json.loads(
+        _envelope(
+            _SPEND_CAP_RESULT,
+            subtype="success",
+            api_error_status=429,
+            api_error_type="rate_limit_error",
+            api_error_code="enforced_spend_limit_reached",
+            total_cost_usd=0,
+            usage={"input_tokens": 0},
+        )
+    )
+    failure = cli.classify_envelope(env, stderr="", config_mode="inherit", sanitize=None)
+    _assert_spend_exhausted(failure)
+    assert failure.usage is not None
+
+
+def test_the_spend_cap_code_is_read_whatever_the_result_text_says():
+    env = json.loads(
+        _envelope(
+            "API Error: Request rejected (429)",
+            api_error_code="enforced_spend_limit_reached",
+        )
+    )
+    failure = cli.classify_envelope(env, stderr="", config_mode="inherit", sanitize=None)
+    assert failure.code == "nonzero_exit" and failure.retryable is False
+    assert failure.repair is not None and failure.repair.next_step == "correct_config"
+
+
+def test_a_spend_limit_the_account_set_is_read_when_it_arrives_as_a_429():
+    result = (
+        "API Error: Request rejected (429) \u00b7 You have reached your specified API usage "
+        "limits. You will regain access on 2027-01-01 at 00:00 UTC."
+    )
+    env = json.loads(_envelope(result, subtype="success", api_error_status=429))
+    _assert_spend_exhausted(
+        cli.classify_envelope(env, stderr="", config_mode="inherit", sanitize=None)
+    )
+
+
+def test_the_spend_cap_wording_is_read_where_the_envelope_carries_no_code():
+    env = json.loads(_envelope(_SPEND_CAP_RESULT, subtype="success", api_error_status=429))
+    _assert_spend_exhausted(
+        cli.classify_envelope(env, stderr="", config_mode="inherit", sanitize=None)
+    )
+    _assert_spend_exhausted(
+        cli.classify_failure(_run(stderr=_SPEND_CAP_RESULT), config_mode="inherit", sanitize=None)
+    )
+
+
+@pytest.mark.parametrize(
+    "extra",
+    [
+        {},
+        {"api_error_status": 429, "api_error_type": "rate_limit_error"},
+        {"api_error_code": "schema_compilation_rate_limit_exceeded"},
+        {"api_error_code": None},
+        {"api_error_code": 7},
+    ],
+)
+def test_a_429_without_the_spend_cap_code_or_wording_is_still_a_rate_limit(extra):
+    result = "API Error: Request rejected (429) \u00b7 This request would exceed your rate limit."
+    env = json.loads(_envelope(result, subtype="success", **extra))
+    failure = cli.classify_envelope(env, stderr="", config_mode="inherit", sanitize=None)
+    assert failure.code == "claude_rate_limited" and failure.retryable is None
+
+
+@pytest.mark.parametrize(
+    "denial",
+    [
+        "You have not reached your API usage limits.",
+        "You have not yet reached your API usage limits.",
+        "You haven't reached your specified API usage limits.",
+        "You have never reached your API usage limits.",
+    ],
+)
+def test_a_throttle_that_denies_the_spend_cap_is_still_a_rate_limit(denial):
+    text = f"429 Too Many Requests. {denial}"
+    env = json.loads(_envelope(text, subtype="success", api_error_status=429))
+    assert (
+        cli.classify_envelope(env, stderr="", config_mode="inherit", sanitize=None).code
+        == "claude_rate_limited"
+    )
+    assert (
+        cli.classify_failure(_run(stderr=text), config_mode="inherit", sanitize=None).code
+        == "claude_rate_limited"
+    )
+
+
+def test_a_spend_cap_on_plain_stdout_keeps_its_own_line_and_is_sanitized():
+    secret = "sk-ant-api03-" + "A" * 40
+    said = "You have reached your API usage limits. Resets 2027-01-01."
+    stdout = f"warming up\nkey {secret} SITE-SECRET: {said}\n"
+    failure = cli.classify_failure(
+        _run(stdout=stdout, stderr="unrelated warning"),
+        config_mode="inherit",
+        sanitize=lambda text: text.replace("SITE-SECRET", "[site]"),
+    )
+    _assert_spend_exhausted(failure)
+    assert "Resets 2027-01-01" in failure.detail and "[site]" in failure.detail
+    assert "unrelated warning" not in failure.detail and "warming up" not in failure.detail
+    assert "SITE-SECRET" not in failure.detail
+    # With no site sanitizer the default one still runs on plain stdout.
+    default = cli.classify_failure(_run(stdout=stdout), config_mode="inherit", sanitize=None)
+    assert secret not in default.detail and "Resets 2027-01-01" in default.detail
+
+
+def test_a_spend_cap_on_stderr_is_quoted_from_the_line_that_names_it():
+    stderr = "x" * 400 + "\n" + _SPEND_CAP_RESULT
+    failure = cli.classify_failure(_run(stderr=stderr), config_mode="inherit", sanitize=None)
+    _assert_spend_exhausted(failure)
+    assert "xxxx" not in failure.detail
+
+
 def test_classify_envelope_repairs_are_mode_aware():
     env = json.loads(_envelope("Not logged in"))
     inherit = cli.classify_envelope(env, stderr="", config_mode="inherit", sanitize=None)

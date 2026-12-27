@@ -187,6 +187,23 @@ _RATE_LIMIT_PATTERNS = (
     re.compile(r"\btoo many requests\b", re.I),
     re.compile(r"\boverloaded\b", re.I),
 )
+# An API account whose usage tier's monthly spend cap is spent, not throttled (#761). The API
+# answers it with a 429 `rate_limit_error` and no `retry-after`, told from a throttle only by
+# `error.details.error_code`, which claude 2.1.358 copies to the result envelope as
+# `api_error_code`. The wording is the documented start of that response's message, read where
+# no code arrives: on stderr, or from a claude that does not copy it. "specified" is how the
+# API words a spend limit the account set for itself, a 400 that never reached the rate-limit
+# check, and that the Claude Code workspace's limits are documented as able to send as a 429.
+SPEND_CAP_ERROR_CODE = "enforced_spend_limit_reached"
+# The cap must be stated as reached: a throttle that says the limits were not reached is still a
+# throttle, as in pi's signature (#759).
+_SPEND_EXHAUSTED_PATTERNS = (
+    re.compile(
+        r"(?<!\bnot )(?<!\bnot yet )(?<!\bnever )(?<!n't )(?<!n't yet )"
+        r"\breached your (?:specified )?API usage limits\b",
+        re.I,
+    ),
+)
 # Phrasings claude (commander) prints when it rejects a flag or value amicus sent.
 _DRIFT_PATTERNS = tuple(
     re.compile(re.escape(p), re.I)
@@ -229,6 +246,19 @@ def is_budget_stop(*texts: str | None) -> bool:
 
 def is_permission_denied(*texts: str | None) -> bool:
     return _any(_PERMISSION_PATTERNS, texts)
+
+
+def is_spend_exhausted(*texts: str | None) -> bool:
+    return _any(_SPEND_EXHAUSTED_PATTERNS, texts)
+
+
+def spend_exhausted_line(*texts: str | None) -> str | None:
+    """The first line, of the first text that has one, that states a spent spend cap."""
+    for text in texts:
+        for line in (text or "").splitlines():
+            if is_spend_exhausted(line):
+                return line
+    return None
 
 
 def is_rate_limited(*texts: str | None) -> bool:
