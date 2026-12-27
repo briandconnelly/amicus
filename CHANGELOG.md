@@ -191,16 +191,20 @@ per-change, as its own lead says.
 
 ### Fixed
 
-- A `-c` override in `AMICUS_CODEX_EXTRA_ARGS` that codex refuses, a key it does not know or
-  a value it does not accept, is reported as `extra_args_rejected` naming the key. The two
-  reads amicus makes before every codex run receive the same overrides and met the refusal
-  first: on codex 0.170 and later the call failed as `approval_pin_overridden` with
-  `details.reason: probe_failed`, and on an older codex a refused value failed as
-  `user_config_rejected` with advice to fix a config file that was not at fault. Only a key
-  the variable set, spelled as it was written, is blamed, and no value is repeated.
+- A `-c` override in `AMICUS_CODEX_EXTRA_ARGS` that codex refuses before the run starts is
+  reported as `extra_args_rejected` naming the key: a value codex does not accept, on every
+  supported codex, and a key it does not know, on codex 0.180. The reads amicus makes before
+  a codex run, its managed requirements on codex 0.170 and later and then its feature
+  state, receive the same overrides and met the refusal first: on codex 0.170 and later the
+  call failed as `approval_pin_overridden` with `details.reason: probe_failed`, and on an
+  older codex a refused value failed as `user_config_rejected` with advice to fix a config
+  file that was not at fault. Only a key the variable set, spelled as it was written, is
+  blamed, and no value is repeated. An unknown key on a codex older than 0.180 is still
+  refused when the run starts, as before, so a dry run there does not show it.
 - A setting flag from `AMICUS_CODEX_EXTRA_ARGS` whose value codex refuses is still reported
   as `extra_args_rejected` when codex adds a reason after the flag on that line, which no
-  supported codex was seen to do for these flags.
+  supported codex was seen to do for these flags; where the value itself spells a second
+  refusal on such a line, neither flag is blamed.
 - The codex backend chooses a run's flags from the help of the executable that run starts.
   A second `codex` winning the PATH lookup between two reads could leave one install's help
   cached under the other's identity, or have a run sent a flag read from the other's help.
