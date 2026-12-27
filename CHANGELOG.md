@@ -193,18 +193,23 @@ per-change, as its own lead says.
 
 - A `-c` override in `AMICUS_CODEX_EXTRA_ARGS` that codex refuses before the run starts is
   reported as `extra_args_rejected` naming the key: a value codex does not accept, on every
-  supported codex, and a key it does not know, on codex 0.180. The reads amicus makes before
-  a codex run, its managed requirements on codex 0.170 and later and then its feature
-  state, receive the same overrides and met the refusal first: on codex 0.170 and later the
-  call failed as `approval_pin_overridden` with `details.reason: probe_failed`, and on an
-  older codex a refused value failed as `user_config_rejected` with advice to fix a config
-  file that was not at fault. Only a key the variable set, spelled as it was written, is
-  blamed, and no value is repeated. An unknown key on a codex older than 0.180 is still
-  refused when the run starts, as before, so a dry run there does not show it.
+  supported codex, and a key it does not know, on codex 0.175 and later. The reads amicus
+  makes before a codex run, its managed requirements on codex 0.170 and later and then its
+  feature state, receive the same overrides and met the refusal first: on codex 0.170 and
+  later the call failed as `approval_pin_overridden` with `details.reason: probe_failed`,
+  or as `feature_pin_overridden` with that reason for an unknown key on codex 0.175 to
+  0.177, whose requirements read accepts it, and on an older codex a refused value failed
+  as `user_config_rejected` with advice to fix a config file that was not at fault. Only a
+  key the variable set, spelled as it was written, is blamed, or the leading part of one
+  that codex names in its place: codex reports a dotted key it does not know only up to
+  the first segment it does not know. No value is repeated. A refusal that names a key
+  below one the variable set as a table is not blamed on it, because a config file's own
+  entry in that table is reported the same way. An unknown key on a codex older than 0.175
+  is still refused when the run starts, as before, so a dry run there does not show it.
 - A setting flag from `AMICUS_CODEX_EXTRA_ARGS` whose value codex refuses is still reported
   as `extra_args_rejected` when codex adds a reason after the flag on that line, which no
-  supported codex was seen to do for these flags; where the value itself spells a second
-  refusal on such a line, neither flag is blamed.
+  supported codex was seen to do for these flags; where the value or the reason itself
+  spells a second refusal on such a line, neither flag is blamed.
 - The codex backend chooses a run's flags from the help of the executable that run starts.
   A second `codex` winning the PATH lookup between two reads could leave one install's help
   cached under the other's identity, or have a run sent a flag read from the other's help.
