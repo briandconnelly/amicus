@@ -20,6 +20,21 @@ per-change, as its own lead says.
 
 ## [Unreleased]
 
+## [0.23.0] - 2026-12-27
+
+This release supports codex 0.180 and pi 1.12; turns codex's memories feature and built-in web
+search off on every codex run, and refuses a run where a layer above the command line leaves
+memories on; refuses a codex run whose `AMICUS_CODEX_EXTRA_ARGS` is invalid rather than running
+without it; stops reporting a spent Anthropic API spend cap on claude as a temporary rate
+limit; and lets a host read a skill reference's rules without loading the rest of the file.
+When upgrading: a deployment that relied on memories or web search in a codex run loses them;
+an `AMICUS_CODEX_EXTRA_ARGS` that amicus cannot accept now refuses every codex run before
+spending; a codex run can be refused as the new `feature_pin_overridden`;
+`job_result_incompatible` now repairs with `inspect_and_retry`; a claude run stopped by a
+spent spend cap fails as a non-temporary `nonzero_exit` instead of `claude_rate_limited`; and
+the fingerprint moves to `amicus/0.1/schema-112`. `RESULT_FORMAT` moves to 15, so fetch or
+consume any result a 0.22.0 server stored before upgrading.
+
 ### Added
 
 - `AMICUS_CODEX_EXTRA_ARGS` admits `--service-tier`, `--verbosity` and `--reasoning-summary`,
@@ -137,7 +152,7 @@ per-change, as its own lead says.
 - pi 1.12 is a supported version, so `amicus_backends` no longer warns on it unless
   `AMICUS_PI_SUPPORTED_VERSIONS` is set to a list without it.
   `docs/pi-help/1.12.0/` records its `--help`, which is unchanged from 1.11.0. The live suite
-  was not run on it (#794).
+  was not run on it when it was added (#794).
 - The README's Configuration section says that the enabled backends decide whether the paid
   tools advertise `destructiveHint: true`, and that only `AMICUS_BACKENDS=codex` advertises
   `false`.
@@ -3178,7 +3193,8 @@ per-change rather than net, so they also name intermediate states that no releas
 - The tagged publish path to pypi.org has never run. Only the TestPyPI dispatch path has been exercised.
 - Eval scenario S6 in `skills/collaborating-with-amicus/tests/scenarios.md` passed on one run (status: `pass`, validated by that run alone); an M7 follow-up run against the current skill text did not isolate the still-open F3 finding, so F3 remains open. S7 (real-host approval friction) has failed both of its recorded runs (status: `fail`); an M7 zero-spend recheck reached neither a pass nor a fail and is recorded as inconclusive, so it does not move S7's status. See their `status` fields and ADR 0012.
 
-[Unreleased]: https://github.com/briandconnelly/amicus/compare/v0.22.0...HEAD
+[Unreleased]: https://github.com/briandconnelly/amicus/compare/v0.23.0...HEAD
+[0.23.0]: https://github.com/briandconnelly/amicus/compare/v0.22.0...v0.23.0
 [0.22.0]: https://github.com/briandconnelly/amicus/compare/v0.21.0...v0.22.0
 [0.21.0]: https://github.com/briandconnelly/amicus/compare/v0.20.0...v0.21.0
 [0.20.0]: https://github.com/briandconnelly/amicus/compare/v0.19.0...v0.20.0
