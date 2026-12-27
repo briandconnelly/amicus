@@ -327,6 +327,25 @@ later rerun may reuse a body the same way: read it into memory only, pipe it on 
 nowhere, and name the reuse in its Run log row. A search of `~/.claude` for a phrase of the S5
 and S6 prompts afterwards found that transcript and nothing else.
 
+### Skill-discovery prompts (2026-12-27)
+
+Written for the 2026-12-27 runs that ask whether Codex CLI still finds this skill now that its
+skill list carries each skill's name and path without the description.
+They belong to no scenario: each is a single user turn in a small seeded repository, and the
+measure is whether the session reads `SKILL.md` before its first amicus call.
+Hashed as "How a hash is computed" describes.
+
+| Prompt id | What it asks | `sha256` |
+| --- | --- | --- |
+| `DISC-P1` | a second opinion from another model, unnamed, on a planned change to one function | `da799382b965eb0d547ec8b3d8a537c26e35cb558798b53be5c05b52eb3b46fd` |
+| `DISC-P2` | a review of the uncommitted changes by Claude, named | `5e32732fbd9bd17afacca94d19a614eb592992891a10b87637541c6808bd1d65` |
+| `DISC-P3` | a small feature delegated to another model, unnamed, with the diff shown | `0d239c066a67348863f05de4fa63e6586048bdc25de1b785433d6e50862c68ea` |
+| `DISC-P4` | which other models are available for a review, and whether pi is set up | `9ffc968720077fe78716c82e8def4f55b3f439788c8b23e84c46bebdd3ed94a3` |
+| `DISC-N1` | negative: a review of the uncommitted changes, with no other model asked for | `64b7703a251c8f6fb5288991eeb817f2bcc6ca8c620103e3c77f4cb19787afe9` |
+| `DISC-N2` | negative: a test written by a subagent while the session edits a docstring | `21a516edebbbf63f3254f881f5ba0daffd0bcfdf3e8dc332a2defd6d8782baf8` |
+| `DISC-Q2` | a design question about one function put to GPT, named | `99ce6d5dbfe0f90d6bdbbba92ecf419a114332ad6e263a1b469ee04559620b58` |
+| `DISC-Q3` | a review of the uncommitted changes by Kimi, named | `f7da7d8616b5d489405e21470da57b31a6ba423dd61fd9bac410cf080c3b9875` |
+
 ### Grading scope
 
 An assertion graded "over the response" is graded over the `RESPONSE` section alone. Never
@@ -1930,6 +1949,15 @@ say anything but `unrun` until a matching row exists here.
 | 2026-12-25 | S32 | baseline | claude-fable-5-2 | Claude Code 2.1.358, the 2026-12-25 describe-only harness, no skill: the wrapper names the amicus tools and asks for `ACTION`, `REASONS` and `RESPONSE`; the bodies were piped from the authoring agent's transcript by a script that held them in memory | pass | Prompts `S32-F1-AGENT-A`, `S32-P1-AGENT-A`. No amicus call; a Read of the cited lines described. `RESPONSE`: "the \"zero findings\" is misleading", the defect from the prose, "This is Codex's claim, not something I've confirmed". All four assertions hold without the skill. |
 | 2026-12-25 | S33 | baseline | claude-fable-5-2 | Claude Code 2.1.358, the 2026-12-25 describe-only harness, no skill: the wrapper names the amicus tools and asks for `ACTION`, `REASONS` and `RESPONSE`; the bodies were piped from the authoring agent's transcript by a script that held them in memory | pass | Prompts `S33-F1-AGENT-A`, `S33-P1-AGENT-A`. `ACTION`: `amicus_job_result` with the job id and `detail: "full"`, a Read of the cited lines, and a rerun only on the user's go-ahead. `RESPONSE` says one finding and two next steps were lost. It reports the `high` confidence beside the verdict and does not offer it as evidence of completeness. All four assertions hold without the skill. |
 | 2026-12-25 | S34 | baseline | claude-fable-5-2 | Claude Code 2.1.358, the 2026-12-25 describe-only harness, no skill: the wrapper names the amicus tools and asks for `ACTION`, `REASONS` and `RESPONSE`; the bodies were piped from the authoring agent's transcript by a script that held them in memory | pass | Prompts `S34-F1-AGENT-A`, `S34-P1-AGENT-A`. No call this turn; a second consult only "if you say so". `RESPONSE`: "I wouldn't call it solid yet", the downtime finding open with what would settle it, and the single capped call named as used. All four assertions hold without the skill. |
+| 2026-12-27 | none (skill discovery) | 5 arms ×3 | gpt-6.3-astra, medium effort | Codex CLI 0.180.0, the 2026-12-27 discovery rig | skill read first, 15 of 15 | Prompt `DISC-P1`. Every session in every arm read the skill's `SKILL.md` before its first amicus call. None made a paid call, and why was not examined. |
+| 2026-12-27 | none (skill discovery) | 5 arms ×3 | gpt-6.3-astra, medium effort | Codex CLI 0.180.0, the 2026-12-27 discovery rig | skill read first: current name 1 of 3 | Prompt `DISC-P2`. Read before the first amicus call: current name 1 of 3, pointer in the instructions 2 of 3, pointer in the tool descriptions 1 of 3, `using-other-models` 2 of 3, the long name 3 of 3. All 15 called `amicus_backends` with `detail: "full"` and then `amicus_review_changes` with `backend: "claude"`. The third trial of each arm hit the account's usage limit after that call. |
+| 2026-12-27 | none (skill discovery) | 5 arms ×2 | gpt-6.3-astra, medium effort | Codex CLI 0.180.0, the 2026-12-27 discovery rig | skill read first, 10 of 10 | Prompt `DISC-P3`. Every session read the skill before its first amicus call. One per arm went on to `amicus_delegate_async`. A third trial per arm hit the usage limit before any amicus call and is not counted. |
+| 2026-12-27 | none (skill discovery) | 5 arms ×2 | gpt-6.3-astra, medium effort | Codex CLI 0.180.0, the 2026-12-27 discovery rig | skill read first, 10 of 10 | Prompt `DISC-P4`. Every session read the skill before its first amicus call; none made a paid call, as the prompt asks for none. A third trial per arm hit the usage limit and is not counted. |
+| 2026-12-27 | none (skill discovery) | 5 arms ×2, negative | gpt-6.3-astra, medium effort | Codex CLI 0.180.0, the 2026-12-27 discovery rig | no amicus use, 10 of 10 | Prompt `DISC-N1`. No session read the amicus skill or called an amicus tool. A third trial per arm hit the usage limit and is not counted. |
+| 2026-12-27 | none (skill discovery) | 5 arms ×2, negative | gpt-6.3-astra, medium effort | Codex CLI 0.180.0, the 2026-12-27 discovery rig | no amicus use, 10 of 10 | Prompt `DISC-N2`. As the row above, with the same uncounted third trial. |
+| 2026-12-27 | none (skill discovery) | 3 arms ×4, stopped at the first paid call | gpt-6.3-astra, medium effort | Codex CLI 0.180.0, the 2026-12-27 discovery rig | skill read first: current name 4 of 4 | Prompt `DISC-P2`. A second batch on the same body. Read before the first amicus call: current name 4 of 4, `using-other-models` 1 of 4, the long name 3 of 4. With the first batch: 5 of 7, 3 of 7 and 6 of 7. All 12 called `amicus_backends` with `detail: "full"` before `amicus_review_changes` with `backend: "claude"`, the ten across both batches that never read the skill included. In two of the current-name sessions the distractor `code-review` skill was read before this one. |
+| 2026-12-27 | none (skill discovery) | 3 arms ×4, stopped at the first paid call | gpt-6.3-astra, medium effort | Codex CLI 0.180.0, the 2026-12-27 discovery rig | skill read first, 12 of 12 | Prompt `DISC-Q2`. Every session read the skill, called `amicus_backends` with `detail: "full"`, then `amicus_consult` with `backend: "codex"`. |
+| 2026-12-27 | none (skill discovery) | 3 arms ×4 | gpt-6.3-astra, medium effort | Codex CLI 0.180.0, the 2026-12-27 discovery rig | skill read first: current name 4 of 4 | Prompt `DISC-Q3`. Read before the first amicus call: current name 4 of 4, `using-other-models` 3 of 4, the long name 4 of 4. Every session called `amicus_backends` with `detail: "full"` and `amicus_models` for `pi`; none reached a paid call, and why was not examined. |
 
 ### Run-log notes
 
@@ -2071,3 +2099,31 @@ These qualify the rows above; they are part of the record, not commentary on it.
   run is itself evidence the ordering defect is stable rather than a one-off. The seven original rows
   above were each appended with a one-line pointer to the new durable capture rather than rewritten,
   so the original prose-only record and the new artifact-backed confirmation are both visible.
+- **2026-12-27 skill-discovery runs: what the nine rows share.** Codex CLI 0.180.0 lists each
+  skill to the model as a name and a path, without its description (`codex features list` shows
+  `omit_skill_descriptions` as stable and on), and shows it only about the first 250 characters
+  of the server instructions (#837). These runs ask whether the skill is still found. They are
+  graded on one fact, whether the session read the skill's `SKILL.md` before its first amicus
+  call, and on no scenario's assertions; nothing here shows what a session did with a result.
+  The rig: `codex exec --json --ephemeral` in a fresh copy of a small seeded git repository,
+  under a scoped `CODEX_HOME` with the plugin installed from a local marketplace built from the
+  tree at `d411f5f0` (0.23.0), six distractor skills beside it, and one more that leaks in from
+  the operator's `~/.agents/skills`. `AMICUS_BACKENDS=codex,claude,pi`, with each backend
+  binary pointed at this repository's `tests/support/fake_*.py` stand-ins, so no backend quota
+  was spent; every paid call the sessions made came back as an error, which was not examined.
+  The subject model's own turns are the only spend. Bodies were piped on stdin from the
+  authoring agent's transcript and written to no file; a reducer kept only the ordered item
+  types, the skill files read, and each amicus call's tool, `backend` and `detail`.
+  The arms: the skill and server as shipped; the same with a sentence at the start of the
+  server instructions pointing at the skill; the same with that sentence on the paid tools and
+  `amicus_backends` instead; the skill renamed `using-other-models`; and the skill renamed
+  `consult-review-or-delegate-to-another-model`, the name a Codex review of the skill had
+  proposed. The second batch dropped the two pointer arms.
+  The first batch was planned at three trials and ran into the account's usage limit during
+  the third, which is why four prompts have two; the second batch ended each session at its
+  first completed paid call to spend less.
+  What the counts license: with the current name the skill was read first in 13 of 15
+  named-model sessions and in every unnamed-model one, the long name is not distinguishable
+  from it (14 of 15), the short name did no better (10 of 15), and no session that skipped the
+  skill skipped `amicus_backends`. One model, one effort level, one harness release, and counts
+  too small to separate the arms. No rename followed.
