@@ -33,7 +33,7 @@ def make_backend(environ: dict | None = None, flags: FlagSupport = ALL_FLAGS):
     env = {"AMICUS_CODEX_BIN": "/CODEX", **(environ or {})}
     plugin = codex_pkg.plugin(env)
     probe: HelpProbe = plugin.help_probe
-    probe.flag_support = lambda force=False: flags  # type: ignore[method-assign]
+    probe.flag_support = lambda force=False, executable=None: flags  # type: ignore[method-assign]
     # /CODEX does not exist, so its managed-requirements probe could only fail closed; pin
     # it off like the help probe (tests/test_codex_requirements_probe.py covers it).
     plugin.backend._check_managed_requirements = False  # type: ignore[attr-defined]

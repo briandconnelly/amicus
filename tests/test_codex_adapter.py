@@ -499,3 +499,18 @@ def test_an_invalid_configured_effort_does_not_fail_conformance(pinned_codex_bin
     assert refused is not None and refused.code == "invalid_reasoning_effort", "control"
     assert backend.validate_request(_req(reasoning_effort="high")) is None
     assert conformance.check_backend(plugin.contract, backend) == []
+
+
+async def test_prepare_reads_the_help_of_the_binary_it_is_about_to_start(pinned_codex_bin):
+    """The flags a run is sent come from the help of the executable prepare resolved, not
+    from a second lookup that another install could win in between."""
+    plugin, backend = cf.make_backend()
+    asked = []
+
+    def flag_support(force=False, executable=None):
+        asked.append(executable)
+        return cf.ALL_FLAGS
+
+    plugin.help_probe.flag_support = flag_support  # type: ignore[method-assign]
+    async with backend.prepare(_req()) as p:
+        assert asked == [p.argv[0]] == ["/CODEX"]
