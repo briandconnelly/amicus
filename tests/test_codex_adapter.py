@@ -508,9 +508,12 @@ async def test_prepare_reads_the_help_of_the_binary_it_is_about_to_start(pinned_
     asked = []
 
     def flag_support(force=False, executable=None):
+        # Only the binary prepare resolved declares 0.180's `--effort`.
         asked.append(executable)
-        return cf.ALL_FLAGS
+        return cf.WITH_EFFORT_FLAG if executable == "/CODEX" else cf.ALL_FLAGS
 
     plugin.help_probe.flag_support = flag_support  # type: ignore[method-assign]
-    async with backend.prepare(_req()) as p:
+    async with backend.prepare(_req(reasoning_effort="high")) as p:
         assert asked == [p.argv[0]] == ["/CODEX"]
+        # And the carrier is the one that binary's help declares, not another lookup's.
+        assert "--effort=high" in p.argv

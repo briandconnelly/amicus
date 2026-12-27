@@ -747,7 +747,8 @@ class InvalidConfigValue:
 # The key is codex's echo of the override's own spelling, case and quotes included, and the
 # full dotted path. A config FILE that sets the same key to a refused value prints the same
 # bootstrap text, but not while an override sets that key: with `model_verbosity = "bogus"`
-# in config.toml and `-c model_verbosity=low`, both probes succeeded on 0.152.0 and 0.180.0.
+# in config.toml and `-c model_verbosity=low`, `features list` succeeded on 0.152.0, 0.171.0
+# and 0.180.0, and the startup-config probe on 0.171.0 and 0.180.0 (0.152.0 has no such probe).
 # So a refusal naming a key the operator set is the operator's, with one case not observed:
 # a managed layer above the command line setting that same key to a refused value.
 # Each grammar is the ENTIRE text, so a file excerpt cannot impersonate it; the value is

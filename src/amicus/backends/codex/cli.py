@@ -656,10 +656,15 @@ def _extra_args_drift_match(extra: ExtraArgs, *texts: str | None) -> list[str] |
 # AMICUS_CODEX_EXTRA_ARGS admits (#806). The quoted value is the operator's own text.
 # A flag with a value parser of its own adds `: <reason>` to the second, as 0.180.0 does for
 # an empty `--effort`; no flag the variable admits was seen to, and the reason is not read.
+# With a reason the line no longer ends at the flag, so that form is read only where
+# nothing on the line spells a second `' for '--flag`: the flag is then the first one named,
+# and a value or a reason written to look like another refusal cannot move the blame.
+_CLAP_NO_SECOND_FLAG = r"(?:(?!' for '--)[^\n])*"
 _CLAP_REFUSED_FLAG = re.compile(
-    r"\Aerror: (?:unexpected argument '(?P<unknown>--[a-z][a-z-]*)' found"
-    r"|invalid value '[^\n]*' for '(?P<valued>--[a-z][a-z-]*) <[A-Z_]+>'(?:: [^\n]*)?)"
-    r"[ \t\r]*$",
+    r"\Aerror: (?:unexpected argument '(?P<unknown>--[a-z][a-z-]*)' found[ \t\r]*$"
+    r"|invalid value '[^\n]*' for '(?P<valued>--[a-z][a-z-]*) <[A-Z_]+>'[ \t\r]*$"
+    rf"|invalid value '{_CLAP_NO_SECOND_FLAG}' for '(?P<reasoned>--[a-z][a-z-]*) <[A-Z_]+>'"
+    rf": {_CLAP_NO_SECOND_FLAG}$)",
     re.MULTILINE,
 )
 
@@ -671,7 +676,7 @@ def _rejected_setting_flag(extra: ExtraArgs, stderr: str | None) -> str | None:
     found = _CLAP_REFUSED_FLAG.match(stderr)
     if found is None:
         return None
-    flag = found.group("unknown") or found.group("valued")
+    flag = found.group("unknown") or found.group("valued") or found.group("reasoned")
     return flag if flag in extra.setting_flags else None
 
 

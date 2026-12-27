@@ -1032,6 +1032,20 @@ def test_a_refused_setting_value_is_the_operators_whatever_follows_it_on_the_lin
     assert out.code == "extra_args_rejected" and "(--verbosity)" in out.detail
     told = out.detail + (out.repair.alternative if out.repair else "")
     assert "bogus-zzz" not in told and "unauthorized" not in told and "must be one" not in told
+    # A reason that names another configured flag does not move the blame onto it.
+    both = cc.parse_extra_args("--verbosity bogus-zzz --service-tier fast")
+    named = f"{first}: invalid for '--service-tier <TIER>': incompatible setting"
+    out = _classify(CommandRun("", f"{named}\n{rest}", 2, 1, False), extra_args=both)
+    assert out.code == "extra_args_rejected"
+    assert "(--verbosity)" in out.detail and "--service-tier" not in out.detail
+    # A VALUE that spells a second refusal, before a reason, leaves the line saying two
+    # things: neither flag is blamed, whichever way round the value puts them.
+    for line in (
+        first.replace("bogus-zzz", "x' for '--service-tier <TIER>") + ": some reason",
+        first.replace("bogus-zzz", "x' for '--service-tier <TIER>': y") + ": some reason",
+    ):
+        vague = _classify(CommandRun("", f"{line}\n{rest}", 2, 1, False), extra_args=both)
+        assert vague.code != "extra_args_rejected", line
     # Control: text after the closing quote that is not a reason is not this refusal.
     odd = CommandRun("", f"{first} and more\n{rest}", 2, 1, False)
     assert _classify(odd, extra_args=ea).code != "extra_args_rejected"
