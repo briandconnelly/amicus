@@ -1018,6 +1018,25 @@ def test_a_setting_flag_clap_only_suggests_is_not_blamed():
     )
 
 
+@pytest.mark.parametrize(
+    "tail",
+    [": verbosity must be one of low, medium, high", " \r", ": unauthorized \t"],
+    ids=["value-parser-reason", "trailing-whitespace", "reason-that-spells-another-failure"],
+)
+def test_a_refused_setting_value_is_the_operators_whatever_follows_it_on_the_line(tail):
+    """No codex was seen to print these for a flag the variable admits; 0.180.0 prints the
+    first shape for an empty `--effort`. The reason is never read or repeated."""
+    first, rest = _VERBOSITY_BAD_VALUE.split("\n", 1)
+    ea = cc.parse_extra_args("--verbosity bogus-zzz")
+    out = _classify(CommandRun("", f"{first}{tail}\n{rest}", 2, 1, False), extra_args=ea)
+    assert out.code == "extra_args_rejected" and "(--verbosity)" in out.detail
+    told = out.detail + (out.repair.alternative if out.repair else "")
+    assert "bogus-zzz" not in told and "unauthorized" not in told and "must be one" not in told
+    # Control: text after the closing quote that is not a reason is not this refusal.
+    odd = CommandRun("", f"{first} and more\n{rest}", 2, 1, False)
+    assert _classify(odd, extra_args=ea).code != "extra_args_rejected"
+
+
 @pytest.mark.parametrize("value", ["unauthorized", "not-logged-in", "401", "rate_limit"])
 def test_a_refused_setting_value_is_never_read_as_another_failure(value):
     """clap quotes the operator's value, which can spell an auth or rate-limit marker."""
