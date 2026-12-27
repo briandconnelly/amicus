@@ -700,6 +700,12 @@ def _rows(**on):
         ("garbage", None),
         # A row amicus reads is missing, appears twice, or ends in something else.
         (_ROWS.replace("remote_plugin", "remote_plugins"), None),
+        # The two rows amicus only discloses are required as well (#815): a listing without
+        # one is a shape nobody has observed, and the run is refused rather than guessed at.
+        *(
+            ("".join(line for line in _ROWS.splitlines(True) if not line.startswith(name)), None)
+            for name in ("sleep_tool", "goals", "memories")
+        ),
         (_ROWS + "memories   stable   true\n", None),
         (
             _ROWS.replace(
@@ -860,9 +866,13 @@ async def test_a_features_probe_that_cannot_start_fails_closed(tmp_path):
 
 # What `features list` printed on stderr, exit 1, on codex-cli 0.152.0 and 0.180.0 with
 # `sandbox_mode = "yolo"` in config.toml; the value stands in for anything a file can hold.
+# The first line is what they print ahead of it when CODEX_HOME cannot be written to.
+_PATH_ALIASES_WARNING = (
+    "WARNING: proceeding, even though we could not create PATH aliases: "
+    "Permission denied (os error 13)\n"
+)
 _BOOTSTRAP_FAILURE = (
-    "WARNING: proceeding, even though we could not create PATH aliases\n"
-    "Error: failed to load bootstrap configuration\n\nCaused by:\n"
+    _PATH_ALIASES_WARNING + "Error: failed to load bootstrap configuration\n\nCaused by:\n"
     "    unknown variant `hunter2`, expected one of `read-only`, `workspace-write`\n"
     "    in `sandbox_mode`\n"
 )
@@ -1048,3 +1058,281 @@ def test_the_disclosures_name_the_resolved_feature_check():
     assert "does not detect" not in contract.APPROVAL_POLICY_FACT
     # Web search from the legacy layer is still undetected (#812).
     assert "does not detect" in contract.WEB_SEARCH_FACT
+
+
+# --- an override codex refuses, met by a probe before exec -----------------------------------
+# What codex printed on 2026-12-26, with the refused value standing in for anything an
+# operator's entry can hold. `features list`, stderr, exit 1, on 0.152.0, 0.171.0 and 0.180.0:
+_FEATURES_REFUSED_VARIANT = (
+    "Error: failed to load bootstrap configuration\n\nCaused by:\n"
+    "    unknown variant `hunter2`, expected one of `low`, `medium`, `high`\n"
+    "    in `model_verbosity`\n    \n"
+)
+_FEATURES_REFUSED_TYPE = (
+    "Error: failed to load bootstrap configuration\n\nCaused by:\n"
+    "    invalid type: integer `5`, expected a boolean\n"
+    "    in `tui.animations`\n    \n"
+)
+# From 0.175.0 on; older releases accept an unknown key here and leave it to exec. The
+# startup-config probe carries the same sentence from 0.178.0 on.
+_UNKNOWN_KEY_SENTENCE = (
+    "unknown configuration field `bogus_key_zz` for -c/--config. "
+    "Use a dedicated flag or set the key in config.toml."
+)
+_FEATURES_UNKNOWN_KEY = f"Error: {_UNKNOWN_KEY_SENTENCE}\n"
+_STARTUP_REFUSED_VARIANT_DETAIL = (
+    "unknown variant `hunter2`, expected one of `low`, `medium`, `high`\nin `model_verbosity`\n"
+)
+
+
+def _override_load_failure(detail: str = _STARTUP_REFUSED_VARIANT_DETAIL, **data) -> str:
+    """`app-server --print-startup-config`, stdout, exit 1, on 0.171.0 and 0.180.0."""
+    fields = {"filePath": None, "line": None, "column": None, "detail": detail} | data
+    return _config_load_failure(**fields)
+
+
+@pytest.mark.parametrize(
+    ("stderr", "key"),
+    [
+        (_FEATURES_REFUSED_VARIANT, "model_verbosity"),
+        (_FEATURES_REFUSED_TYPE, "tui.animations"),
+        (_FEATURES_UNKNOWN_KEY, "bogus_key_zz"),
+        # Behind codex's PATH-aliases warning, which ends in the OS error (observed on
+        # 0.152.0, 0.171.0 and 0.180.0 with a read-only CODEX_HOME).
+        (_PATH_ALIASES_WARNING + _FEATURES_REFUSED_VARIANT, "model_verbosity"),
+        (_PATH_ALIASES_WARNING + _FEATURES_UNKNOWN_KEY, "bogus_key_zz"),
+        # The warning without its error is no line codex prints, and it is read once.
+        (contract.PATH_ALIASES_WARNING_LINE + "\n" + _FEATURES_REFUSED_VARIANT, None),
+        (_PATH_ALIASES_WARNING * 2 + _FEATURES_REFUSED_VARIANT, None),
+        (_FEATURES_REFUSED_VARIANT.replace("\n", "\r\n"), "model_verbosity"),
+        ("", None),
+        # Anything but the whole observed message: text before it, after it, or inside it.
+        ("warning: something else\n" + _FEATURES_REFUSED_VARIANT, None),
+        (_FEATURES_REFUSED_VARIANT + "Error: Unknown feature flag: goals\n", None),
+        (_FEATURES_UNKNOWN_KEY + "and more\n", None),
+        (_FEATURES_REFUSED_VARIANT.replace("Caused by:", "Caused by: a file"), None),
+        (_FEATURES_REFUSED_VARIANT.replace("    in `model_verbosity`\n", ""), None),
+        # The file form, which names a location and no key.
+        (
+            "Error: failed to load bootstrap configuration\n\nCaused by:\n"
+            "    /h/.codex/config.toml:1:19: unknown variant `hunter2`, expected one of `low`\n",
+            None,
+        ),
+        # A quoted line of the user's file that spells the override sentence.
+        (
+            "Error: failed to load bootstrap configuration\n\nCaused by:\n"
+            f"    Error: {_UNKNOWN_KEY_SENTENCE}\n",
+            None,
+        ),
+    ],
+)
+def test_parse_features_probe_override_rejection(stderr, key):
+    assert contract.parse_features_probe_override_rejection(stderr) == key
+
+
+@pytest.mark.parametrize(
+    ("stdout", "key"),
+    [
+        (_override_load_failure(), "model_verbosity"),
+        (_override_load_failure(_UNKNOWN_KEY_SENTENCE), "bogus_key_zz"),
+        (
+            _override_load_failure(
+                "invalid type: integer `5`, expected a boolean\nin `tui.animations`\n"
+            ),
+            "tui.animations",
+        ),
+        ("", None),
+        ("not json", None),
+        ("[" * 100_000 + "]" * 100_000, None),
+        # A location, or a part of one, is the file form's, or no shape anyone has observed.
+        (_config_load_failure(detail=_STARTUP_REFUSED_VARIANT_DETAIL), None),
+        (_override_load_failure(filePath="/h/.codex/config.toml"), None),
+        (_override_load_failure(line=3), None),
+        (_override_load_failure(column=16), None),
+        (_override_load_failure(reason="cloudRequirements"), None),
+        (_override_load_failure(detail=None), None),
+        (_override_load_failure(detail=["in `model_verbosity`"]), None),
+        (_override_load_failure("something else\n" + _STARTUP_REFUSED_VARIANT_DETAIL), None),
+        (_override_load_failure(_STARTUP_REFUSED_VARIANT_DETAIL + "and more\n"), None),
+        (_override_load_failure("Error: " + _UNKNOWN_KEY_SENTENCE), None),
+    ],
+)
+def test_parse_startup_probe_override_rejection(stdout, key):
+    assert contract.parse_startup_probe_override_rejection(stdout) == key
+
+
+def test_a_location_field_that_is_missing_is_not_one_that_is_null():
+    doc = json.loads(_override_load_failure())
+    for name in ("filePath", "line", "column"):
+        data = {k: v for k, v in doc["error"]["data"].items() if k != name}
+        stdout = json.dumps({"error": {"data": data}})
+        assert contract.parse_startup_probe_override_rejection(stdout) is None, name
+
+
+def test_only_a_config_key_is_the_operators_and_never_its_value():
+    extra = ("-c", "a.b=hunter2=x", "--config", ' "K" =1', "--enable", "c=d", "--profile", "e=f")
+    assert contract.operator_config_keys(extra) == {"a.b", '"K"'}
+
+
+_THEIRS = ("-c", "model_verbosity=hunter2")
+
+
+@pytest.mark.parametrize(
+    ("extra", "code"),
+    [
+        (_THEIRS, "extra_args_rejected"),
+        (("--config", "model_verbosity=hunter2"), "extra_args_rejected"),
+        # A key below the one codex names: codex 0.152.0 and 0.171.0 refuse
+        # `-c model_verbosity.sub=1` as a value of `model_verbosity`.
+        (("-c", "model_verbosity.x=hunter2"), "extra_args_rejected"),
+        (("-c", "model_verbosity.x.y=hunter2"), "extra_args_rejected"),
+        # Nobody's override, another key's, one that only starts the same, another spelling:
+        # the config codex could not load is then the user's own, as before.
+        ((), "user_config_rejected"),
+        (("-c", "model_provider=hunter2"), "user_config_rejected"),
+        (("-c", "model_verbosity_x.y=hunter2"), "user_config_rejected"),
+        (("-c", "model=hunter2"), "user_config_rejected"),
+        (("-c", "Model_Verbosity.x=hunter2"), "user_config_rejected"),
+        (("-c", "Model_Verbosity=hunter2"), "user_config_rejected"),
+        (("-c", '"model_verbosity"=hunter2'), "user_config_rejected"),
+        # A feature of that name is not a config key.
+        (("--enable", "model_verbosity"), "user_config_rejected"),
+    ],
+)
+async def test_a_value_the_features_probe_refuses_is_the_operators_only_for_their_key(
+    fake_codex, tmp_path, features_env, extra, code
+):
+    features_env.setenv("FAKE_CODEX_FEATURES_EXIT", "1")
+    features_env.setenv("FAKE_CODEX_FEATURES_STDERR", _FEATURES_REFUSED_VARIANT)
+    failure = await _features(fake_codex, tmp_path, extra)
+    assert failure is not None and failure.code == code
+    assert failure.repair is not None and failure.repair.next_step == "correct_config"
+    shown = failure.detail + (failure.repair.alternative or "")
+    assert "hunter2" not in shown
+    assert ("(model_verbosity)" in failure.detail) is (code == "extra_args_rejected")
+
+
+async def test_a_refusal_below_the_operators_key_is_not_theirs(fake_codex, tmp_path, features_env):
+    """codex merges an override into the table a config file wrote: with `network_access = 5`
+    under `[sandbox_workspace_write]` in config.toml and an override of the table, 0.152.0,
+    0.171.0 and 0.180.0 named the file's member. So a key under the operator's is not read
+    as theirs, and the config codex could not load stays the user's own."""
+    features_env.setenv("FAKE_CODEX_FEATURES_EXIT", "1")
+    features_env.setenv("FAKE_CODEX_FEATURES_STDERR", _FEATURES_REFUSED_TYPE)
+    for theirs in ("tui={show_tooltips=true}", "tui={animations=5}"):
+        failure = await _features(fake_codex, tmp_path, ("-c", theirs))
+        assert failure is not None and failure.code == "user_config_rejected", theirs
+    # Control: the key itself, and one below it, are theirs.
+    for theirs in ("tui.animations=5", "tui.animations.x=5"):
+        failure = await _features(fake_codex, tmp_path, ("-c", theirs))
+        assert failure is not None and failure.code == "extra_args_rejected", theirs
+        assert "(tui.animations)" in failure.detail
+
+
+@pytest.mark.parametrize("written", ["bogus_key_zz", "bogus_key_zz.sub", "bogus_key_zz.a.b"])
+async def test_an_unknown_key_the_features_probe_refuses_is_the_operators(
+    fake_codex, tmp_path, features_env, written
+):
+    """codex names a dotted key only up to its first unknown segment: `-c bogus_key_zz.sub=1`
+    as `bogus_key_zz` on 0.175.0 to 0.180.0. The key codex named is the one reported."""
+    features_env.setenv("FAKE_CODEX_FEATURES_EXIT", "1")
+    features_env.setenv("FAKE_CODEX_FEATURES_STDERR", _FEATURES_UNKNOWN_KEY)
+    failure = await _features(fake_codex, tmp_path, ("-c", f"{written}=hunter2"))
+    assert failure is not None and failure.code == "extra_args_rejected"
+    assert "(bogus_key_zz)" in failure.detail and "hunter2" not in failure.detail
+    # Control: the same message with no such override is still a probe that failed.
+    other = await _features(fake_codex, tmp_path, ("-c", "model_provider=x"))
+    assert other is not None and other.code == "feature_pin_overridden"
+    assert other.details == {"reason": "probe_failed"}
+
+
+async def _check_with(fake_codex, tmp_path, extra_args):
+    return await cli.check_managed_requirements(
+        str(fake_codex), cwd=str(tmp_path), env=dict(os.environ), extra_args=extra_args
+    )
+
+
+@pytest.mark.parametrize(
+    ("stdout", "extra", "code"),
+    [
+        (_override_load_failure(), _THEIRS, "extra_args_rejected"),
+        (
+            _override_load_failure(_UNKNOWN_KEY_SENTENCE),
+            ("-c", "bogus_key_zz=hunter2"),
+            "extra_args_rejected",
+        ),
+        # codex names only the first unknown segment of a dotted key (0.178.0 to 0.180.0).
+        (
+            _override_load_failure(_UNKNOWN_KEY_SENTENCE),
+            ("-c", "bogus_key_zz.sub=hunter2"),
+            "extra_args_rejected",
+        ),
+        (_override_load_failure(), ("-c", "model_verbosity.sub=hunter2"), "extra_args_rejected"),
+        # An ancestor of a key amicus pins is amicus's first, whoever else sits under it.
+        (
+            _override_load_failure(
+                _UNKNOWN_KEY_SENTENCE.replace("bogus_key_zz", "sandbox_workspace_write")
+            ),
+            ("-c", "sandbox_workspace_write.hunter2=1"),
+            "approval_pin_overridden",
+        ),
+        # No override of that key: the pin still cannot be confirmed, as before.
+        (_override_load_failure(), (), "approval_pin_overridden"),
+        (_override_load_failure(), ("-c", "model_provider=hunter2"), "approval_pin_overridden"),
+        # A key amicus pins is never the operator's, whatever the variable is made to hold.
+        (
+            _override_load_failure(
+                "unknown variant `hunter2`, expected one of `never`\nin `approval_policy`\n"
+            ),
+            ("-c", "approval_policy=hunter2"),
+            "approval_pin_overridden",
+        ),
+        # A file codex names is the user's to fix even beside an override of some key.
+        (_config_load_failure(), _THEIRS, "user_config_rejected"),
+    ],
+)
+async def test_an_override_the_requirements_probe_refuses_is_the_operators_only_for_their_key(
+    fake_codex, tmp_path, probe_env, stdout, extra, code
+):
+    probe_env.setenv("FAKE_CODEX_STARTUP_CONFIG", stdout)
+    probe_env.setenv("FAKE_CODEX_STARTUP_EXIT", "1")
+    failure = await _check_with(fake_codex, tmp_path, extra)
+    assert failure is not None and failure.code == code
+    shown = failure.detail + (failure.repair.alternative or "" if failure.repair else "")
+    assert "hunter2" not in shown
+    if code == "approval_pin_overridden":
+        assert failure.details == {"reason": "probe_failed"}
+
+
+@pytest.mark.parametrize("version", ["0.174.0", "0.160.0"], ids=["requirements", "features"])
+async def test_a_refused_override_is_reported_by_the_call_and_its_dry_run_before_exec(
+    make_app, tmp_path, features_env, version
+):
+    """Whichever probe meets the override first: the requirements probe where codex has it,
+    the feature listing on a release that predates it."""
+    from amicus.tools.discovery import TOOL_DETAILS
+
+    features_env.setenv("FAKE_CODEX_VERSION", version)
+    features_env.setenv("AMICUS_CODEX_EXTRA_ARGS", '-c model_verbosity="hunter2"')
+    features_env.setenv("FAKE_CODEX_STARTUP_CONFIG", _override_load_failure())
+    features_env.setenv("FAKE_CODEX_STARTUP_EXIT", "1")
+    features_env.setenv("FAKE_CODEX_FEATURES_EXIT", "1")
+    features_env.setenv("FAKE_CODEX_FEATURES_STDERR", _FEATURES_REFUSED_VARIANT)
+    app = make_app()
+    result = await _consult(app, tmp_path)
+    async with Client(app) as c:
+        preview = await c.call_tool(
+            "amicus_consult_dry_run",
+            {"backend": "codex", "question": "why?", "workspace_root": str(tmp_path)},
+            raise_on_error=False,
+        )
+    for tool, got in (("amicus_consult", result), ("amicus_consult_dry_run", preview)):
+        assert got.is_error, tool
+        error = got.structured_content["error"]
+        assert error["code"] == "extra_args_rejected", tool
+        assert error["backend"] == "codex"
+        assert "model_verbosity" in error["message"]
+        assert "hunter2" not in json.dumps(got.structured_content), tool
+        assert error["code"] in TOOL_DETAILS[tool]["error_codes"]
+    assert _exec_lines(tmp_path) == []
+    assert not (tmp_path / "prompt.txt").exists()

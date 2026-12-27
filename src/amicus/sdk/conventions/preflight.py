@@ -44,8 +44,10 @@ _DECLARED_FLAG_RE = re.compile(r"(?<![\w-])--[A-Za-z][\w-]*")
 class FlagSupport:
     supported: frozenset[str]
     help_parsed: bool  # False => probe failed; callers must fail open
-    # The long flags the help DECLARES, from its option rows alone: a subset of
-    # ``supported`` that leaves out a flag another option's description only mentions.
+    # The long flags the help DECLARES, from its option rows alone, which leaves out a flag
+    # another option's description only mentions. Not a subset of ``supported``: the two
+    # are read by different grammars, and a camel-case flag such as claude's
+    # ``--allowedTools`` is declared while the tolerant grammar never returns it whole.
     declared: frozenset[str] = frozenset()
 
 
@@ -105,19 +107,21 @@ class HelpProbe:
         default=None, repr=False
     )
 
-    def _argv(self) -> list[str]:
+    def _argv(self, executable: str | None = None) -> list[str]:
+        if executable is not None:
+            return [executable, *self.help_argv[1:]]
         if self.binary is None:
             return list(self.help_argv)
         return [self.binary(), *self.help_argv[1:]]
 
-    def _binary_identity(self) -> tuple[object, ...] | None:
+    def _binary_identity(self, executable: str) -> tuple[object, ...] | None:
         """What the probed executable is right now: its resolved path, inode, size and
         modification time, or None where it cannot be found or read. A cached answer is
         reused only for the same identity, so replacing the CLI in place, an upgrade or a
         downgrade, is noticed on the next call rather than after the TTL. Best effort: a
         launcher script that stays byte-identical while the program behind it changes
         looks unchanged, and the TTL is what catches that."""
-        found = shutil.which(self._argv()[0])
+        found = shutil.which(executable)
         if found is None:
             return None
         try:
@@ -127,9 +131,8 @@ class HelpProbe:
             return None
         return (str(real), st.st_ino, st.st_size, st.st_mtime_ns)
 
-    def _probe_help(self) -> str:
+    def _probe_help(self, argv: list[str]) -> str:
         """The probe's raw help text, or "" on any failure (callers fail open)."""
-        argv = self._argv()
         if self.probe_cwd is None:
             # Exactly the call made before probe_cwd existed.
             run = runtime.run_sync_capture(argv, timeout_seconds=self.probe_timeout_seconds)
@@ -146,18 +149,23 @@ class HelpProbe:
             return ""
         return f"{run.stdout}\n{run.stderr}"
 
-    def flag_support(self, force: bool = False) -> FlagSupport:
+    def flag_support(self, force: bool = False, *, executable: str | None = None) -> FlagSupport:
         """Cached FlagSupport for the installed CLI. ``force=True`` bypasses the
         cache; the cache also expires after ``cache_ttl_seconds`` so a long-lived
         MCP server notices an in-place CLI upgrade, and is dropped at once when the
-        executable itself changes (see ``_binary_identity``)."""
+        executable itself changes (see ``_binary_identity``). ``executable`` names the
+        binary to probe in place of a fresh lookup: a caller that has already resolved the
+        one it is about to start passes it, so the flags are chosen from that binary's help."""
         now = time.monotonic()
-        identity = self._binary_identity()
+        # Resolved once: an identity taken from one lookup and a help read from another
+        # would cache the second executable's help under the first one's identity.
+        argv = self._argv(executable)
+        identity = self._binary_identity(argv[0])
         if not force and self._cache is not None:
             stamped, cached_identity, value = self._cache
             if now - stamped < self.cache_ttl_seconds and cached_identity == identity:
                 return value
-        help_text = self._probe_help()
+        help_text = self._probe_help(argv)
         if not help_text.strip():
             value = FlagSupport(supported=frozenset(), help_parsed=False)
         else:

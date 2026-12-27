@@ -334,6 +334,19 @@ def operator_feature_names(extra_args: tuple[str, ...]) -> frozenset[str]:
     )
 
 
+_CONFIG_OVERRIDE_FLAGS = frozenset({"-c", "--config"})
+
+
+def operator_config_keys(extra_args: tuple[str, ...]) -> frozenset[str]:
+    """The config keys the operator's AMICUS_CODEX_EXTRA_ARGS sets with `-c`/`--config`, as
+    written: the text before the first `=` of each such pair, and never a value."""
+    return frozenset(
+        value.split("=", 1)[0].strip()
+        for flag, value in zip(extra_args[::2], extra_args[1::2], strict=True)
+        if flag in _CONFIG_OVERRIDE_FLAGS and "=" in value
+    )
+
+
 def requirements_probe_args(extra_args: tuple[str, ...] = ()) -> tuple[str, ...]:
     """The probe's argv after the binary: the same pin the run sends, the operator's
     overrides (which can never name approval_policy), then the subcommand."""
@@ -714,6 +727,119 @@ class InvalidConfigValue:
     key: str
     kind: Literal["unknown_variant", "invalid_type"]
     expected: str
+
+
+# --- Override rejections the pre-run probes meet first -------------------------------------
+# Both probes are sent the operator's `-c` overrides, as the run is, and load the config
+# before `exec` does, so a `-c` codex refuses ends the probe. What each printed for
+# `-c model_verbosity=bogus` (unknown variant), `-c model_verbosity=5` and
+# `-c sandbox_workspace_write.network_access=5` (invalid type), and `-c bogus_key_zz=1`
+# (unknown key), observed 2026-12-26:
+# `features list`, exit 1, the whole of stderr: for a refused VALUE, on 0.152.0, 0.171.0 and
+# 0.180.0, BOOTSTRAP_CONFIG_FAILURE_LINE, a blank line, `Caused by:`, then the serde message
+# and the ``in `key` `` line of the override form above, each indented; for an unknown KEY,
+# from 0.175.0 on (0.175.0 to 0.180.0 observed), the 0.177 override sentence above (0.152.0
+# and 0.171.0 to 0.174.0 accept the key here, exit 0, and leave it to `exec --strict-config`).
+# `app-server --print-startup-config`, exit 1 on 0.171.0 and 0.180.0: the configLoad object
+# of parse_startup_config_load_failure with `filePath`, `line` and `column` all null, and a
+# `detail` that is the serde message and key line unindented, or the unknown-key sentence
+# without its `Error: ` lead-in (from 0.178.0 on; 0.171.0 to 0.177.0 accept the key here).
+# The key is codex's echo of the override's own spelling, case and quotes included. It is
+# the full dotted path for a refused value of a key codex knows, and otherwise stops short:
+# an unknown key is named up to its first unknown segment (`-c bogus_key_zz.sub=1` as
+# `bogus_key_zz`, `-c tui.bogus_zz.deeper=1` as `tui.bogus_zz`, 0.175.0 to 0.180.0), and
+# where a release does not refuse `-c model_verbosity.sub=1` as an unknown key it refuses
+# the value and names `model_verbosity` (`features list` to 0.174.0, the startup probe to
+# 0.177.0). So the key named can be a dot-boundary ancestor of the one the operator wrote.
+# It can also lie BELOW an operator's key without being theirs: codex merges an override
+# into the table a file wrote, and with `network_access = 5` under `[sandbox_workspace_write]`
+# in config.toml and `-c sandbox_workspace_write={exclude_slash_tmp=true}`, `features list`
+# named `sandbox_workspace_write.network_access` on 0.152.0, 0.171.0 and 0.180.0. A
+# descendant is therefore never read as the operator's, which leaves an inline-table
+# override with a bad member (`-c sandbox_workspace_write={network_access=5}`) unattributed.
+# A config FILE that sets the same key to a refused value prints the same
+# bootstrap text, but not while an override sets that key: with `model_verbosity = "bogus"`
+# in config.toml and `-c model_verbosity=low`, `features list` succeeded on 0.152.0, 0.171.0
+# and 0.180.0, and the startup-config probe on 0.171.0 and 0.180.0 (0.152.0 has no such probe).
+# The same holds one level up: with `sandbox_workspace_write = "bogus"` in config.toml and
+# `-c sandbox_workspace_write.network_access=true`, both succeeded on those releases.
+# So a refusal naming a key the operator set, or its ancestor, is the operator's, with one
+# case not observed:
+# a managed layer above the command line setting that same key to a refused value.
+# Each grammar is the ENTIRE text, so a file excerpt cannot impersonate it; the value is
+# consumed and never captured.
+BOOTSTRAP_CAUSE_LINE = "Caused by:"
+# What codex prints first when it cannot write its PATH helpers, as root in a container or
+# with a CODEX_HOME it cannot write to: this text, `: `, and the OS error, on one line
+# (`arg0/src/lib.rs` at rust-v0.152.0 and rust-v0.180.0; observed on 0.152.0, 0.171.0 and
+# 0.180.0 as `: Permission denied (os error 13)`). The error is consumed and never read.
+PATH_ALIASES_WARNING_LINE = "WARNING: proceeding, even though we could not create PATH aliases"
+_PATH_ALIASES_WARNING = re.compile(rf"\A{re.escape(PATH_ALIASES_WARNING_LINE)}: [^\n]*\n")
+_PROBE_KEY_LINE = (
+    rf"{re.escape(INVALID_CONFIG_VALUE_KEY_LINE_PREFIX)}"
+    rf"(?P<key>[^`\n]{{1,{STRICT_CONFIG_KEY_MAX_CHARS}}})`"
+)
+_PROBE_UNKNOWN_KEY_SENTENCE = (
+    rf"unknown configuration field `(?P<key>[^`\n]{{1,{STRICT_CONFIG_KEY_MAX_CHARS}}})` "
+    rf"{re.escape(STRICT_CONFIG_OVERRIDE_ORIGIN_PHRASE_0_177)}"
+)
+_FEATURES_PROBE_INVALID_VALUE_PATTERN = re.compile(
+    rf"\A{re.escape(BOOTSTRAP_CONFIG_FAILURE_LINE)}[ \t\r]*\n[ \t\r]*\n"
+    rf"{re.escape(BOOTSTRAP_CAUSE_LINE)}[ \t\r]*\n"
+    rf"[ \t]+{_INVALID_CONFIG_VALUE_MESSAGE}"
+    rf"[ \t]+{_PROBE_KEY_LINE}[ \t\r\n]*\Z"
+)
+_FEATURES_PROBE_UNKNOWN_KEY_PATTERN = re.compile(
+    rf"\AError: {_PROBE_UNKNOWN_KEY_SENTENCE}[ \t\r\n]*\Z"
+)
+_STARTUP_PROBE_INVALID_VALUE_PATTERN = re.compile(
+    rf"\A{_INVALID_CONFIG_VALUE_MESSAGE}{_PROBE_KEY_LINE}[ \t\r\n]*\Z"
+)
+_STARTUP_PROBE_UNKNOWN_KEY_PATTERN = re.compile(rf"\A{_PROBE_UNKNOWN_KEY_SENTENCE}[ \t\r\n]*\Z")
+
+
+def _first_key(text: str, *patterns: re.Pattern[str]) -> str | None:
+    for pattern in patterns:
+        found = pattern.match(text)
+        if found is not None:
+            return found.group("key")
+    return None
+
+
+def parse_features_probe_override_rejection(stderr: str | None) -> str | None:
+    """The config key a FAILED `features list` says an override got wrong, else None.
+
+    Read from stderr alone, which must be one of the two observed messages and nothing
+    else, behind only codex's own PATH-aliases warning."""
+    if not stderr:
+        return None
+    text = _PATH_ALIASES_WARNING.sub("", stderr, count=1)
+    return _first_key(
+        text, _FEATURES_PROBE_INVALID_VALUE_PATTERN, _FEATURES_PROBE_UNKNOWN_KEY_PATTERN
+    )
+
+
+def parse_startup_probe_override_rejection(stdout: str) -> str | None:
+    """The config key a FAILED startup-config probe says an override got wrong, else None.
+
+    Only for the configLoad object that names no file: `filePath`, `line` and `column`
+    present and null. One that names a file is parse_startup_config_load_failure's."""
+    try:
+        doc = json.loads(stdout)
+    except (ValueError, RecursionError):
+        return None
+    error = doc.get("error") if isinstance(doc, dict) else None
+    data = error.get("data") if isinstance(error, dict) else None
+    if not isinstance(data, dict) or data.get("reason") != STARTUP_CONFIG_LOAD_REASON:
+        return None
+    if any(name not in data or data[name] is not None for name in ("filePath", "line", "column")):
+        return None
+    detail = data.get("detail")
+    if not isinstance(detail, str):
+        return None
+    return _first_key(
+        detail, _STARTUP_PROBE_INVALID_VALUE_PATTERN, _STARTUP_PROBE_UNKNOWN_KEY_PATTERN
+    )
 
 
 def parse_invalid_config_value(text: str | None) -> InvalidConfigValue | None:

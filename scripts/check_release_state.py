@@ -4,9 +4,9 @@
 This is the release predicate the publish workflow reads. It answers two different kinds of
 question, and the difference matters more than the code:
 
-1. **Release-state coherence** (`check_tree`). Every version literal AGENTS.md rule 19 names
-   (plus the root Agent Plugins manifests `plugin.json` and `mcp.json`, ADR 0059) agrees with
-   the version being released, `CHANGELOG.md` has exactly one dated section for
+1. **Release-state coherence** (`check_tree`). Every version literal AGENTS.md rule 19 names,
+   the root Agent Plugins manifests `plugin.json` and `mcp.json` (ADR 0059) among them,
+   agrees with the version being released, `CHANGELOG.md` has exactly one dated section for
    that version with `## [Unreleased]` above it and footer links that follow the roll,
    `uv.lock` is current, `.mcp.json`'s and `mcp.json`'s pins
    name this release's tag and that tag resolves IN THIS CHECKOUT, the marketplace pointer
@@ -1036,7 +1036,7 @@ def check_tree_pre_tag(
     run: Callable[..., subprocess.CompletedProcess[str]] = subprocess.run,
     git: Callable[..., subprocess.CompletedProcess[str]] = subprocess.run,
 ) -> list[str]:
-    """`check_tree` without one check: that the tag `.mcp.json` pins exists in this checkout.
+    """`check_tree` without one check: that the tag the MCP manifests pin exists in this checkout.
 
     For preparing the release PR (`scripts/release.py prepare`), before any evidence is
     recorded and so before `docs/RELEASING.md` step 3 may create the tag. Every other check

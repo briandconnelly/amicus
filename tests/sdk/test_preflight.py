@@ -280,3 +280,76 @@ def test_a_resolver_names_the_executable_on_every_probe(tmp_path, monkeypatch):
     fixed.flag_support()
     fixed.flag_support()
     assert calls == [[str(first), "--help"]]
+
+
+def test_one_probe_reads_the_help_of_the_executable_it_identified(tmp_path, monkeypatch):
+    """A resolver whose answer changes between two lookups inside one call must not leave
+    one executable's help cached under the other's identity: the help would then be served,
+    for as long as the first executable keeps winning, to runs that start a binary that
+    never printed it."""
+    newer, older = tmp_path / "newer" / "fakecli", tmp_path / "older" / "fakecli"
+    for exe in (newer, older):
+        exe.parent.mkdir()
+        _write_cli(exe, f"#!/bin/sh\n# {exe.parent.name}\n")
+    answers = iter([str(newer), str(older), str(newer), str(newer)])
+    asked = []
+
+    def resolve():
+        asked.append(next(answers))
+        return asked[-1]
+
+    probed = []
+
+    def fake(cmd, timeout_seconds):
+        probed.append(cmd[0])
+        return runtime.CommandRun(CLAP_HELP if cmd[0] == str(newer) else HELP_TEXT, "", 0, 1, False)
+
+    monkeypatch.setattr(runtime, "run_sync_capture", fake)
+    probe = _probe(
+        help_argv=(str(newer), "exec", "--help"), binary=resolve, cache_ttl_seconds=3600.0
+    )
+    first = probe.flag_support()
+    assert asked == [str(newer)] and probed == [str(newer)]
+    assert preflight.is_declared("--effort", first)
+    # The lookup now answers the other install: its own help, not the cached one.
+    assert not preflight.is_declared("--effort", probe.flag_support())
+    assert probed == [str(newer), str(older)]
+    # And back: the first executable is never served the second one's help.
+    assert preflight.is_declared("--effort", probe.flag_support())
+    probe.flag_support()
+    assert probed == [str(newer), str(older), str(newer)], "control: then it is cached"
+
+
+def test_a_declared_flag_need_not_be_a_supported_one():
+    """The two grammars differ, so ``declared`` is not a subset of ``supported``: claude's
+    help declares camel-case flags the tolerant grammar never returns whole."""
+    help_text = (
+        "Options:\n"
+        "  --allowedTools, --allowed-tools <tools...>  Tool names to allow\n"
+        "  --model <model>                             Model for the session\n"
+    )
+    declared, supported = preflight.parse_declared(help_text), preflight.parse_supported(help_text)
+    assert {"--allowedTools", "--allowed-tools", "--model"} <= declared
+    assert "--allowedTools" not in supported and "--allowed-tools" in supported
+
+
+def test_a_named_executable_is_probed_in_place_of_a_fresh_lookup(tmp_path, monkeypatch):
+    """A caller that already resolved the binary it will start gets that binary's help,
+    whatever the resolver would answer now."""
+    resolved, other = tmp_path / "resolved" / "fakecli", tmp_path / "other" / "fakecli"
+    for exe in (resolved, other):
+        exe.parent.mkdir()
+        _write_cli(exe, f"#!/bin/sh\n# {exe.parent.name}\n")
+    calls = _stub_run(monkeypatch, stdout=CLAP_HELP)
+    probe = _probe(
+        help_argv=(str(other), "exec", "--help"),
+        binary=lambda: str(other),
+        cache_ttl_seconds=3600.0,
+    )
+    probe.flag_support(executable=str(resolved))
+    assert [cmd[0] for cmd in calls] == [str(resolved)]
+    assert calls[0][1:] == ["exec", "--help"]
+    probe.flag_support(executable=str(resolved))
+    assert len(calls) == 1, "control: cached under the named executable's identity"
+    probe.flag_support()
+    assert [cmd[0] for cmd in calls] == [str(resolved), str(other)]

@@ -258,6 +258,26 @@ _ENABLED_FEATURE_RISK: dict[str, str] = {
 }
 
 
+def _operator_override_rejection(
+    key: str | None, extra_args: tuple[str, ...]
+) -> ClassifiedFailure | None:
+    """A probe's config rejection as the operator's to fix, when the key codex names is one
+    their AMICUS_CODEX_EXTRA_ARGS set, spelled as they wrote it, or a dot-boundary ancestor
+    of one: codex names only the first segment it does not know of a dotted key, and the
+    parent of one whose value it cannot place (#722). Else None, and the probe's own
+    classification stands. Never a descendant: codex merges an override into the table a
+    config file wrote, so a refusal below an operator's key can be the file's. The run sends
+    the same override and codex would refuse it the same way. Never for a key amicus pins,
+    and only the key codex named is echoed, never a value."""
+    if key is None or _covers_plugin_owned_key(key):
+        return None
+    if not any(
+        own == key or own.startswith(key + ".") for own in contract.operator_config_keys(extra_args)
+    ):
+        return None
+    return _extra_args_rejected([key])
+
+
 async def check_resolved_features(
     binary: str, *, cwd: str, env: dict[str, str], extra_args: tuple[str, ...] = ()
 ) -> ClassifiedFailure | None:
@@ -290,6 +310,13 @@ async def check_resolved_features(
     if run.exit_code != 0:
         # By line: codex can print a warning of its own ahead of the error.
         lines = [line.strip() for line in run.stderr.splitlines()]
+        # Before the bootstrap line, which this message opens with when a value is refused:
+        # an override the operator sent is theirs to fix, not a file's.
+        theirs = _operator_override_rejection(
+            contract.parse_features_probe_override_rejection(run.stderr), extra_args
+        )
+        if theirs is not None:
+            return theirs
         # Before the feature-flag wording, which is searched on every line: this message
         # goes on to quote the user's file, and a line there can look like a diagnostic.
         if contract.BOOTSTRAP_CONFIG_FAILURE_LINE in lines:
@@ -385,6 +412,12 @@ async def check_managed_requirements(
             unloadable = contract.parse_startup_config_load_failure(run.stdout)
             if unloadable is not None:
                 return _startup_config_load_failure(unloadable)
+            # The same failure with no file named is an override codex refused.
+            theirs = _operator_override_rejection(
+                contract.parse_startup_probe_override_rejection(run.stdout), extra_args
+            )
+            if theirs is not None:
+                return theirs
         return approval_pin_refusal(
             "probe_failed",
             f"codex's managed-requirements probe exited {run.exit_code}, so amicus cannot "
@@ -627,9 +660,22 @@ def _extra_args_drift_match(extra: ExtraArgs, *texts: str | None) -> list[str] |
 # clap's opening line for a flag it does not know and for a value it will not take, as
 # codex-cli 0.152.0 and 0.179.0 printed the first and 0.180.0 the second for the flags
 # AMICUS_CODEX_EXTRA_ARGS admits (#806). The quoted value is the operator's own text.
+# A flag with a value parser of its own adds `: <reason>` to the second, as 0.180.0 does for
+# an empty `--effort`; no flag the variable admits was seen to, and the reason is not read.
+# With a reason the line no longer ends at the flag, so that form is read only where
+# nothing on the line spells a second `' for '--flag`: the flag is then the first one named,
+# and a value or a reason written to look like another refusal cannot move the blame.
+# The form without a reason ends at its flag, so the flag is the last one named, but only
+# where nothing before it reads as a flag followed by a reason: a line that does is a
+# reasoned refusal of that earlier flag just as well, and neither flag is blamed.
+_CLAP_NO_SECOND_FLAG = r"(?:(?!' for '--)[^\n])*"
+_CLAP_NO_REASONED_FLAG = r"(?:(?!' for '--[a-z][a-z-]* <[A-Z_]+>': )[^\n])*"
 _CLAP_REFUSED_FLAG = re.compile(
-    r"\Aerror: (?:unexpected argument '(?P<unknown>--[a-z][a-z-]*)' found"
-    r"|invalid value '[^\n]*' for '(?P<valued>--[a-z][a-z-]*) <[A-Z_]+>')$",
+    r"\Aerror: (?:unexpected argument '(?P<unknown>--[a-z][a-z-]*)' found[ \t\r]*$"
+    rf"|invalid value '{_CLAP_NO_REASONED_FLAG}' for '(?P<valued>--[a-z][a-z-]*) <[A-Z_]+>'"
+    r"[ \t\r]*$"
+    rf"|invalid value '{_CLAP_NO_SECOND_FLAG}' for '(?P<reasoned>--[a-z][a-z-]*) <[A-Z_]+>'"
+    rf": {_CLAP_NO_SECOND_FLAG}$)",
     re.MULTILINE,
 )
 
@@ -641,7 +687,7 @@ def _rejected_setting_flag(extra: ExtraArgs, stderr: str | None) -> str | None:
     found = _CLAP_REFUSED_FLAG.match(stderr)
     if found is None:
         return None
-    flag = found.group("unknown") or found.group("valued")
+    flag = found.group("unknown") or found.group("valued") or found.group("reasoned")
     return flag if flag in extra.setting_flags else None
 
 

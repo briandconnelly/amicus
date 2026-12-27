@@ -1018,6 +1018,51 @@ def test_a_setting_flag_clap_only_suggests_is_not_blamed():
     )
 
 
+@pytest.mark.parametrize(
+    "tail",
+    [": verbosity must be one of low, medium, high", " \r", ": unauthorized \t"],
+    ids=["value-parser-reason", "trailing-whitespace", "reason-that-spells-another-failure"],
+)
+def test_a_refused_setting_value_is_the_operators_whatever_follows_it_on_the_line(tail):
+    """No codex was seen to print these for a flag the variable admits; 0.180.0 prints the
+    first shape for an empty `--effort`. The reason is never read or repeated."""
+    first, rest = _VERBOSITY_BAD_VALUE.split("\n", 1)
+    ea = cc.parse_extra_args("--verbosity bogus-zzz")
+    out = _classify(CommandRun("", f"{first}{tail}\n{rest}", 2, 1, False), extra_args=ea)
+    assert out.code == "extra_args_rejected" and "(--verbosity)" in out.detail
+    told = out.detail + (out.repair.alternative if out.repair else "")
+    assert "bogus-zzz" not in told and "unauthorized" not in told and "must be one" not in told
+    # A reason that names another configured flag does not move the blame onto it.
+    both = cc.parse_extra_args("--verbosity bogus-zzz --service-tier fast")
+    named = f"{first}: invalid for '--service-tier <TIER>': incompatible setting"
+    out = _classify(CommandRun("", f"{named}\n{rest}", 2, 1, False), extra_args=both)
+    assert out.code == "extra_args_rejected"
+    assert "(--verbosity)" in out.detail and "--service-tier" not in out.detail
+    # A VALUE that spells a second refusal, before a reason, leaves the line saying two
+    # things: neither flag is blamed, whichever way round the value puts them.
+    for line in (
+        first.replace("bogus-zzz", "x' for '--service-tier <TIER>") + ": some reason",
+        first.replace("bogus-zzz", "x' for '--service-tier <TIER>': y") + ": some reason",
+    ):
+        vague = _classify(CommandRun("", f"{line}\n{rest}", 2, 1, False), extra_args=both)
+        assert vague.code != "extra_args_rejected", line
+    # Nor is either blamed where a REASON ends as a refusal of the other would: the line
+    # reads as that flag's refusal with no reason just as well, whatever trails it.
+    for trail in ("", " ", " \t\r"):
+        line = f"{first}: invalid value 'x' for '--service-tier <TIER>'{trail}"
+        vague = _classify(CommandRun("", f"{line}\n{rest}", 2, 1, False), extra_args=both)
+        assert vague.code != "extra_args_rejected", repr(trail)
+    # Control: a value that spells another flag, with no reason anywhere, still ends at the
+    # flag clap refused, and that one is blamed.
+    line = first.replace("bogus-zzz", "x' for '--service-tier <TIER>")
+    plain = _classify(CommandRun("", f"{line}\n{rest}", 2, 1, False), extra_args=both)
+    assert plain.code == "extra_args_rejected"
+    assert "(--verbosity)" in plain.detail and "--service-tier" not in plain.detail
+    # Control: text after the closing quote that is not a reason is not this refusal.
+    odd = CommandRun("", f"{first} and more\n{rest}", 2, 1, False)
+    assert _classify(odd, extra_args=ea).code != "extra_args_rejected"
+
+
 @pytest.mark.parametrize("value", ["unauthorized", "not-logged-in", "401", "rate_limit"])
 def test_a_refused_setting_value_is_never_read_as_another_failure(value):
     """clap quotes the operator's value, which can spell an auth or rate-limit marker."""

@@ -232,7 +232,8 @@ class CodexBackend:
                 # Consult is read-only Q&A: repo membership is irrelevant.
                 skip_git_repo_check=request.kind == "consult",
                 extra_args=self._config.extra_args.tokens,
-                flag_support=self._help_probe.flag_support(),
+                # The binary this run starts, not a second lookup of it.
+                flag_support=self._help_probe.flag_support(executable=resolved_bin),
                 require_model_flag=request.require_model_flag,
             )
             yield PreparedRun(
