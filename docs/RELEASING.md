@@ -94,6 +94,53 @@ Check two things by reading the file.
 First, its install section must not still carry the pre-release note saying amicus is unpublished and that the instructions work from the first tagged release onward — once you are releasing, that sentence is false and must be removed in the release PR.
 Second, its "Status and known limits" section must not claim anything the release contradicts, in particular the line stating amicus has never been published to PyPI.
 
+### The Python dependencies are current and checked
+
+Users do not get `uv.lock`: `uvx` installs amicus from its tag and resolves the ranges in `pyproject.toml`, while the gate and the live gates run on the lock.
+So a stale lock means the release was tested on older versions than a new user installs, and only a floor in `pyproject.toml` keeps an install off a version with a known vulnerability.
+Finish this before opening the release PR; every change it leads to is its own `chore(deps):` PR, never part of the release PR.
+
+First, look for open Dependabot PRs, and merge each one or say in the release PR why it waits.
+
+```sh
+gh pr list --state open --author app/dependabot
+```
+
+An empty list does not mean the lock is current, because Dependabot runs weekly and can leave transitive packages behind, so ask uv as well.
+
+```sh
+uv lock --upgrade --dry-run
+```
+
+Yes is `No lockfile changes detected`; read the output, because the exit status is 0 either way.
+Otherwise run `uv lock --upgrade`, and merge the result once the gate passes on it.
+A `fastmcp` or `mcp` minor past its cap does not appear here, and is not part of this check; `docs/WATCHING.md` covers it.
+
+Then check the locked versions and the floors against known advisories.
+The floors are audited on a copy, because `uv audit --resolution` rewrites the project's `uv.lock`.
+
+```sh
+uv audit --locked
+floors=$(mktemp -d) && cp pyproject.toml "$floors" && uv audit --project "$floors" --resolution lowest-direct --no-dev
+```
+
+Yes is exit status 0 from both.
+`uv audit` is experimental and reads the OSV database, which can lag a project's own advisories: on 2026-12-28 it reported nothing for `fastmcp` 4.2.10, six days after advisories affecting that version were published.
+So read the direct dependencies' own advisories too, adding a repository here whenever `[project].dependencies` gains a package.
+
+```sh
+for repo in PrefectHQ/fastmcp modelcontextprotocol/python-sdk agronholm/anyio pydantic/pydantic; do
+  echo "== $repo"
+  gh api --paginate "repos/$repo/security-advisories?per_page=100" --jq '.[] | .published_at[:10] as $date | .ghsa_id as $id | .severity as $severity | .vulnerabilities[] | select(.package.ecosystem == "pip") | [$date, $id, $severity, .package.name, .vulnerable_version_range, .patched_versions] | @tsv'
+done
+```
+
+Each row gives the affected range and then the version that fixes it; an error from `gh` is a failed check, not an empty list.
+Yes is no row whose affected range includes the locked version or the floor `pyproject.toml` declares.
+For any advisory either check reports, raise the floor to the fixed version, or say in the release PR why amicus does not reach the vulnerable code; the second is the only choice when no version fixes it.
+
+A fix release, as "Bug-fix and security releases" below defines it, may skip the Dependabot and `uv lock --upgrade` steps, so that an unrelated update cannot hold it up, but not the advisory checks.
+
 ### The backend CLIs are current and checked
 
 A release vouches for the `codex`, `claude` and `pi` that are installed when its rule-20 evidence is recorded, and those CLIs release far more often than amicus does.
