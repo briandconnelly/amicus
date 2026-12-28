@@ -26,6 +26,11 @@ per-change, as its own lead says.
   advisories that affect 4.2.10: GHSA-6hqr-xhrp-282v, GHSA-7mhg-vrpr-rxvq, GHSA-c2xp-w798-5c6j,
   GHSA-qj57-rjw3-rgx3 and, in the optional tasks extra, GHSA-rr78-9cpj-xghq. An environment that
   pins `fastmcp` 4.2.10 beside amicus has to lift that pin.
+- amicus now requires `anyio>=4.14.2` and `pydantic>=2.14.2`, up from `anyio>=4` and
+  `pydantic>=2`. The old ranges admitted releases with known advisories: GHSA-82r6-8w77-94w6 and
+  GHSA-5p39-cfhj-2xmp in anyio, and GHSA-qpmf-fgh3-ff25, GHSA-3r8g-cqwr-jr29,
+  GHSA-955g-x97g-8mcp and GHSA-gj4f-r7mf-jjxh in pydantic. An environment that pins either lower
+  beside amicus has to lift that pin.
 
 ## [0.23.0] - 2026-12-27
 

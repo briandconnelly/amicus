@@ -59,10 +59,10 @@ measure = [
 
 [package.metadata]
 requires-dist = [
-    { name = "anyio", specifier = ">=4" },
+    { name = "anyio", specifier = ">=4.14.2" },
     { name = "fastmcp", specifier = ">=4.2.11,<4.3" },
     { name = "mcp", specifier = ">=2.4,<2.5" },
-    { name = "pydantic", specifier = ">=2" },
+    { name = "pydantic", specifier = ">=2.14.2" },
 ]
 
 [package.metadata.requires-dev]
