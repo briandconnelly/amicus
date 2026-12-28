@@ -20,6 +20,13 @@ per-change, as its own lead says.
 
 ## [Unreleased]
 
+### Security
+
+- amicus now requires `fastmcp>=4.2.11,<4.3`, up from `fastmcp>=4.2.10,<4.3`. 4.2.11 fixes five
+  advisories that affect 4.2.10: GHSA-6hqr-xhrp-282v, GHSA-7mhg-vrpr-rxvq, GHSA-c2xp-w798-5c6j,
+  GHSA-qj57-rjw3-rgx3 and, in the optional tasks extra, GHSA-rr78-9cpj-xghq. An environment that
+  pins `fastmcp` 4.2.10 beside amicus has to lift that pin.
+
 ## [0.23.0] - 2026-12-27
 
 This release supports codex 0.180 and pi 1.12; turns codex's memories feature and built-in web
