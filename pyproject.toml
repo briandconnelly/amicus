@@ -22,7 +22,11 @@ classifiers = [
     "Topic :: Software Development",
 ]
 dependencies = [
-    "anyio>=4",
+    # The anyio and pydantic floors are the first releases with the fixes for their known
+    # advisories: GHSA-82r6-8w77-94w6 and GHSA-5p39-cfhj-2xmp for anyio, and
+    # GHSA-qpmf-fgh3-ff25, GHSA-3r8g-cqwr-jr29, GHSA-955g-x97g-8mcp and GHSA-gj4f-r7mf-jjxh
+    # for pydantic.
+    "anyio>=4.14.2",
     # Minor-line caps: fastmcp documents that breaking changes may land in minor releases.
     # Widening either cap is a hand-written upgrade PR, not a resolver decision:
     # .github/dependabot.yml ignores minor and major updates to both packages.
@@ -32,7 +36,7 @@ dependencies = [
     # and 4.2.2, below which no served skill is listed (ADR 0055).
     "fastmcp>=4.2.11,<4.3",
     "mcp>=2.4,<2.5",
-    "pydantic>=2",
+    "pydantic>=2.14.2",
 ]
 
 [project.urls]
