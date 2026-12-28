@@ -27,8 +27,8 @@ dependencies = [
     # Widening either cap is a hand-written upgrade PR, not a resolver decision:
     # .github/dependabot.yml ignores minor and major updates to both packages.
     # The fastmcp floor is 4.2.11, the first 4.2 release with the fixes for
-    # GHSA-6hqr-xhrp-282v, GHSA-c2xp-w798-5c6j, GHSA-qj57-rjw3-rgx3 and, in the tasks extra,
-    # GHSA-rr78-9cpj-xghq. It is past 4.2.10, the release mcp 2.4 is validated with (#755),
+    # GHSA-6hqr-xhrp-282v, GHSA-7mhg-vrpr-rxvq, GHSA-c2xp-w798-5c6j, GHSA-qj57-rjw3-rgx3 and,
+    # in the tasks extra, GHSA-rr78-9cpj-xghq. It is past 4.2.10, the release mcp 2.4 is validated with (#755),
     # and 4.2.2, below which no served skill is listed (ADR 0055).
     "fastmcp>=4.2.11,<4.3",
     "mcp>=2.4,<2.5",
