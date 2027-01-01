@@ -25,6 +25,12 @@ credentials.json
 .coverage
 htmlcov/
 .ty_cache/
+.import_linter_cache/
+
+# Local agent / harness settings (never commit)
+CLAUDE.local.md
+.claude/settings.json
+.claude/settings.local.json
 
 # OS
 .DS_Store

@@ -12,7 +12,7 @@ The rules bind; the context after them explains and points elsewhere.
    uv run ruff check . && uv run ruff format --check . && uv run ty check && uv run lint-imports && uv run pytest
    ```
 
-3. If you touched `.github/workflows/`, also run `uv run python scripts/check_github_actions_pinning.py` before you push.
+3. If you touched `.github/workflows/`, also run `uv run python scripts/check_github_actions_pinning.py`, `uv run zizmor --offline .github/workflows` and `uv run actionlint` before you push.
 4. Never lower the coverage floor (`fail_under` in `pyproject.toml`).
 5. Never run `-m integration` tests unless the maintainer asked for it in the current session; when asked, run them as `AMICUS_REQUIRE_LIVE=1 uv run pytest -m integration --no-cov`.
 6. Never weaken the guard in `tests/conftest.py` that makes the real backend binaries unreachable for unit tests.
@@ -30,7 +30,7 @@ The rules bind; the context after them explains and points elsewhere.
 17. Never edit a sibling checkout (`~/projects/codex-in-claude`, `~/projects/moonbridge`, `~/projects/claude-in-codex`, `~/projects/pontonier`).
 18. Never write a prompt input — every field in `INPUT_FIELDS` (`src/amicus/request.py`): `question`, `task`, `extra_context`, `instructions_append`, `focus`, `target`, `evidence` — to disk, to a worker's argv or to a log; it travels over the worker's stdin.
     This binds amicus's own handling and everything it commits, including host captures and eval prompt bodies, which are recorded as an id and a `sha256` instead.
-    A backend's own native carrier is exempt where no documented or observed way to avoid it has been found on the backend CLI release an amicus release is validated against, re-checked before every amicus release on the CLI versions its rule-20 evidence is recorded on, and the carrier is disclosed in its `CARRIERS` string and surfaced on `amicus_backends`; the one that exists for every release is Codex's `-c developer_instructions` argv token, and Kimi's handshake file and the kimi CLI's own session store are exempt only while `kimi` is registered in `IN_TREE` (`src/amicus/backends/__init__.py`).
+    A backend's own native carrier is exempt where no documented or observed way to avoid it has been found on the backend CLI release an amicus release is validated against, re-checked before every amicus release on the CLI versions its rule-20 evidence is recorded on, and the carrier is disclosed in its `CARRIERS` string and surfaced on `amicus_backends`; the one that exists for every release is Codex's `-c developer_instructions` argv token.
     Prompt text that a test or capture script assembles entirely from its own literals is exempt, including the `build_*_prompt` output committed in `tests/fixtures/*_differentials.json`; it stays verbatim, because a differential must show what changed and a hash cannot.
     No exemption reaches text that amicus itself, or anyone working in this repository, copies, derives or replays from a prompt anyone sent: that stays bound however it is later stored or relabelled.
     A backend's answer, and the result amicus builds from it — its parsed fields and, for a delegate, the diff captured from the worktree — is output, not a prompt input, even where it quotes or paraphrases one: amicus keeps it only on the job record (`result.json`, written through a staging file in the same directory), under the job retention the tool surface discloses (`AMICUS_JOB_TTL`, the per-workspace cap, `amicus_job_consume_result`), and writes it to no log, argv or other file, with one exception: a delegate's diff, which amicus also writes, when a caller asks, to the one path that caller names, as a new file that it never overwrites and that is the caller's once the call returns; what this repository commits of an answer stays bound by the sentence before this one wherever the answer repeats a prompt anyone sent.
@@ -40,7 +40,7 @@ The rules bind; the context after them explains and points elsewhere.
     `uv.lock` mirrors the version rather than declaring it: regenerate it in that same PR with `uv lock`, or the `uv lock --check` hook fails.
     Only the maintainer merges that PR, and only the maintainer pushes the tag.
     Push the matching tag before any other work follows that merge: until it exists, `main` declares a version that has no release.
-20. Never push a `v*` tag unless the live gates — `tests/test_codex_live.py`, `tests/test_claude_live.py` and `tests/test_pi_live.py`, plus `tests/test_kimi_live.py` while `kimi` is registered in `IN_TREE`, run under rule 5 — have all PASSED on that exact commit, with those passing outcomes recorded.
+20. Never push a `v*` tag unless the live gates — `tests/test_codex_live.py`, `tests/test_claude_live.py` and `tests/test_pi_live.py`, run under rule 5 — have all PASSED on that exact commit, with those passing outcomes recorded.
     The record is `.release-evidence/live-gates.json`, written by `scripts/record_live_gate_evidence.py`, naming that commit, each suite and its outcome, and, in its `release` block, the release's mode, whether the fix-release changelog override was used, when npm was read, and for each backend the npm `latest` observed and the CLI version the evidence ran on; a terminal transcript or a recollection is not a record.
     A record showing a failed suite does not satisfy this rule; it is a reason not to tag.
     Never record that evidence until `scripts/release.py ci` passes on that commit: every rule-2 gate job CI is expected to run has completed successfully on the release commit's own tree.
@@ -68,18 +68,16 @@ The package is `amicus` under `src/`; each backend is a plugin under `src/amicus
 It was copied from [pontonier](https://github.com/briandconnelly/pontonier) v0.9.0, and amicus no longer depends on pontonier (ADR 0029).
 ADR 0030 holds it to that role, so what only the server uses lives in the amicus package that owns it: the job store is `amicus.jobs`, worktrees and diff gathering are `amicus.orchestration`, and the fingerprint mechanics are `amicus.schemas.fingerprint`.
 Import boundaries between layers are enforced by the import-linter contracts in `pyproject.toml`.
-A backend's own prompt carriers (for Codex, the developer-instructions argv token and the stdin prompt; for Kimi, while it is registered, the handshake file and the CLI's own session store) are disclosed on `amicus_backends`.
+A backend's own prompt carriers (for Codex, the developer-instructions argv token and the stdin prompt) are disclosed on `amicus_backends`.
 Rule 18's exemption is bounded by evidence rather than by proof, because whether a closed-source CLI offers an alternative cannot be proven, only looked for: the condition is that none was found, documented or observed, and the looking is repeated before every amicus release, on the exact CLI versions the rule-20 evidence run uses.
-It is tied to the release rather than to a change in a backend's supported-version set because that set is coarse: a kimi patch release still parses as its minor, and every claude 2.x release is covered by major 2, so a new CLI release can become supported without the set ever changing.
-Kimi's handshake file exists because kimi ignores stdin.
+It is tied to the release rather than to a change in a backend's supported-version set because that set is coarse: every claude 2.x release is covered by major 2, so a new CLI release can become supported without the set ever changing.
 Pi needs no exemption: it reads the prompt on stdin, amicus's argv token for it is a fixed literal rather than a prompt input, and `--no-session` leaves no session store (ADR 0047, issue #423).
 Codex's argv token exists because `codex exec --help` (0.155.1) offers the prompt, on stdin, and no flag for developer-role instructions, which leaves the `developer_instructions` config value, set with `-c` on argv or from a config file; argv is the one that leaves nothing on disk.
-Kimi's session store is different in kind: the CLI rather than amicus writes it, it outlives the run, and amicus does not delete it; the 0.43.1 probe that found no way to switch it off, and what that probe did not test, are recorded in `docs/kimi-help/0.43.1/FINDINGS.md`.
 
 ### The gate
 
 Rule 2 is the gate's single definition; other documents link here rather than restating it.
-CI (`.github/workflows/test.yml`) runs exactly those commands on every supported Python version and is authoritative; the local hooks below are a convenience.
+CI (`.github/workflows/test.yml`) runs the static checks once and `pytest` on every supported Python version, and is authoritative; the local hooks below are a convenience.
 `pytest` excludes `-m integration` and `-m network` by default (`addopts` in `pyproject.toml`), so the gate never spends quota or runs the release checks that read PyPI and GitHub; opt into the latter with `uv run pytest -m network --no-cov`.
 Rule 16 is in the gate through `pytest`: `tests/test_check_sentence_per_line.py` runs `scripts/check_sentence_per_line.py` over the committed `docs/` tree.
 

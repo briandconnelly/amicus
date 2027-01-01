@@ -59,13 +59,14 @@ does. It never tags, merges or pushes. `--fix` plans the installs with `print-up
 --fix` and passes `--fix`, and `--override-fix-changelog` when given, to `preflight`.
 
 `ci --sha SHA` reads, read-only, the check runs GitHub reports for SHA and passes only when
-every job of the AGENTS.md rule-2 gate CI runs (`.github/workflows/test.yml`'s `gate` job, once
-for each Python version in its matrix, called from `ci.yml`) completed with success, and when
+every job of the AGENTS.md rule-2 gate CI runs (`.github/workflows/test.yml`'s `lint` job plus
+its `gate` job, once for each Python version in its matrix, called from `ci.yml`) completed with
+success, and when
 origin's `main`, which it fetches, is in SHA's history: CI on a pull request tests the head
 merged with `main`, and only then is that SHA's own tree. Only check runs GitHub Actions
 created count. `preflight` runs the same check before the evidence, and `stage-tag`, which
 opens the block printed for after the evidence, runs it again, in place of running the gate
-by hand: CI already ran it on the release commit, on every supported Python. With `--pr N`,
+by hand: CI already ran the static checks and ran pytest on every supported Python. With `--pr N`,
 `ci` first checks that the release PR is ready for review and still points to SHA, and
 again after any wait. With `--wait SECONDS` (and `preflight --wait-ci SECONDS`) a gate job
 that has not run or is still running is waited for, up to that long; a job that failed still
@@ -2388,6 +2389,7 @@ def cmd_policy(ctx: Context, _args: argparse.Namespace) -> int:
 
 CI_WORKFLOW = ".github/workflows/ci.yml"
 GATE_WORKFLOW = ".github/workflows/test.yml"
+LINT_JOB = "lint"
 GATE_JOB = "gate"
 GITHUB_ACTIONS_APP = "github-actions"
 _CALLER_RE = re.compile(
@@ -2415,29 +2417,35 @@ def _job_text(workflow: str, job: str) -> str:
 
 def gate_checks(repo_root: Path) -> list[str]:
     """The check-run name of every rule-2 gate job CI runs: `ci.yml`'s job that calls
-    `test.yml`, then the `gate` job's name for each Python version in its matrix, as GitHub
-    names the check run of a called workflow's job. Raises ValueError when the workflows no
-    longer have the shape this reads, so a change to them cannot pass unseen."""
+    `test.yml`, then its `lint` job and the `gate` job's name for each Python version in its
+    matrix, as GitHub names the check run of a called workflow's job. Raises ValueError when
+    the workflows no longer have the shape this reads, so a change to them cannot pass unseen."""
     ci = (repo_root / CI_WORKFLOW).read_text(encoding="utf-8")
-    gate = _job_text((repo_root / GATE_WORKFLOW).read_text(encoding="utf-8"), GATE_JOB)
+    workflow = (repo_root / GATE_WORKFLOW).read_text(encoding="utf-8")
+    lint = _job_text(workflow, LINT_JOB)
+    gate = _job_text(workflow, GATE_JOB)
     if _MATRIX_EDIT_RE.search(gate):
         raise ValueError(
             f"the `{GATE_JOB}` job's matrix in {GATE_WORKFLOW} has an include or exclude, which "
             "this does not read, so it cannot tell which gate jobs CI runs"
         )
     callers = _CALLER_RE.findall(ci)
+    lint_names = _GATE_NAME_RE.findall(lint)[:1]
     names = _GATE_NAME_RE.findall(gate)[:1]
     matrices = _MATRIX_RE.findall(gate)
-    if len(callers) != 1 or len(names) != 1 or len(matrices) != 1:
+    if len(callers) != 1 or len(lint_names) != 1 or len(names) != 1 or len(matrices) != 1:
         raise ValueError(
-            f"expected one job in {CI_WORKFLOW} calling {GATE_WORKFLOW}, and one `{GATE_JOB}` "
-            f"job with one python-version matrix in it; found {len(callers)}, {len(names)} and "
-            f"{len(matrices)}"
+            f"expected one job in {CI_WORKFLOW} calling {GATE_WORKFLOW}, one `{LINT_JOB}` job, "
+            f"and one `{GATE_JOB}` job with one python-version matrix in it; found "
+            f"{len(callers)}, {len(lint_names)}, {len(names)} and {len(matrices)}"
         )
     versions = [v.strip().strip("\"'") for v in matrices[0].split(",") if v.strip()]
     if not versions or _MATRIX_SLOT not in names[0]:
         raise ValueError(f"could not read the `{GATE_JOB}` job's matrix from {GATE_WORKFLOW}")
-    return [f"{callers[0]} / {names[0].replace(_MATRIX_SLOT, v)}" for v in versions]
+    return [
+        f"{callers[0]} / {lint_names[0]}",
+        *(f"{callers[0]} / {names[0].replace(_MATRIX_SLOT, v)}" for v in versions),
+    ]
 
 
 def _tested_tree_problems(ctx: Context, sha: str) -> list[str]:

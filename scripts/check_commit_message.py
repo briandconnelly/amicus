@@ -8,7 +8,10 @@ optional scopes mirror ``AGENTS.md`` — when that policy changes, update both.
 Pure stdlib (no deps): the hook must run in any environment without setup.
 
 Usage:
-    uv run python scripts/check_commit_message.py <commit-msg-file>
+    uv run python scripts/check_commit_message.py [--pr-title] <commit-msg-file>
+
+With ``--pr-title``, Git-generated prefixes (``Merge ``, ``Revert "..."``,
+``fixup! ``, ``squash! ``) are rejected so PR titles strictly follow Rule 12.
 
 Exit codes:
     0  the message is a valid Conventional Commit (or a git-generated form we skip)
@@ -86,12 +89,13 @@ def first_line(text: str) -> str:
     return ""
 
 
-def validate(header: str) -> str | None:
+def validate(header: str, *, allow_git_generated: bool = True) -> str | None:
     """Return ``None`` if ``header`` is valid, else a human-readable reason.
 
-    Git-generated forms (merge/revert/fixup/squash) are skipped (return ``None``).
+    When ``allow_git_generated`` is true (default), Git-generated forms
+    (merge/revert/fixup/squash) are skipped (return ``None``).
     """
-    if _SKIP_RE.match(header):
+    if allow_git_generated and _SKIP_RE.match(header):
         return None
     match = _HEADER_RE.match(header)
     if not match:
@@ -113,13 +117,17 @@ def validate(header: str) -> str | None:
 
 
 def main(argv: list[str] | None = None) -> int:
-    argv = sys.argv[1:] if argv is None else argv
+    argv = list(sys.argv[1:] if argv is None else argv)
+    allow_git_generated = True
+    if argv and argv[0] == "--pr-title":
+        allow_git_generated = False
+        argv = argv[1:]
     if not argv:
         print("FAIL: no commit-message file argument given.")
         return 1
 
     header = first_line(Path(argv[0]).read_text(encoding="utf-8"))
-    reason = validate(header)
+    reason = validate(header, allow_git_generated=allow_git_generated)
     if reason is not None:
         print(f"FAIL: {reason}\n\n  {header!r}\n\n{EXPECTED}")
         return 1

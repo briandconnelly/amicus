@@ -125,12 +125,14 @@ def test_every_gate_job_passing_passes_and_names_them(capsys):
     assert ["git", "merge-base", "--is-ancestor", MAIN, SHA] in git.calls
 
 
-def test_the_gate_is_one_job_per_python_version_ci_tests():
-    """Read from the workflows: every version in the matrix, under the job ci.yml calls."""
+def test_the_gate_is_lint_plus_one_job_per_python_version_ci_tests():
+    """Read from the workflows: the lint job plus every version in the matrix."""
     workflow = (REPO / release.GATE_WORKFLOW).read_text(encoding="utf-8")
-    assert len(GATE) >= 2
-    for name in GATE:
-        assert name.startswith("test / lint + types + tests (py3."), name
+    assert GATE[0] == "test / lint + types"
+    matrix_jobs = GATE[1:]
+    assert len(matrix_jobs) >= 2
+    for name in matrix_jobs:
+        assert name.startswith("test / tests (py3."), name
         assert f'"{name.rsplit("(py", 1)[1].rstrip(")")}"' in workflow, name
 
 
@@ -245,7 +247,9 @@ def test_workflows_this_cannot_read_fail_rather_than_guess(tmp_path, capsys):
     workflows = tmp_path / ".github" / "workflows"
     workflows.mkdir(parents=True)
     (workflows / "ci.yml").write_text("jobs:\n  test:\n    uses: ./.github/workflows/test.yml\n")
-    (workflows / "test.yml").write_text("jobs:\n  gate:\n    name: tests\n")
+    (workflows / "test.yml").write_text(
+        "jobs:\n  lint:\n    name: lint + types\n  gate:\n    name: tests\n"
+    )
     with pytest.raises(ValueError, match="matrix"):
         release.gate_checks(tmp_path)
     run = FakeGh([_passing()])
@@ -272,6 +276,18 @@ def test_a_matrix_with_include_or_exclude_is_refused_rather_than_read_short(tmp_
     # The committed workflow, unedited, reads as before.
     (workflows / "test.yml").write_text(gate)
     assert release.gate_checks(tmp_path) == GATE
+
+
+def test_missing_lint_job_is_refused(tmp_path):
+    workflows = tmp_path / ".github" / "workflows"
+    workflows.mkdir(parents=True)
+    (workflows / "ci.yml").write_text((REPO / release.CI_WORKFLOW).read_text())
+    (workflows / "test.yml").write_text(
+        "jobs:\n  gate:\n    name: tests (py${{ matrix.python-version }})\n"
+        '    strategy:\n      matrix:\n        python-version: ["3.14"]\n'
+    )
+    with pytest.raises(ValueError, match="lint"):
+        release.gate_checks(tmp_path)
 
 
 def test_only_the_gate_jobs_own_matrix_and_name_are_read(tmp_path):
