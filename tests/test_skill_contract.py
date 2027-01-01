@@ -1198,32 +1198,41 @@ _BODY_CEILING = 19_800
 # trigger instead would cost a plain consult 13 KB (review of #795).
 # #820: raised from 49_500 for the bytes added to the body, less six that reading-results.md
 # lost when its verification table moved up; like the body ceiling, set just above the size.
-_PLAIN_CONSULT_CEILING = 50_200
+# Raised from 50_200 for the debugging and pre-mortem recipes in active-workflows.md and the
+# free evidence-recovery table in reading-results.md.
+_PLAIN_CONSULT_CEILING = 53_300
 # Regrowth guards like the two above, one per reference: each is that file's size when the
 # guard was written, rounded up to the next 500 bytes. Raise one only with a reason beside it.
 _REFERENCE_CEILINGS: dict[str, int] = {
-    # Raised from 10_000 for the host-limit rule on sync calls (see the ceiling above).
-    "active-workflows.md": 10_500,
+    # Raised from 10_000 for the host-limit rule on sync calls (see the ceiling above),
+    # and from 10_500 for the debugging-after-failed-fixes and pre-mortem recipes.
+    "active-workflows.md": 12_000,
     "blind-comparison.md": 15_000,
     # Raised from 19_000: the supplied-text and ordering rules were split into seven bullets,
     # and each new bullet needs a bold lead that states its own obligation.
     # Raised again from 19_500, and pi's lowered by as much from 14_000: the price, limits
     # and catalog rules bind for a candidate on any harness, so they moved back here.
-    "choosing-a-backend.md": 20_000,
-    "independent-attempt.md": 7_000,
+    # Raised from 20_000 for the grounded `toolless` consult via `context_paths` option.
+    "choosing-a-backend.md": 20_500,
+    # Raised from 7_000 for the independence boundary in Independent test design.
+    "independent-attempt.md": 7_500,
     # Raised from 16_000 for `extra_args_rejected`, which a dry run can now return (#811),
     # and from 16_300 for `feature_pin_overridden` (#812). Raised from 16_500 for the rule
     # that a `job_result_incompatible` result is recovered before a new job is paid for (#816).
     "options-and-errors.md": 17_000,
     "pi-routes-and-models.md": 13_500,
-    "reading-results.md": 20_500,
+    # Raised from 20_500 for the compact free evidence-recovery table.
+    "reading-results.md": 22_000,
     "review-revise.md": 4_000,
     # Raised from 17_500 for what to do when no client root lies outside the user's checkout,
     # where the worktree rule and the roots check left no valid path (review of #795).
-    "reviewing-a-returned-diff.md": 18_000,
+    # Raised from 18_000 for the scratch-worktree scope/untracked guidance and anti-anchoring
+    # rules when handing a returned diff to a second backend.
+    "reviewing-a-returned-diff.md": 19_500,
     # Raised from 7_500: the managed layers that override this route's pins (#812).
     "server-down-fallback.md": 7_800,
-    "sync-vs-async.md": 13_500,
+    # Raised from 13_500 for parallel async fan-out and partial-launch failure guidance.
+    "sync-vs-async.md": 15_000,
 }
 
 

@@ -227,13 +227,30 @@ your tree without a decision in between.
 
 ## Handing a returned diff to a second backend
 
-A diff produced by one backend can be reviewed by another. Pass it inline to `amicus_consult`, or
-apply it in a throwaway worktree seeded to the same baseline as check 3 above and run
-`amicus_review_changes` there against that worktree's `workspace_root`. Where the client
-advertises roots, that call fails as `workspace_outside_roots` unless one of them holds the
-worktree, and check 3 still keeps the worktree outside the user's checkout. So when no root
-offers a place outside it, the user adds a scratch root to the client, or the diff goes inline
-to `amicus_consult`, without the structured review.
+A diff produced by one backend can be reviewed by another. Pass the verified exported patch
+inline to `amicus_consult`, or apply it in a throwaway worktree seeded to the same baseline as
+check 3 above and run `amicus_review_changes` there against that worktree's `workspace_root`.
+Where the client advertises roots, that call fails as `workspace_outside_roots` unless one of
+them holds the worktree, and check 3 still keeps the worktree outside the user's checkout. So
+when no root offers a place outside it, the user adds a scratch root to the client, or the diff
+goes inline to `amicus_consult`, without the structured review.
+
+Watch the scope on a scratch-worktree review: check 3's recipe stages `seeded` uncommitted
+changes (`git add -A`) and applies the delegate patch unstaged, while `amicus_review_changes`
+with default `scope="working_tree"` diffs against `HEAD` (mixing in the seeded changes) and
+default `untracked="explicit_only"` omits newly created delegate files. Preview the scratch
+review with `amicus_review_changes_dry_run`; commit the seeded baseline inside the scratch
+worktree before applying the patch when you need `HEAD` to match the baseline, and name intended
+new files in `paths` (or set `untracked` deliberately). If the scratch diff still cannot isolate
+the proposal cleanly, pass the verified exported patch inline to `amicus_consult` (with
+authorization) and disclose the resulting limits.
+
+Give the reviewing backend the original task, acceptance criteria, and baseline — **omit the
+implementer's `summary` and self-report**, which can anchor the reviewer on unverified claims.
+A planned delegate-then-review sequence needs its two-call cap and authorization declared before
+the first call; judge model-family diversity under SKILL.md → Composed workflows (recording
+`unverified` where a model is unknown); and still complete the host's four checks and response
+contract above regardless of the second backend's verdict.
 
 The raw diff text and a worktree with the diff applied support different conclusions: a backend
 given only the text cannot check whether the result builds, and one given the worktree cannot see

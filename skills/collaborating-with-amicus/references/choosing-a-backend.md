@@ -163,8 +163,13 @@ task, and one default surprises people:
 | `claude` | **Reviews only, by default.** `amicus_review_changes` defaults to `access="readonly"` (`Read`, `Grep`, `Glob`); consult and adversarial review default to `access="toolless"`, which grants **no tools at all** | `access="readonly"` for reviews and `"toolless"` otherwise; `config_mode="inherit"` for consult and review, and `"safe"` for adversarial review (`"bare"` when the operator's mode is `bare`) |
 
 **A `claude` consult told to "look at the file and tell me what's wrong" has, by default, no
-tool with which to look.** Either supply the evidence inline (`question`, `extra_context`) or pass
-`backend_options: {"access": "readonly"}` deliberately — which grants `Read`, `Grep`, `Glob`.
+tool with which to look.** Three choices, in order of reach: supply the evidence inline
+(`question`, `extra_context`); pack known tracked files via `context_paths` while keeping
+`access="toolless"` (best-effort secret-redacted and previewable with `amicus_consult_dry_run`
+— see [active workflows](active-workflows.md)); or pass `backend_options: {"access": "readonly"}`
+deliberately, which grants `Read`, `Grep`, `Glob`. Packing via `context_paths` still gathers
+workspace content (and under `inherit`/`scoped` the CLI still loads implicit context), so it
+does not satisfy the supplied-text-only restriction above.
 
 An operator who sets `AMICUS_CLAUDE_ACCESS` sets the default for every verb, reviews included,
 so read the resolved value on `amicus_backends` (`default` or `default_by_verb`) rather than
