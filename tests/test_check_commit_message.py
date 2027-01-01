@@ -48,6 +48,22 @@ def test_pr_title_mode_rejects_git_generated_forms(tmp_path):
     assert ccm.main(["--pr-title", str(msg)]) == 0
 
 
+def test_pr_title_mode_rejects_embedded_line_breaks(tmp_path):
+    for bad in (
+        "fix: update docs\u2028.",
+        "fix: update docs\u2029extra",
+        "fix: update docs\nsecond line",
+        "fix: update docs\rsecond line",
+        "fix: update docs\r",
+        "fix: update docs\u2028",
+    ):
+        reason = ccm.validate(bad, allow_git_generated=False)
+        assert reason == "header must not contain line breaks"
+        msg = tmp_path / "TITLE"
+        msg.write_bytes(f"{bad}\n".encode())
+        assert ccm.main(["--pr-title", str(msg)]) == 1
+
+
 def test_main_reports_a_file(tmp_path, capsys):
     msg = tmp_path / "MSG"
     msg.write_text("chore(packaging): bump\n", encoding="utf-8")
