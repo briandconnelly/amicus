@@ -37,7 +37,7 @@ The order of work. The rules named beside each step are authoritative; this list
 | A self-contained coding task implemented in a throwaway worktree, returned as a diff (`codex` or `pi` only) | `amicus_delegate` | [active workflows](references/active-workflows.md), [reviewing a returned diff](references/reviewing-a-returned-diff.md) |
 | Any of the above when the work can exceed the sync deadline | the matching `_async` tool | that route's references, and [sync vs async](references/sync-vs-async.md) |
 | Which backend to pick, and what evidence it can actually inspect | `amicus_backends` (free) | [choosing a backend](references/choosing-a-backend.md) |
-| You and one backend attempt the same problem independently, then you synthesize | independent attempt | [independent attempt](references/independent-attempt.md) |
+| You and one backend attempt the same problem independently, then you synthesize (or design independent tests from requirements) | independent attempt | [independent attempt](references/independent-attempt.md) |
 | You draft, a backend critiques, you revise | declared review–revise | [review–revise](references/review-revise.md) |
 | Two or more finalized candidates, nothing cheaper tells them apart, and a backend that wrote none of them compares them | blind comparison | [blind comparison](references/blind-comparison.md) |
 | Preview a call's scope, size, and resolved options before spending | `amicus_consult_dry_run` / `amicus_review_changes_dry_run` / `amicus_delegate_dry_run` (free) | [active workflows](references/active-workflows.md) |
@@ -257,7 +257,7 @@ A reference opens with its `Rules` block. The last line of that block, or of the
 rules send you on to, by file; `all` means its rules need the whole file: active-workflows 67,
 blind-comparison all, choosing-a-backend 78, independent-attempt all, options-and-errors 79,
 pi-routes-and-models 61, reading-results 73, review-revise 20, reviewing-a-returned-diff all,
-server-down-fallback all, sync-vs-async 30.
+server-down-fallback all, sync-vs-async 36.
 
 ### Data exposure
 

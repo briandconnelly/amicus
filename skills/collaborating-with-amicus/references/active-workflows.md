@@ -84,6 +84,17 @@ Naming a path sends it to the provider, and `codex` and `pi` can still read othe
 `meta.context_summary` and `meta.redacted_paths` before treating the answer as covering what
 you named.
 
+**Debugging after failed fixes.** When offering a consult after two failed fixes (an offer
+trigger, never automatic consent), supply expected versus observed behavior, a minimal
+reproduction, and what each attempted fix *changed* and *observed* — a failed fix alone does
+not disprove its underlying hypothesis. Keep your own hypothesis labeled as yours (per Rules
+above), and ask for competing explanations, the evidence that distinguishes them, and the
+single cheapest discriminating probe with predicted outcomes; the payoff is running a safe,
+authorized probe locally before another speculative edit rather than guessing from prose alone.
+If anchoring on your own diagnosis is the main concern, offer an
+[independent attempt](independent-attempt.md) under SKILL.md → Binding rules → Composed workflows
+instead of silently withholding your hypothesis in an ordinary consult.
+
 ## Review changes
 
 `amicus_review_changes` when the target is already in git. **Selecting the verb does not select
@@ -120,6 +131,17 @@ good as what they contain — and both are free-text fields under the secret rul
 optional here: attach a git diff to ground the critique, or omit it to critique without one.
 Name evidence files in `context_paths`, packed as under Consult; `verdict="pass"` and
 `coverage.status="complete"` ignore the pack, so read `meta.redacted_paths` for it.
+
+**Pre-mortem / plan stress-test.** Before a hard-to-reverse choice, ground the plan against real
+files with `context_paths` and ask for a concrete failure scenario, the unstated assumption it
+breaks, overlooked callers or published surfaces, rollback difficulty, and the cheapest spike or
+check to falsify the riskiest assumption before writing code. Keep the two verbs distinct: an
+explicitly requested adversarial review cannot silently become a consult when `claude` is
+unavailable (SKILL.md → Routing). For a general plan stress-test — including when you want a
+different model family (judged by resolved model under SKILL.md → Composed workflows) —
+`amicus_consult` on an eligible backend whose resolved model differs can carry the same
+pre-mortem brief, without the fixed adversarial critic framing or `verdict` and `coverage`
+fields.
 
 ## Delegate
 

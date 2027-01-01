@@ -26,6 +26,12 @@ untracked files are never copied) and return the resulting `diff`. Delegation is
   `meta.omitted_paths` is non-empty.**
 - **When a second backend reviews the diff, report which artifact it saw:** the diff text, or
   a worktree with the diff applied.
+- **When handing a returned diff to a second backend, omit the implementer's `summary` and
+  self-report.** Supply the original task, acceptance criteria, and baseline instead.
+- **Before spending on a scratch-worktree `amicus_review_changes`, run
+  `amicus_review_changes_dry_run` and verify its `context_summary` and `coverage` counts against
+  the exported patch's files.** If any file is missing, use the inline `amicus_consult` fallback
+  instead.
 - **Read the run's containment facts for the backend that produced the diff** before concluding
   what could not have happened inside it.
 - **Applying a diff in a disposable worktree is part of reviewing it, not an exception to the
@@ -227,13 +233,40 @@ your tree without a decision in between.
 
 ## Handing a returned diff to a second backend
 
-A diff produced by one backend can be reviewed by another. Pass it inline to `amicus_consult`, or
-apply it in a throwaway worktree seeded to the same baseline as check 3 above and run
-`amicus_review_changes` there against that worktree's `workspace_root`. Where the client
-advertises roots, that call fails as `workspace_outside_roots` unless one of them holds the
-worktree, and check 3 still keeps the worktree outside the user's checkout. So when no root
-offers a place outside it, the user adds a scratch root to the client, or the diff goes inline
-to `amicus_consult`, without the structured review.
+A diff produced by one backend can be reviewed by another. Pass the verified exported patch
+inline to `amicus_consult`, or apply it in a throwaway worktree seeded to the same baseline as
+check 3 above and run `amicus_review_changes` there against that worktree's `workspace_root`.
+Where the client advertises roots, that call fails as `workspace_outside_roots` unless one of
+them holds the worktree, and check 3 still keeps the worktree outside the user's checkout. So
+when no root offers a place outside it, the user adds a scratch root to the client, or the diff
+goes inline to `amicus_consult`, without the structured review.
+
+Watch the scope on a scratch-worktree review: check 3's recipe stages `seeded` uncommitted
+changes (`git add -A`) and applies the delegate patch unstaged, while `amicus_review_changes`
+with default `scope="working_tree"` diffs against `HEAD` (mixing in the seeded changes) and
+default `untracked="explicit_only"` omits newly created delegate files. When `SEED` is `seeded`
+and you need `HEAD` in the scratch worktree to match the baseline, stop check 3's `&&` chain
+right after the `write-tree` check passes, commit the staged baseline with the same hardening
+overrides and signing disabled
+(`git -C "$SCRATCH" --no-replace-objects -c core.hooksPath=/dev/null -c core.fsmonitor=false -c commit.gpgsign=false -c user.name=amicus -c user.email=amicus@local commit -m "seeded baseline"`),
+and then run the final hardened `git apply "$RETURNED_DIFF"` command. Preview the scratch review
+with `amicus_review_changes_dry_run`; pass `untracked="include"` on a clean scratch worktree
+(before running checks that leave untracked artifacts), or name **every** touched path — tracked
+edits and new files alike — in `paths`, because `paths` restricts the entire review diff rather
+than only untracked inclusion. Because a linked scratch worktree shares the source repository's
+`.git/info/exclude` (which delegate capture skips), both `untracked="include"` and `paths`
+silently omit a newly created file that matches an exclude rule; per Rules above, check the dry
+run's `context_summary` and `coverage` counts against the exported patch's files before spending.
+If any path is missing or the scratch diff still cannot isolate the proposal cleanly, pass the
+verified exported patch inline to `amicus_consult` (with authorization) and disclose the
+resulting limits.
+
+Per Rules above, give the reviewing backend the original task, acceptance criteria, and baseline
+without the implementer's `summary` or self-report, which can anchor it on unverified claims.
+A planned delegate-then-review sequence needs its two-call cap and authorization declared before
+the first call; judge model-family diversity under SKILL.md → Composed workflows (recording
+`unverified` where a model is unknown); and still complete the host's four checks and response
+contract above regardless of the second backend's verdict.
 
 The raw diff text and a worktree with the diff applied support different conclusions: a backend
 given only the text cannot check whether the result builds, and one given the worktree cannot see

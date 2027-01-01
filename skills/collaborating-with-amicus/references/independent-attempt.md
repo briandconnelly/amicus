@@ -108,6 +108,14 @@ cases, invariants, and the tests that would distinguish a correct implementation
 wrong one — **without** showing it the implementation. Then write or review the implementation
 yourself and run the tests locally.
 
+To claim independence under this file's rules, finalize your own implementation or your own test
+plan before fetching the backend's answer, and do not alter git state to manufacture separation;
+if an existing implementation is already in the resolved workspace or any path passed to the call
+(where `codex`, `pi`, or `claude` with `access="readonly"` can read it), the reclassification
+triggers above apply and you make no independence claim. If you instead want requirements-first
+test brainstorming before writing any code or test plan of your own, run it as an ordinary
+`amicus_consult` and make no independence claim.
+
 The point is that implementation and tests written together tend to share blind spots. Withholding
 the implementation is what makes the exercise worth the call; supplying it turns this back into an
 ordinary review.
