@@ -113,12 +113,11 @@ _COMMON_PAID_CODES = [
     *_MODEL_POLICY_CODES,
 ]
 # Pi's inspector reports a zero-exit run with no answer as empty_response on every
-# verb it runs, so only a tool that can select pi lists it; adversarial review is
-# claude-only.
+# verb it runs.
 _EMPTY_RESPONSE_CODES = ["empty_response"]
 # A backend that declares model_validation (pi) refuses a model it cannot vouch for: pi
 # before spending. Listed by tool role, on each paid tool whose verb
-# accepts one of them, so not on adversarial review, which is claude-only (#440).
+# accepts one of them (#440).
 _MODEL_VALIDATION_CODES = ["invalid_model"]
 # The backend answered and amicus could not read the answer whole: an answer FILE (codex's
 # last message) its bounded reader refused (#162), or an answer on
@@ -295,8 +294,12 @@ TOOL_DETAILS: dict[str, dict[str, Any]] = {
             "or at either detail the whole answer when review_status is unstructured) and meta."
         ),
         "error_codes": _COMMON_PAID_CODES
+        + _MODEL_VALIDATION_CODES
+        + _EMPTY_RESPONSE_CODES
         + _ANSWER_UNAVAILABLE_CODES
         + _REVIEW_CODES
+        + ["worktree_error"]
+        + _SYNC_LIFECYCLE_CODES
         + _IDEMPOTENCY_CODES,
     },
     "amicus_adversarial_review_async": {
@@ -308,8 +311,11 @@ TOOL_DETAILS: dict[str, dict[str, Any]] = {
         ),
         "returns": "a job handle; result via amicus_job_result.",
         "error_codes": _COMMON_PAID_CODES
+        + _MODEL_VALIDATION_CODES
+        + _EMPTY_RESPONSE_CODES
         + _ANSWER_UNAVAILABLE_CODES
         + _REVIEW_CODES
+        + ["worktree_error"]
         + _IDEMPOTENCY_CODES,
     },
     "amicus_consult_dry_run": {

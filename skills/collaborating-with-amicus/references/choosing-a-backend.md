@@ -89,7 +89,7 @@ Worked examples, each after `amicus_backends(detail="full")`:
 | "get GPT's opinion" | `codex` when it is ready; otherwise propose `pi` with a listed OpenAI `provider/id`, naming its provider and containment, and proceed only once the user authorizes it |
 | "collaborate with codex" while `codex` is not ready | say so and offer `pi` with a listed OpenAI `provider/id`, proceeding only on the user's choice |
 | "use Opus" | `claude` when it is ready and supports the verb, deciding `access` up front, because a `claude` consult defaults to `toolless` and cannot read the repository; otherwise propose `pi` with a listed Anthropic `provider/id`, naming its provider and containment, and proceed only once the user authorizes it, even when it is the only eligible route. A delegate is not on `claude`, so it takes the same `pi` proposal, which also discloses shell and writes with no network block; approval for a consult does not cover it |
-| "have Claude adversarially review this" while `claude` is not ready | no eligible route: only `claude` has `adversarial_review`, so say so rather than switching harness or verb |
+| "have Claude adversarially review this" while `claude` is not ready | say so and offer `pi` with a listed Anthropic `provider/id` (naming its provider and containment) or another eligible backend, proceeding only on the user's choice rather than switching harness or verb silently |
 | "use `<provider>/<id>`" (an exact `provider/id`) | `pi` with that `model`, once `amicus_models(backend="pi")` lists it; its egress is the provider the prefix names, which may be a router rather than the model's vendor, or the endpoint pi's `models.json` sets for it |
 | "ask pi to use `<provider>/<id>`" | `pi`, the named harness, with that `model`: the two selectors agree |
 | "ask codex to use `<provider>/<id>`", `codex` is ready and supports the verb, and `amicus_models(backend="codex")` lists that exact id | `codex`, as the named harness, with that `model` |
@@ -146,10 +146,11 @@ The gates:
 - `amicus_consult` / `amicus_review_changes`: `codex`, `claude`, `pi`; never gated.
 - `amicus_delegate`: `codex`, `pi` only. Claude is outside the tool's `backend` enum, so a
   delegate routed to it is rejected as `invalid_arguments`, never `feature_unsupported`.
-- `amicus_adversarial_review`: `claude` only.
+- `amicus_adversarial_review`: `codex`, `claude`, `pi` (gated by the `adversarial_review`
+  feature, which every in-tree backend declares).
 
-These gates belong to harnesses, not models: an Anthropic model run through `pi` can delegate and
-still has no `adversarial_review`.
+These gates belong to harnesses, not models: an Anthropic model run through `pi` can delegate,
+whereas `claude` has no `delegate`.
 
 ## What each backend can inspect
 

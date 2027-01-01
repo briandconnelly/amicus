@@ -81,6 +81,7 @@ DEFAULT_ISOLATION = "inherit"
 _KIND_SANDBOX = {
     "consult": contract.SANDBOX_READ_ONLY,
     "review_changes": contract.SANDBOX_READ_ONLY,
+    "adversarial_review": contract.SANDBOX_READ_ONLY,
     "delegate": contract.SANDBOX_WORKSPACE_WRITE,
 }
 

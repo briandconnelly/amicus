@@ -38,7 +38,12 @@ def test_contract_is_derived_from_the_constants_and_self_consistent():
     assert c.isolation_policy is IsolationPolicy.WORKTREE_ALL_TIERS and c.needs_orphan_sweep
     assert c.effort_silently_ignored_upstream and c.effort_validation == "token_floor_plus_catalog"
     assert c.structured_output == "prompt_append"
-    assert c.supported_features == {"delegate", "model_validation", "empty_response_detection"}
+    assert c.supported_features == {
+        "adversarial_review",
+        "delegate",
+        "model_validation",
+        "empty_response_detection",
+    }
     assert c.model_catalog.strategy == "live_probe"
     assert c.model_catalog.model_identifier_authority == "authoritative"
     assert c.model_catalog.effort_metadata_authority == "advisory"

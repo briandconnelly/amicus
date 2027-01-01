@@ -8,8 +8,6 @@ from fastmcp import Context
 
 from amicus.jobs import lifecycle, lookup
 from amicus.schemas.params import (
-    AdversarialBackendParam,
-    AdversarialModelParam,
     BackendOptionsParam,
     BackendParam,
     BaseParam,
@@ -64,9 +62,6 @@ _ADV_EGRESS = (
     "Egress: sends target, evidence, focus and extra_context raw, and the diff and packed "
     f"files secret-redacted (best effort), to the backend's provider. {_resolve.BACKEND_READS}"
 )
-_ADV_FEATURE_GATE = (
-    "Claude only (feature adversarial_review): backend_unavailable unless claude is enabled."
-)
 # One task sentence per pair, so a twin says what it is for and not only how to poll.
 _REVIEW_WHAT = (
     "Structured review by `backend` of changes gathered from git — working_tree, "
@@ -108,7 +103,6 @@ DESCRIPTION_PARTS: dict[str, dict[str, str]] = {
     },
     "amicus_adversarial_review": {
         "what": _ADV_WHAT,
-        "feature_gate": _ADV_FEATURE_GATE,
         "first_use": _resolve.FIRST_USE,
         "annotations": _resolve.ANNOTATIONS_SCOPE,
         "egress": _ADV_EGRESS,
@@ -119,11 +113,11 @@ DESCRIPTION_PARTS: dict[str, dict[str, str]] = {
             "Prefer amicus_adversarial_review_async for a high-effort critique that can "
             "exceed the deadline."
         ),
+        "pi_rename": _resolve.PI_COMMANDS_RENAME,
     },
     "amicus_adversarial_review_async": {
         "what": _ADV_WHAT,
         "handle": _resolve.ASYNC_HANDLE,
-        "feature_gate": _ADV_FEATURE_GATE,
         "first_use": _resolve.FIRST_USE,
         "annotations": _resolve.ANNOTATIONS_SCOPE,
         "egress": _ADV_EGRESS,
@@ -131,6 +125,7 @@ DESCRIPTION_PARTS: dict[str, dict[str, str]] = {
         "empty_scope": _ADV_EMPTY_SCOPE,
         "retention": _resolve.RECORD_RETENTION,
         "deadline": "Deadline: AMICUS_JOB_MAX_SECONDS (default 1800s).",
+        "pi_rename": _resolve.PI_COMMANDS_RENAME,
     },
 }
 _REVIEW_DESC = _resolve.describe(DESCRIPTION_PARTS["amicus_review_changes"])
@@ -287,7 +282,7 @@ def register_adversarial(
     )
     @guard("amicus_adversarial_review")
     async def amicus_adversarial_review(
-        backend: AdversarialBackendParam,
+        backend: BackendParam,
         target: TargetParam,
         ctx: Context | None = None,
         evidence: EvidenceParam = None,
@@ -300,7 +295,7 @@ def register_adversarial(
         focus: FocusParam = None,
         workspace_root: WorkspaceRootParam = None,
         extra_context: ExtraContextParam = None,
-        model: AdversarialModelParam = None,
+        model: ModelParam = None,
         reasoning_effort: ReasoningEffortParam = None,
         timeout_seconds: TimeoutSecondsParam = None,
         detail: DetailParam = "summary",
@@ -360,7 +355,7 @@ def register_adversarial(
     )
     @guard("amicus_adversarial_review_async")
     async def amicus_adversarial_review_async(
-        backend: AdversarialBackendParam,
+        backend: BackendParam,
         target: TargetParam,
         ctx: Context | None = None,
         evidence: EvidenceParam = None,
@@ -373,7 +368,7 @@ def register_adversarial(
         focus: FocusParam = None,
         workspace_root: WorkspaceRootParam = None,
         extra_context: ExtraContextParam = None,
-        model: AdversarialModelParam = None,
+        model: ModelParam = None,
         reasoning_effort: ReasoningEffortParam = None,
         idempotency_key: IdempotencyKeyParam = None,
         backend_options: BackendOptionsParam = None,

@@ -25,12 +25,12 @@ Verb = Literal["consult", "review_changes", "adversarial_review", "delegate"]
 # rejects. `tools.discovery.TOOL_DETAILS[...]["backends"]` reads these; a test keeps them
 # equal to the published enums.
 DelegateBackendId = Literal["codex", "pi"]
-AdversarialBackendId = Literal["claude"]
+AdversarialBackendId = BackendId
 VERB_BACKENDS: dict[str, tuple[str, ...]] = {
     "consult": BACKEND_IDS,
     "review_changes": BACKEND_IDS,
     "delegate": get_args(DelegateBackendId),
-    "adversarial_review": get_args(AdversarialBackendId),
+    "adversarial_review": BACKEND_IDS,
 }
 
 # The four codes the SDK mints per backend, generalized so the catalog stays closed.

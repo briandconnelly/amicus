@@ -12,7 +12,7 @@ from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from amicus.schemas.codes import AdversarialBackendId, BackendId, DelegateBackendId
+from amicus.schemas.codes import BackendId, DelegateBackendId
 from amicus.schemas.options import BackendOptions
 from amicus.schemas.results import CapabilitiesDetail, Detail, JobState, ReviewScope, Untracked
 
@@ -518,24 +518,6 @@ DelegateBackendParam = Annotated[
     DelegateBackendId,
     Field(description=("Harness to run: codex | pi (claude has no delegate). Required.")),
 ]
-
-
-def _single_value_as_enum(schema: dict[str, Any]) -> None:
-    """A one-member `Literal` renders as JSON Schema `const` by default; every allowed_values
-    reader here (the validation-error repair, this test suite) reads `enum`, so a single
-    accepted backend must publish the same shape a wider one does."""
-    value = schema.pop("const", None)
-    if value is not None:
-        schema["enum"] = [value]
-
-
-AdversarialBackendParam = Annotated[
-    AdversarialBackendId,
-    Field(
-        description=("Harness to run: claude, the only one with adversarial_review. Required."),
-        json_schema_extra=_single_value_as_enum,
-    ),
-]
 QuestionParam = Annotated[
     str,
     Field(description="The question or ad-hoc diff to consult on. Must not be blank."),
@@ -578,17 +560,6 @@ ModelParam = Annotated[
         description=(
             "Model slug (amicus_models); omit for the harness default. pi: exact provider/id, "
             "required unless AMICUS_PI_MODEL is set. Control characters rejected."
-        ),
-        pattern=CONTROL_CHAR_FREE_PATTERN,
-        max_length=256,
-    ),
-]
-# The adversarial tools accept claude alone, so the shared text's pi rule cannot apply.
-AdversarialModelParam = Annotated[
-    str | None,
-    Field(
-        description=(
-            "Model slug (amicus_models); omit for claude's default. Control characters rejected."
         ),
         pattern=CONTROL_CHAR_FREE_PATTERN,
         max_length=256,

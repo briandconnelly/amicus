@@ -231,11 +231,16 @@ def select_site(
     all_tiers = plugin.contract.isolation_policy is IsolationPolicy.WORKTREE_ALL_TIERS
     if spec.kind != "delegate" and not all_tiers:
         return DirectSite(spec.cwd)
-    # A consult has no diff to gather and nothing to apply, so outside a repository it can
-    # still run — isolated in an empty dir. Review needs the repo's diff and delegate needs
-    # a baseline, so both keep failing not_a_git_repo (review at gather, delegate at preflight).
+    # A consult or text-only adversarial review (no attached scope or context_paths) has no
+    # diff to gather and nothing to apply, so outside a repository with a valid HEAD it can
+    # still run — isolated in an empty dir. Review needs the repo's diff, delegate needs a
+    # baseline, and a critique with scope/context_paths already failed not_a_git_repo at
+    # gather, so those never fall back here.
+    text_only_critique = (
+        spec.kind == "adversarial_review" and spec.scope is None and not spec.context_paths
+    )
     if (
-        spec.kind == "consult"
+        (spec.kind == "consult" or text_only_critique)
         and all_tiers
         and not worktree.is_git_repo(spec.cwd, timeout=spec.git_timeout)
     ):

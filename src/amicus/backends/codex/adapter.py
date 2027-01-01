@@ -229,8 +229,10 @@ class CodexBackend:
                 reasoning_effort=self._effort(request),
                 developer_instructions=instructions.normalize(request.instructions_append),
                 output_schema_path=schema_path,
-                # Consult is read-only Q&A: repo membership is irrelevant.
-                skip_git_repo_check=request.kind == "consult",
+                # Consult and text-only adversarial reviews do not require a git repo
+                # (a critique with scope or context_paths already fails not_a_git_repo
+                # during gather before the backend runs).
+                skip_git_repo_check=request.kind in {"consult", "adversarial_review"},
                 extra_args=self._config.extra_args.tokens,
                 # The binary this run starts, not a second lookup of it.
                 flag_support=self._help_probe.flag_support(executable=resolved_bin),

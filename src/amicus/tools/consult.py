@@ -42,7 +42,7 @@ _EGRESS = (
 _WHAT = "Get a second opinion or Q&A from `backend` on a question, design or pasted diff."
 _ROUTE = (
     "Use amicus_review_changes when the diff is in git, and amicus_adversarial_review "
-    "(claude only) to deliberately challenge a plan, claim or decision."
+    "to deliberately challenge a plan, claim or decision."
 )
 # What "read-only" means here, beside what it does not cover (the part after it is pi's
 # startup rename). It states the control amicus sets on each backend, not an outcome: codex

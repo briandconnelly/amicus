@@ -756,7 +756,7 @@ def test_invalid_model_is_listed_by_tool_role():
     expected.add("amicus_job_export_diff")
     actual = {n for n, r in discovery.TOOL_DETAILS.items() if "invalid_model" in r["error_codes"]}
     assert actual == expected
-    assert "amicus_adversarial_review" not in actual and "amicus_models" not in actual
+    assert "amicus_adversarial_review" in actual and "amicus_models" not in actual
 
 
 def test_the_job_reads_list_every_code_a_paid_tool_can_store():

@@ -1126,7 +1126,7 @@ CONTRACT = _pc.BackendContract(
     always_send_flags=tuple(sorted(ALWAYS_SEND_FLAGS)),
     help_gated_flags=tuple(sorted(HELP_GATED_FLAGS)),
     forbidden_surface_phrases=FORBIDDEN_SURFACE_PHRASES,
-    supported_features=frozenset({"delegate", "usage_accounting"}),
+    supported_features=frozenset({"adversarial_review", "delegate", "usage_accounting"}),
     readonly_honesty_statement=(
         "Read-only runs under codex's --sandbox read-only OS sandbox. Redaction of "
         "gathered diffs and returned output is best-effort defense-in-depth; it never "

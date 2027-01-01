@@ -280,8 +280,8 @@ CONTRACT = _pc.BackendContract(
     help_gated_flags=tuple(sorted(HELP_GATED_FLAGS)),
     forbidden_surface_phrases=FORBIDDEN_SURFACE_PHRASES,
     # Review-only by design: no delegate (--no-session-persistence is ALWAYS sent and the
-    # tool allowlist never includes a write tool). adversarial_review is the Claude-only
-    # verb in v1. Usage comes from the envelope, so its keys are the markers.
+    # tool allowlist never includes a write tool). Usage comes from the envelope, so its
+    # keys are the markers.
     supported_features=frozenset({"adversarial_review", "usage_accounting"}),
     readonly_honesty_statement=READ_ONLY_HONESTY,
     implicit_context_disclosure=IMPLICIT_CONTEXT_DISCLOSURE,

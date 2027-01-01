@@ -73,4 +73,4 @@ def test_options_carry_defaults_and_verbs():
     opts = {o.name: o for o in options_for(cfg)}
     assert opts["model"].default == "a/b" and opts["reasoning_effort"].default == "low"
     for o in opts.values():
-        assert set(o.applies_to) == {"consult", "review_changes", "delegate"}
+        assert set(o.applies_to) == {"consult", "review_changes", "adversarial_review", "delegate"}

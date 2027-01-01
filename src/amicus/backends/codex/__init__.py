@@ -69,16 +69,17 @@ LOCAL_CODES: dict[str, RepairRule] = {
     ),
 }
 EGRESS = (
-    "Sends your question/task, extra_context and instructions_append raw, and the "
-    "secret-redacted diff for reviews and files a consult's context_paths name, to OpenAI "
-    "via the codex CLI. "
+    "Sends your question/task/target/evidence, focus, extra_context and instructions_append "
+    "raw, and the secret-redacted diff for reviews and critiques and files a consult's or "
+    "critique's context_paths name, to OpenAI via the codex CLI. "
     f"{contract.WEB_SEARCH_FACT} "
     f"{contract.WORKSPACE_WRITE_SCOPE_FACT}"
 )
 CARRIERS = (
-    "The prompt (framing, question/task/diff, extra_context) rides the codex process's "
-    "stdin; instructions_append rides the command line as the `-c developer_instructions` "
-    "config override, so it is visible in local process listings for the run's duration."
+    "The prompt (framing, question/task/target/evidence/diff/packed files, focus, "
+    "extra_context) rides the codex process's stdin; instructions_append rides the command "
+    "line as the `-c developer_instructions` config override, so it is visible in local "
+    "process listings for the run's duration."
 )
 
 

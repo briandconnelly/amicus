@@ -301,8 +301,8 @@ def test_the_stated_sync_default_is_the_one_the_server_uses():
 
 
 def test_a_tool_does_not_describe_a_case_it_cannot_reach():
-    """Shared parameter text described an unstructured review on the delegate tools and pi's
-    model rule on the claude-only adversarial tools."""
+    """Shared parameter text described an unstructured review on the delegate tools; tools
+    that accept pi (including adversarial review) carry pi's provider/id rule."""
     import asyncio
 
     from amicus import manifest
@@ -314,7 +314,7 @@ def test_a_tool_does_not_describe_a_case_it_cannot_reach():
     assert "unstructured review" in props["amicus_review_changes"]["detail"]["description"]
     for tool in ("amicus_adversarial_review", "amicus_adversarial_review_async"):
         model = props[tool]["model"]["description"]
-        assert "pi" not in model.split() and "provider/id" not in model, tool
+        assert "provider/id" in model, tool
     assert "provider/id" in props["amicus_consult"]["model"]["description"]
 
 

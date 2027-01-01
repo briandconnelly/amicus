@@ -563,3 +563,10 @@ Nothing was removed to pay for it: the consolidations that would are ADR 0043 an
 Not in this figure: where the tasks extension loaded, the four sync paid tools also say when they answer with a task (+196 each), which no measured profile enables.
 Measured on the wire.
 MEASURED and BUDGET both move up by the 672 bytes, so the budget keeps no headroom.
+
+### Schema 113
+
+The schema-113 raise (+48 bytes on every profile: all 138773 -> 138821) widens `amicus_adversarial_review` and `amicus_adversarial_review_async` to accept `codex`, `claude`, and `pi`.
+Both tools gain Pi's `.pi/commands/` startup rename disclosure and reuse `BackendParam` and `ModelParam` (carrying Pi's `provider/id` rule and all three backend enum values), mostly offset by dropping the Claude-only feature-gate sentence and removing `(claude only)` from both consult descriptions.
+Measured on the wire.
+MEASURED and BUDGET both move up by the 48 bytes, so the budget keeps no headroom.

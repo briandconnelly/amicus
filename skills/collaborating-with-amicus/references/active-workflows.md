@@ -125,7 +125,7 @@ are claims; the coverage rules in [reading results](reading-results.md) govern w
 
 ## Adversarial review
 
-`amicus_adversarial_review` (claude only) puts a fixed adversarial critic against a plan,
+`amicus_adversarial_review` puts a fixed adversarial critic against a plan,
 claim, or decision. `target` and `evidence` are its **primary carriers** — the critique is only as
 good as what they contain — and both are free-text fields under the secret rule. `scope` is
 optional here: attach a git diff to ground the critique, or omit it to critique without one.
@@ -136,8 +136,8 @@ Name evidence files in `context_paths`, packed as under Consult; `verdict="pass"
 files with `context_paths` and ask for a concrete failure scenario, the unstated assumption it
 breaks, overlooked callers or published surfaces, rollback difficulty, and the cheapest spike or
 check to falsify the riskiest assumption before writing code. Keep the two verbs distinct: an
-explicitly requested adversarial review cannot silently become a consult when `claude` is
-unavailable (SKILL.md → Routing). For a general plan stress-test — including when you want a
+explicitly requested adversarial review cannot silently become a consult when no eligible
+backend is ready (SKILL.md → Routing). For a general plan stress-test — including when you want a
 different model family (judged by resolved model under SKILL.md → Composed workflows) —
 `amicus_consult` on an eligible backend whose resolved model differs can carry the same
 pre-mortem brief, without the fixed adversarial critic framing or `verdict` and `coverage`
