@@ -97,6 +97,11 @@ def validate(header: str, *, allow_git_generated: bool = True) -> str | None:
     """
     if allow_git_generated and _SKIP_RE.match(header):
         return None
+    if not allow_git_generated and header.startswith('Revert "'):
+        return (
+            "PR titles must use Conventional Commits (e.g. `revert: ...` or `revert(scope): ...`), "
+            'not `Revert "..."`'
+        )
     match = _HEADER_RE.match(header)
     if not match:
         return "header does not match `type(scope)?!?: subject`"

@@ -829,8 +829,8 @@ def next_steps(version: str, pr: int, release_sha: str) -> list[list[str]]:
     The first block opens with `stage-tag`, which checks the gate as CI ran it on the release
     commit, the record, and the local tag, and rehearses the install, so a draft PR or a gate
     still failing stops it before anything is merged, and the block can simply be run again.
-    The gate is not run again locally: CI is authoritative for it, on every supported Python,
-    where a local run covers one.
+    The gate is not run again locally: CI runs the static checks once and pytest on every
+    supported Python and is authoritative for it, where a local run covers one.
     """
     tag = f"v{version}"
     return [

@@ -20,9 +20,10 @@ uv sync
 uv run prek install --prepare-hooks   # one-time local hooks
 ```
 
-The hooks run checks locally on commit and push. The gate a change must pass, which CI runs on
-every supported Python version, is defined once, as rule 2 in [`AGENTS.md`](AGENTS.md). Unit tests never
-call a real backend CLI, so they spend no quota.
+The hooks run checks locally on commit and push. The gate a change must pass — whose static checks
+CI runs once and whose `pytest` suite CI runs on every supported Python version — is defined once,
+as rule 2 in [`AGENTS.md`](AGENTS.md). Unit tests never call a real backend CLI, so they spend no
+quota.
 
 ## Conventions
 

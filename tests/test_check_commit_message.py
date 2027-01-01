@@ -36,7 +36,10 @@ def test_pr_title_mode_rejects_git_generated_forms(tmp_path):
         "fixup! feat: x",
         "squash! feat: x",
     ):
-        assert ccm.validate(header, allow_git_generated=False) is not None
+        reason = ccm.validate(header, allow_git_generated=False)
+        assert reason is not None
+        if header.startswith('Revert "'):
+            assert "revert:" in reason
         msg = tmp_path / "TITLE"
         msg.write_text(f"{header}\n", encoding="utf-8")
         assert ccm.main(["--pr-title", str(msg)]) == 1
