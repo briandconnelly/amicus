@@ -15,6 +15,12 @@ from amicus.registry import BackendRegistry
 from amicus.tools import TOOL_ORDER
 
 DOC = Path(__file__).resolve().parents[1] / "docs" / "MIGRATION.md"
+UPGRADING_DOC = Path(__file__).resolve().parents[1] / "docs" / "UPGRADING.md"
+
+
+def _both_docs_text() -> str:
+    return DOC.read_text() + "\n" + UPGRADING_DOC.read_text()
+
 
 # Backticks are optional: a call form written as bare prose is just as capable of naming a
 # parameter a tool does not have, and requiring the span be a code span let one escape.
@@ -23,7 +29,7 @@ _KWARG_RE = re.compile(r"(\w+)=")
 
 
 def _referenced_tool_names() -> set[str]:
-    return set(re.findall(r"\bamicus_[a-z_]+\b", DOC.read_text()))
+    return set(re.findall(r"\bamicus_[a-z_]+\b", _both_docs_text()))
 
 
 async def _tool_param_names() -> dict[str, set[str]]:
@@ -71,30 +77,14 @@ def _table_rows(text: str | None = None) -> dict[str, set[str]]:
     return rows
 
 
-def _table_defaults(text: str | None = None) -> dict[str, str | None]:
-    """Parse the env table's third column: amicus name -> the doc's default cell.
-
-    A literal `—` (no default) parses to None so it compares directly against
-    `EnvVar.default`, which is None for the same case.
-    """
-    defaults: dict[str, str | None] = {}
-    for line in (DOC.read_text() if text is None else text).splitlines():
-        match = re.match(
-            r"^\|\s*`(AMICUS_[A-Z0-9_]+)`\s*\|([^|]*)\|([^|]*)\|",
-            line,
-        )
-        if match:
-            cell = match.group(3).strip()
-            default_match = re.match(r"^`(.*)`$", cell)
-            _reject_duplicate(defaults, match.group(1))
-            defaults[match.group(1)] = default_match.group(1) if default_match else None
-    return defaults
-
-
-def test_every_declared_var_appears_in_the_table():
+def test_every_renamed_var_appears_in_the_table():
+    """MIGRATION.md's table maps only variables that had a former sibling name;
+    docs/CONFIGURATION.md is the generated single home for all variables and defaults."""
     rows = _table_rows()
-    for var in packaging.declared_vars():
-        assert var.name in rows, f"{var.name} is declared but missing from MIGRATION.md"
+    renamed = {v.name for v in packaging.declared_vars() if v.removed}
+    assert set(rows) == renamed, (
+        f"MIGRATION.md table {sorted(rows)} != renamed vars {sorted(renamed)}"
+    )
 
 
 def test_no_invented_vars_in_the_table():
@@ -109,24 +99,14 @@ def test_former_names_match_the_removed_tombstones_exactly():
     rows = _table_rows()
     for var in packaging.declared_vars():
         assert var.legacy == (), f"{var.name} declares a legacy alias; the table cannot show it"
-        assert rows[var.name] == set(var.removed), (
-            f"{var.name}: doc lists {rows[var.name]}, declarations say {set(var.removed)}"
-        )
-
-
-def test_default_column_matches_the_declarations_exactly():
-    """The table's third column is checked too, not just names and aliases.
-
-    The brief's parser only checked names and legacy aliases, leaving `default`
-    unverified and free to drift. This closes that gap. The table is hand-maintained,
-    so every column of it needs an assertion or it has none.
-    """
-    defaults = _table_defaults()
-    for var in packaging.declared_vars():
-        assert defaults[var.name] == var.default, (
-            f"{var.name}: doc lists default {defaults[var.name]!r}, "
-            f"declarations say {var.default!r}"
-        )
+        if var.removed:
+            assert rows[var.name] == set(var.removed), (
+                f"{var.name}: doc lists {rows[var.name]}, declarations say {set(var.removed)}"
+            )
+        else:
+            assert var.name not in rows, (
+                f"{var.name} has no former sibling name and belongs only in docs/CONFIGURATION.md"
+            )
 
 
 def test_removal_version_is_stated():
@@ -150,11 +130,13 @@ def test_every_referenced_amicus_tool_exists():
     # doc must say so, or the name is just the stale reference this test exists to catch.
     removed = {"amicus_dry_run"}
     assert removed & set(TOOL_ORDER) == set(), "a tool listed as removed is still registered"
-    text = DOC.read_text()
+    text = _both_docs_text()
     for name in removed:
         assert re.search(rf"`{re.escape(name)}` is gone", text), name
     unknown = _referenced_tool_names() - set(TOOL_ORDER) - removed
-    assert not unknown, f"MIGRATION.md names tools that do not exist: {sorted(unknown)}"
+    assert not unknown, (
+        f"MIGRATION.md/UPGRADING.md names tools that do not exist: {sorted(unknown)}"
+    )
 
 
 async def test_call_form_kwargs_are_real_tool_parameters():
@@ -169,14 +151,15 @@ async def test_call_form_kwargs_are_real_tool_parameters():
     tool does not have) cheaply, without hand-listing every tool's full signature
     here for the parser to duplicate and drift from."""
     params_by_tool = await _tool_param_names()
-    for tool_name, args in _CALL_RE.findall(DOC.read_text()):
-        if tool_name not in params_by_tool:
-            continue  # covered by test_every_referenced_amicus_tool_exists
-        for kwarg in _KWARG_RE.findall(args):
-            assert kwarg in params_by_tool[tool_name], (
-                f"{tool_name}({kwarg}=...) in MIGRATION.md: {kwarg!r} is not a real "
-                f"parameter (real params: {sorted(params_by_tool[tool_name])})"
-            )
+    for path in (DOC, UPGRADING_DOC):
+        for tool_name, args in _CALL_RE.findall(path.read_text()):
+            if tool_name not in params_by_tool:
+                continue  # covered by test_every_referenced_amicus_tool_exists
+            for kwarg in _KWARG_RE.findall(args):
+                assert kwarg in params_by_tool[tool_name], (
+                    f"{tool_name}({kwarg}=...) in {path.name}: {kwarg!r} is not a real "
+                    f"parameter (real params: {sorted(params_by_tool[tool_name])})"
+                )
 
 
 # The hand-written prose around the table is not covered by the table
@@ -227,7 +210,7 @@ def test_prose_no_alias_claims_agree_with_the_declarations():
 
 
 def _upgrade_section() -> str:
-    text = DOC.read_text()
+    text = UPGRADING_DOC.read_text()
     start = text.index("## Upgrading from 0.2.0")
     return text[start:]
 
@@ -293,18 +276,16 @@ def test_a_duplicated_row_is_rejected_rather_than_silently_overwriting():
     """
     row = _first_table_line()
     name = re.match(r"^\|\s*`(AMICUS_[A-Z0-9_]+)`", row).group(1)
-    header = "| Variable | Legacy | Default |\n| --- | --- | --- |\n"
-    forged = f"| `{name}` | `NOT_A_REAL_ALIAS` | `not-the-default` |"
+    header = "| Variable | Legacy |\n| --- | --- |\n"
+    forged = f"| `{name}` | `NOT_A_REAL_ALIAS` |"
     doubled = f"{header}{row}\n{forged}\n"
 
-    for parser in (_table_rows, _table_defaults):
-        with pytest.raises(DuplicateRow, match=name):
-            parser(doubled)
+    with pytest.raises(DuplicateRow, match=name):
+        _table_rows(doubled)
 
-    # And the same parsers accept the single row, so the raise above is the duplicate and
+    # And the same parser accepts the single row, so the raise above is the duplicate and
     # not the synthetic table's shape.
     assert _table_rows(f"{header}{row}\n")[name] is not None
-    assert name in _table_defaults(f"{header}{row}\n")
 
 
 # --- the newest upgrade section keeps up with the fingerprint --------------------------
@@ -315,7 +296,7 @@ _UPGRADE_HEADING = re.compile(r"^## Upgrading from (\S+)$", re.MULTILINE)
 def _newest_upgrade_section(text: str) -> tuple[str, str]:
     """The first `## Upgrading from X` section: its X, and its body up to the next `## `."""
     match = _UPGRADE_HEADING.search(text)
-    assert match is not None, "MIGRATION.md has no `## Upgrading from X` section"
+    assert match is not None, "UPGRADING.md has no `## Upgrading from X` section"
     rest = text[match.end() :]
     following = re.search(r"^## ", rest, re.MULTILINE)
     return match.group(1), rest[: following.start() if following else len(rest)]
@@ -326,7 +307,7 @@ def _fingerprint_problem(text: str, fingerprint: str, declared: str) -> str | No
     if f"`{fingerprint}`" in body:
         return None
     return (
-        f"MIGRATION.md's newest upgrade section (`## Upgrading from {version}`) does not name "
+        f"UPGRADING.md's newest upgrade section (`## Upgrading from {version}`) does not name "
         f"the current fingerprint `{fingerprint}`. A change that moves the discovery surface "
         f"updates the upgrade notes in the same PR: add or extend `## Upgrading from "
         f"{declared}` saying what a client must do, so the release PR has nothing to rebuild."
@@ -338,7 +319,7 @@ def test_the_newest_upgrade_section_names_the_current_fingerprint():
     import amicus
     from amicus.schemas.fingerprint import FINGERPRINT
 
-    problem = _fingerprint_problem(DOC.read_text(), FINGERPRINT, amicus.__version__)
+    problem = _fingerprint_problem(UPGRADING_DOC.read_text(), FINGERPRINT, amicus.__version__)
     assert problem is None, problem
 
 

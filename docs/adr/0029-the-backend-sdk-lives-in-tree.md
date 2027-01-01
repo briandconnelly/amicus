@@ -8,7 +8,7 @@ pontonier was created as the shared core of codex-in-claude, moonbridge and clau
 Those three were combined into amicus, which is now the only consumer still being developed.
 Keeping the core in its own repository cost a second release process, an exact pin (`pontonier==0.9.0`) and a version bump for every SDK change amicus needed.
 Issue #13 asked whether the two should stay separate repositories or become one uv workspace.
-The design is `docs/superpowers/specs/2026-09-15-amicus-M8-sdk-in-tree-design.md`, approved by the maintainer on 2026-09-15 and reviewed by Codex before it was planned.
+The design, since removed from the tree and read with `git show 2cc187d0:docs/superpowers/specs/2026-09-15-amicus-M8-sdk-in-tree-design.md`, was approved by the maintainer on 2026-09-15 and reviewed by Codex before it was planned.
 
 ## Decision
 

@@ -7,6 +7,47 @@ A value is read once at startup.
 `AMICUS_BACKENDS` is the one most installs set; see the README for where a client sets environment variables.
 Former sibling names are listed in `docs/MIGRATION.md` and are not read.
 
+## Quick reference
+
+| Variable | Group | Default |
+| --- | --- | --- |
+| [`AMICUS_BACKENDS`](#amicus_backends) | Server | unset |
+| [`AMICUS_TIMEOUT_SECONDS`](#amicus_timeout_seconds) | Server | `300` |
+| [`AMICUS_MAX_INPUT_BYTES`](#amicus_max_input_bytes) | Server | `200000` |
+| [`AMICUS_JOB_TTL`](#amicus_job_ttl) | Server | `86400` |
+| [`AMICUS_JOB_MAX_SECONDS`](#amicus_job_max_seconds) | Server | `1800` |
+| [`AMICUS_JOB_MAX_COUNT`](#amicus_job_max_count) | Server | `50` |
+| [`AMICUS_MAX_OUTPUT_BYTES`](#amicus_max_output_bytes) | Server | `10485760` |
+| [`AMICUS_MAX_DELEGATE_DIFF_BYTES`](#amicus_max_delegate_diff_bytes) | Server | `200000` |
+| [`AMICUS_GIT_TIMEOUT_SECONDS`](#amicus_git_timeout_seconds) | Server | `60` |
+| [`AMICUS_STATE_DIR`](#amicus_state_dir) | Server | unset |
+| [`AMICUS_LOG_LEVEL`](#amicus_log_level) | Server | `WARNING` |
+| [`AMICUS_LOG_FILE`](#amicus_log_file) | Server | unset |
+| [`AMICUS_TASKS`](#amicus_tasks) | Server | `0` |
+| [`AMICUS_SERVE_SKILL`](#amicus_serve_skill) | Server | `0` |
+| [`AMICUS_TASKS_BACKEND_URL`](#amicus_tasks_backend_url) | Server | `memory://` |
+| [`AMICUS_HOST_NAME`](#amicus_host_name) | Server | unset |
+| [`AMICUS_ALLOW_CWD_WORKSPACE`](#amicus_allow_cwd_workspace) | Server | `0` |
+| [`AMICUS_DENY_MODELS`](#amicus_deny_models) | Server | unset |
+| [`AMICUS_CODEX_BIN`](#amicus_codex_bin) | Codex | unset |
+| [`AMICUS_CODEX_EXTRA_ARGS`](#amicus_codex_extra_args) | Codex | unset |
+| [`AMICUS_CODEX_MODEL`](#amicus_codex_model) | Codex | unset |
+| [`AMICUS_CODEX_REASONING_EFFORT`](#amicus_codex_reasoning_effort) | Codex | unset |
+| [`AMICUS_CODEX_ISOLATION`](#amicus_codex_isolation) | Codex | `inherit` |
+| [`AMICUS_CODEX_SUPPORTED_VERSIONS`](#amicus_codex_supported_versions) | Codex | unset |
+| [`AMICUS_CLAUDE_BIN`](#amicus_claude_bin) | Claude | unset |
+| [`AMICUS_CLAUDE_CONFIG_MODE`](#amicus_claude_config_mode) | Claude | `inherit` |
+| [`AMICUS_CLAUDE_ACCESS`](#amicus_claude_access) | Claude | `toolless` |
+| [`AMICUS_CLAUDE_MODEL`](#amicus_claude_model) | Claude | unset |
+| [`AMICUS_CLAUDE_REASONING_EFFORT`](#amicus_claude_reasoning_effort) | Claude | `medium` |
+| [`AMICUS_CLAUDE_MAX_BUDGET_USD`](#amicus_claude_max_budget_usd) | Claude | `1.0` |
+| [`AMICUS_CLAUDE_SUPPORTED_MAJORS`](#amicus_claude_supported_majors) | Claude | unset |
+| [`AMICUS_PI_BIN`](#amicus_pi_bin) | Pi | unset |
+| [`AMICUS_PI_MODEL`](#amicus_pi_model) | Pi | unset |
+| [`AMICUS_PI_REASONING_EFFORT`](#amicus_pi_reasoning_effort) | Pi | unset |
+| [`AMICUS_PI_MAX_BUDGET_USD`](#amicus_pi_max_budget_usd) | Pi | unset |
+| [`AMICUS_PI_SUPPORTED_VERSIONS`](#amicus_pi_supported_versions) | Pi | unset |
+
 ## Server
 
 ### `AMICUS_BACKENDS`

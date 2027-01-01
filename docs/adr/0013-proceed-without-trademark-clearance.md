@@ -7,7 +7,7 @@
 The name was chosen for its meaning.
 *Amicus curiae* — "friend of the court" — is an outside party who submits an independent brief that the decision-maker reads and is **not bound by**.
 That is the product's safety property stated in one word: a second opinion from a model that is not the actor, advisory rather than authoritative.
-`docs/2026-09-04-naming-and-scoping-notes.md` records the reasoning and the alternatives that lost.
+The naming and scoping notes record the reasoning and the alternatives that lost; they were since removed from the tree and are read with `git show 2cc187d0:docs/2026-09-04-naming-and-scoping-notes.md`.
 
 Name availability was checked on 2026-09-04 against PyPI, the npm registry, and GitHub search.
 `amicus` was free on PyPI, taken on npm, and the top GitHub hit was a dormant Middleman template unrelated to AI tooling.

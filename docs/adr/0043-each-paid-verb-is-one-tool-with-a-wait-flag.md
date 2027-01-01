@@ -1,6 +1,6 @@
 # ADR 0043: each paid verb is one tool with a `wait` flag
 
-**Status:** Proposed (2026-09-24)
+**Status:** Proposed (2026-09-24; parked on #247, whose unexecuted implementation plan was removed from the tree and is read with `git show 2cc187d0:docs/superpowers/plans/2026-09-25-amicus-247-compact-paid-tools.md`)
 
 ## Context
 

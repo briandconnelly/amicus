@@ -296,7 +296,7 @@ The tag therefore deliberately points at a commit that is in `main`'s history bu
    It drafts the rule-18 carrier re-check described under the backend-CLI precondition, with the versions the evidence will be recorded on and codex's verdict left `_to write_`, because that verdict takes a reader.
    It exits 1 when a lookup failed, or when a backend's `latest` is outside the shipped contract, which the preflight in step 3 refuses: the release then waits for the PR that supports that version, unless it ships only bug or security fixes, as "Bug-fix and security releases" above describes.
    Write the release section's lead paragraph and review its entries.
-   Update README's "Status and known limits" prose naming the current release, and review the release's upgrade section in `docs/MIGRATION.md`; the script reminds you of both and edits neither.
+   Update README's "Status and known limits" prose naming the current release, and review the release's upgrade section in `docs/UPGRADING.md`; the script reminds you of both and edits neither.
    That section, `## Upgrading from <previous version>`, is written during the cycle rather than here: `tests/test_migration_doc.py` fails any PR that moves the fingerprint without naming the new one in the newest upgrade section, so by release time it should only need reading.
    Change no version literal unless the version itself is changing.
 
@@ -537,3 +537,16 @@ Each check is there for a reason:
 A published PyPI version cannot be withdrawn, only yanked.
 A pushed tag can be deleted, but the protection ruleset in the preconditions above deliberately prevents that, and deleting a tag that users may already have installed from is itself a break.
 The remedy for a bad release is a new patch release, not a rewrite of history.
+
+## Release design rationale
+
+Users add this repository as a plugin marketplace, and a host copies the plugin into a directory keyed by `plugin.json`'s version, re-reading it only when that version changes (ADR 0031, superseding ADR 0015).
+Under ADR 0015 the pin trailed the release, so an install taken mid-cycle kept running an older server than its own skills (issue #117).
+Since 0.4.0, `.mcp.json` and `mcp.json` name their own release, and `.claude-plugin/marketplace.json` pins a published tag by `ref` and `sha` so hosts install a self-consistent tag snapshot rather than `main`.
+`sha` is required because a host serves `sha` over a disagreeing `ref` without complaint, and the `v*` ruleset's admin bypass means a tag can be moved.
+`uvx` reuses a cached tool environment without querying any index, so the version in `.mcp.json`'s requirement string is what makes an existing install pick up a new server.
+
+AGENTS.md rule 20 is a local pre-tag gate rather than a CI job because hosted runners have no authenticated backend CLI, so the evidence is recorded on the maintainer's machine against the exact commit to be tagged.
+That record is an honest-mistake guard rather than an attestation, because its author writes it locally.
+Rules 20, 22 and 23 reflect what CI can and cannot establish (ADR 0014, issue #25): `scripts/check_release_state.py`'s release-state coherence half proves the tagged tree's version literals, changelog section and `uv.lock` agree, while its live-gate half checks only that the tag's record is well formed, names this commit and agrees with the tagged tree's contracts and changelog.
+Everything else rule 19 requires—two PRs, an ordinary merge commit by default (or the permitted fast-forward alternative above, never a squash or rebase), the maintainer merging, and pushing the tag promptly—is held by the `release tags` ruleset, the `pypi` environment's required reviewer and the person running this runbook.

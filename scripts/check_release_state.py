@@ -4,7 +4,8 @@
 This is the release predicate the publish workflow reads. It answers two different kinds of
 question, and the difference matters more than the code:
 
-1. **Release-state coherence** (`check_tree`). Every version literal AGENTS.md rule 19 names,
+1. **Release-state coherence** (`check_tree`). Every version literal AGENTS.md rule 19
+   covers (`docs/RELEASING.md` lists them),
    the root Agent Plugins manifests `plugin.json` and `mcp.json` (ADR 0059) among them,
    agrees with the version being released, `CHANGELOG.md` has exactly one dated section for
    that version with `## [Unreleased]` above it and footer links that follow the roll,

@@ -1851,7 +1851,7 @@ class Update:
     """One backend's install of npm's `latest`: the argv to run and what to add to its env.
     `held_below` is npm's `latest` when a fix release installs an earlier version instead.
     `deprecated` marks a backend frozen at its supported set, which the evidence recorder lets
-    stay behind `version` (AGENTS.md rule 20)."""
+    stay behind `version` (AGENTS.md rule 20, as `docs/RELEASING.md` details)."""
 
     backend: str
     version: str

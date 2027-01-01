@@ -35,12 +35,18 @@ quota.
 [`AGENTS.md`](AGENTS.md) holds the full set of rules, written for coding agents but binding on
 everyone working in the repository.
 
+## Common tasks
+
+| Task | Read path |
+| --- | --- |
+| Fix a bug or add a feature | [`AGENTS.md`](AGENTS.md) → [`REVIEW.md`](REVIEW.md) → relevant ADRs in [`docs/adr/`](docs/adr/) |
+| Add a backend plugin | [`AGENTS.md`](AGENTS.md) → `src/amicus/plugin.py` → [`docs/adr/0029-the-backend-sdk-lives-in-tree.md`](docs/adr/0029-the-backend-sdk-lives-in-tree.md) and [`docs/adr/0030-the-sdk-keeps-what-a-backend-imports.md`](docs/adr/0030-the-sdk-keeps-what-a-backend-imports.md) |
+| Cut a release | [`AGENTS.md`](AGENTS.md) (rules 19–24) → [`docs/RELEASING.md`](docs/RELEASING.md) |
+
 ## Finding your way around
 
 | Question | Read |
 | --- | --- |
-| What is being built and why | [`docs/superpowers/specs/2026-09-04-amicus-design.md`](docs/superpowers/specs/2026-09-04-amicus-design.md); for M8, [`docs/superpowers/specs/2026-09-15-amicus-M8-sdk-in-tree-design.md`](docs/superpowers/specs/2026-09-15-amicus-M8-sdk-in-tree-design.md) |
-| How milestones are executed by agents | [`docs/superpowers/plans/2026-09-04-amicus-execution-model.md`](docs/superpowers/plans/2026-09-04-amicus-execution-model.md) |
 | Architecture decisions | [`docs/adr/`](docs/adr/) |
 | What a pull request reviewer checks and how to report findings | [`REVIEW.md`](REVIEW.md) |
 | How a release is cut | [`docs/RELEASING.md`](docs/RELEASING.md) |
@@ -54,6 +60,9 @@ everyone working in the repository.
 | What each route of the skill makes a host read, and what was decided from it | [`docs/SKILL-READING.md`](docs/SKILL-READING.md); re-measure with [`scripts/measure_skill_reading.py`](scripts/measure_skill_reading.py) |
 | How a `FINGERPRINT` bump regenerates its test pins | [`scripts/regenerate_fingerprint_pins.py`](scripts/regenerate_fingerprint_pins.py) (its docstring) |
 | Every environment variable, its meaning and default | [`docs/CONFIGURATION.md`](docs/CONFIGURATION.md) |
+| Release-to-release upgrade notes | [`docs/UPGRADING.md`](docs/UPGRADING.md) |
+| Migrating from archived sibling servers | [`docs/MIGRATION.md`](docs/MIGRATION.md) |
 | The router skill an agent loads to call amicus | [`skills/collaborating-with-amicus/`](skills/collaborating-with-amicus/) |
 | Host captures and CLI evidence | [`docs/host-captures/`](docs/host-captures/), [`docs/claude-help/`](docs/claude-help/), [`docs/codex-help/`](docs/codex-help/), [`docs/kimi-help/`](docs/kimi-help/), [`docs/pi-help/`](docs/pi-help/) |
-| How past milestones were built | git history; executed plans are removed once merged |
+| Past MCP surface review walks | [`docs/reviews/`](docs/reviews/) |
+| Past design specs and milestone plans | git history |
