@@ -30,7 +30,7 @@ jobs:
           persist-credentials: false
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       - name: Install dependencies
-        run: uv sync --frozen
+        run: uv sync --locked
       # Reads npm (`npm view`, preinstalled on the runner) and PyPI, then files through `gh`.
       # Exits 1 when a stream is unknown or a filing failed, which fails the job, so an
       # unchecked stream is never mistaken for an up-to-date one.
@@ -39,7 +39,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           status=0
-          uv run --frozen python scripts/check_backend_compat.py watch --file-issues --json \
+          uv run --locked python scripts/check_backend_compat.py watch --file-issues --json \
             --repo "$GITHUB_REPOSITORY" >"$RUNNER_TEMP/watch.json" || status=$?
           cat "$RUNNER_TEMP/watch.json"
           {

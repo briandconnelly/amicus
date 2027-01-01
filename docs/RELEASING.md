@@ -368,7 +368,7 @@ The tag therefore deliberately points at a commit that is in `main`'s history bu
    uv run python scripts/release.py ci --sha <release-sha> --pr <number>
    ```
 
-   CI runs exactly that gate on every supported Python version and is authoritative for it, so it is not run again by hand here, where it would cover one Python.
+   CI runs the static checks once and pytest on every supported Python version and is authoritative for the gate, so it is not run again by hand here, where it would cover one Python.
    `ci` reads the release commit's check runs from GitHub, read-only, and passes only when every gate job finished with success.
    It also fetches `main` and requires it to be in the release commit's history, because CI on a pull request tests the head merged with `main`, and only then is that merge the release commit's own tree.
    If `main` has moved past the release branch, bring the branch up to date, which makes a new release commit and so needs new evidence; `post-merge` would refuse the merge anyway.

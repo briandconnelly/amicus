@@ -29,6 +29,25 @@ def test_git_generated_forms_are_skipped():
     assert ccm.validate("Merge branch 'main'") is None
 
 
+def test_pr_title_mode_rejects_git_generated_forms(tmp_path):
+    for header in (
+        "Merge workflow cleanup",
+        'Revert "feat: x"',
+        "fixup! feat: x",
+        "squash! feat: x",
+    ):
+        reason = ccm.validate(header, allow_git_generated=False)
+        assert reason is not None
+        if header.startswith('Revert "'):
+            assert "revert:" in reason
+        msg = tmp_path / "TITLE"
+        msg.write_text(f"{header}\n", encoding="utf-8")
+        assert ccm.main(["--pr-title", str(msg)]) == 1
+    msg = tmp_path / "TITLE"
+    msg.write_text("chore(ci): enforce conventional pr titles\n", encoding="utf-8")
+    assert ccm.main(["--pr-title", str(msg)]) == 0
+
+
 def test_main_reports_a_file(tmp_path, capsys):
     msg = tmp_path / "MSG"
     msg.write_text("chore(packaging): bump\n", encoding="utf-8")
