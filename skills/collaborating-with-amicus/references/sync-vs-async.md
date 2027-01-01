@@ -28,6 +28,11 @@ These are this file's own:
   same bound on a sync paid call is a rule in [active workflows](active-workflows.md).
 - **Prefer `amicus_job_result` over `amicus_job_consume_result`** whenever another step may still
   need the artifact.
+- **When running parallel `*_async` jobs that must share one revision, keep mutable workspace
+  inputs (tracked files and any in-scope untracked files) unchanged until all jobs finish.**
+  An immutable `commit` pins the gathered diff only, not files a backend reads itself.
+- **If a later launch in a parallel batch fails, still wait for and fetch every earlier accepted
+  job** and report the missing coverage rather than abandoning completed work.
 
 ## The deadline
 
@@ -172,11 +177,13 @@ than waiting sequentially:
 
 1. Declare the decision-wide cap before the first launch and track `(job_id, workspace_root,
    verb, revision, lens)` for each accepted handle.
-2. Start all authorized independent `*_async` jobs before waiting. Simultaneous starts do not
-   freeze a working tree, so make no tracked edits between launches — or target an immutable
-   `commit` where appropriate.
-3. If a later launch fails, still wait for and fetch every earlier accepted job, and report the
-   missing lens or worker coverage rather than abandoning the completed work.
+2. Start all authorized independent `*_async` jobs before waiting. Async handles return after
+   spawning, before workers necessarily gather their inputs or finish reading the workspace, so
+   keep mutable workspace inputs (tracked files and any in-scope untracked files) unchanged until
+   all jobs finish, per Rules above; targeting an immutable `commit` pins the gathered diff only,
+   not files a backend reads itself.
+3. If a later launch fails, follow Rules above: wait for and fetch every earlier accepted job,
+   and report the missing lens or worker coverage rather than abandoning completed work.
 4. For an independent attempt, still finalize your own attempt before fetching any worker result.
 5. Fetch each terminal job promptly using its own branch (export-first via
    `amicus_job_export_diff` for delegates; `amicus_job_result` otherwise). Delivery makes a

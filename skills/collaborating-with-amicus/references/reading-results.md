@@ -265,18 +265,6 @@ run they name, and the run's warnings arrive on its own result.
   when the provider reported all of it, `estimate` when the harness priced any part itself.
 - `meta.context_summary` — files changed and lines added/removed for the gathered input.
 
-## Recovering before spending again
-
-Before starting another paid call after an unsatisfactory result, check whether the missing
-information is already stored for free:
-
-| Symptom | Free check first | When another paid call is warranted |
-| --- | --- | --- |
-| Output parsing loss (`unstructured`, `findings_diagnostics`, `lists_diagnostics`) | Read `raw_response.text` (delivered on `unstructured`) or fetch `amicus_job_result(detail="full")` while the record lives ([sync vs async](sync-vs-async.md)) | Only if the raw text itself lacks what you need, within the declared cap |
-| Missing input coverage (`not_run`, `coverage.status="partial"`, `meta.redacted_paths`) | Inspect `coverage`, `meta.redacted_paths` and `meta.context_summary`; a re-read cannot recover input the model never saw | Resend with corrected scope or inline evidence under the cap, or put wider `access`/`config_mode` to the user |
-| Wrong assumption (`questions`, `assumptions`) | Confirm whether the answer still settles part of the decision | Clarify and resend only if the decision still needs it, under the cap |
-| Delegate with truncated/partial diff or missing summary | Export first via `amicus_job_export_diff` before any `amicus_job_result`, and inspect `meta.diff_export` and `partial` ([reviewing a returned diff](reviewing-a-returned-diff.md)) | Only after reviewing what was captured, under the cap |
-
 ## Semantics: why `diffstat` is not a checksum
 
 On a delegate result, `diffstat` and `meta.context_summary` are counted by `git diff --numstat` over the

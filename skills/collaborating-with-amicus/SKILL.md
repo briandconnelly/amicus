@@ -257,7 +257,7 @@ A reference opens with its `Rules` block. The last line of that block, or of the
 rules send you on to, by file; `all` means its rules need the whole file: active-workflows 67,
 blind-comparison all, choosing-a-backend 78, independent-attempt all, options-and-errors 79,
 pi-routes-and-models 61, reading-results 73, review-revise 20, reviewing-a-returned-diff all,
-server-down-fallback all, sync-vs-async 30.
+server-down-fallback all, sync-vs-async 35.
 
 ### Data exposure
 

@@ -89,11 +89,11 @@ trigger, never automatic consent), supply expected versus observed behavior, a m
 reproduction, and what each attempted fix *changed* and *observed* — a failed fix alone does
 not disprove its underlying hypothesis. Keep your own hypothesis labeled as yours (per Rules
 above), and ask for competing explanations, the evidence that distinguishes them, and the
-single cheapest discriminating probe with predicted outcomes. Run a safe, authorized probe
-locally before making another speculative edit (or note why none was feasible). If anchoring on
-your own diagnosis is the main concern, use [independent attempt](independent-attempt.md)
-instead — its rules override belief disclosure rather than silently withholding your hypothesis
-in an ordinary consult.
+single cheapest discriminating probe with predicted outcomes; the payoff is running a safe,
+authorized probe locally before another speculative edit rather than guessing from prose alone.
+If anchoring on your own diagnosis is the main concern, offer an
+[independent attempt](independent-attempt.md) under SKILL.md → Binding rules → Composed workflows
+instead of silently withholding your hypothesis in an ordinary consult.
 
 ## Review changes
 
@@ -138,9 +138,10 @@ breaks, overlooked callers or published surfaces, rollback difficulty, and the c
 check to falsify the riskiest assumption before writing code. Keep the two verbs distinct: an
 explicitly requested adversarial review cannot silently become a consult when `claude` is
 unavailable (SKILL.md → Routing). For a general plan stress-test — including when you want a
-different model family than `claude` — `amicus_consult` on an eligible backend (`codex` or `pi`)
-can carry the same pre-mortem brief, without the fixed adversarial critic framing or `verdict`
-and `coverage` fields.
+different model family (judged by resolved model under SKILL.md → Composed workflows) —
+`amicus_consult` on an eligible backend whose resolved model differs can carry the same
+pre-mortem brief, without the fixed adversarial critic framing or `verdict` and `coverage`
+fields.
 
 ## Delegate
 
