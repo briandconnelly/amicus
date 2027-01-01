@@ -6,7 +6,7 @@ For migrating from the archived sibling servers (`codex-in-claude`, `moonbridge`
 
 ## Upgrading from 0.22.0
 
-The fingerprint moves to `amicus/0.1/schema-112`, so a fingerprint-aware client re-reads the catalog.
+The fingerprint moves to `amicus/0.1/schema-113`, so a fingerprint-aware client re-reads the catalog.
 Nothing a caller sends has to change.
 
 ### Action required
