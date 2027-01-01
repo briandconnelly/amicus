@@ -295,7 +295,7 @@ _UPGRADE_HEADING = re.compile(r"^## Upgrading from (\S+)$", re.MULTILINE)
 def _newest_upgrade_section(text: str) -> tuple[str, str]:
     """The first `## Upgrading from X` section: its X, and its body up to the next `## `."""
     match = _UPGRADE_HEADING.search(text)
-    assert match is not None, "MIGRATION.md has no `## Upgrading from X` section"
+    assert match is not None, "UPGRADING.md has no `## Upgrading from X` section"
     rest = text[match.end() :]
     following = re.search(r"^## ", rest, re.MULTILINE)
     return match.group(1), rest[: following.start() if following else len(rest)]
@@ -306,7 +306,7 @@ def _fingerprint_problem(text: str, fingerprint: str, declared: str) -> str | No
     if f"`{fingerprint}`" in body:
         return None
     return (
-        f"MIGRATION.md's newest upgrade section (`## Upgrading from {version}`) does not name "
+        f"UPGRADING.md's newest upgrade section (`## Upgrading from {version}`) does not name "
         f"the current fingerprint `{fingerprint}`. A change that moves the discovery surface "
         f"updates the upgrade notes in the same PR: add or extend `## Upgrading from "
         f"{declared}` saying what a client must do, so the release PR has nothing to rebuild."
