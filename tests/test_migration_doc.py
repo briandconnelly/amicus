@@ -151,14 +151,15 @@ async def test_call_form_kwargs_are_real_tool_parameters():
     tool does not have) cheaply, without hand-listing every tool's full signature
     here for the parser to duplicate and drift from."""
     params_by_tool = await _tool_param_names()
-    for tool_name, args in _CALL_RE.findall(_both_docs_text()):
-        if tool_name not in params_by_tool:
-            continue  # covered by test_every_referenced_amicus_tool_exists
-        for kwarg in _KWARG_RE.findall(args):
-            assert kwarg in params_by_tool[tool_name], (
-                f"{tool_name}({kwarg}=...) in MIGRATION.md: {kwarg!r} is not a real "
-                f"parameter (real params: {sorted(params_by_tool[tool_name])})"
-            )
+    for path in (DOC, UPGRADING_DOC):
+        for tool_name, args in _CALL_RE.findall(path.read_text()):
+            if tool_name not in params_by_tool:
+                continue  # covered by test_every_referenced_amicus_tool_exists
+            for kwarg in _KWARG_RE.findall(args):
+                assert kwarg in params_by_tool[tool_name], (
+                    f"{tool_name}({kwarg}=...) in {path.name}: {kwarg!r} is not a real "
+                    f"parameter (real params: {sorted(params_by_tool[tool_name])})"
+                )
 
 
 # The hand-written prose around the table is not covered by the table

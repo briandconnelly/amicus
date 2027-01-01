@@ -11,7 +11,7 @@ Nothing a caller sends has to change.
 
 ### Action required
 
-- **Stored results (`RESULT_FORMAT` 15):** Fetch or consume any result a 0.22.0 server stored before upgrading, because `RESULT_FORMAT` moves to 15 to carry the new error code.
+- **Stored results (`RESULT_FORMAT` 15):** Fetch or consume any result a 0.22.0 server stored before upgrading, because `RESULT_FORMAT` moves to 15 to carry `feature_pin_overridden`.
 - **Invalid or disallowed `AMICUS_CODEX_EXTRA_ARGS`:** Remove any `-c web_search`, `-c features.memories`, `-c features.memory_tool`, or `--enable`/`--disable` of `memories` or `memory_tool` from `AMICUS_CODEX_EXTRA_ARGS`; invalid entries now refuse every codex run pre-spend as `extra_args_rejected` (#805, #811), and `amicus_backends` shows the reason as a warning.
 - **Managed codex layers that leave `memories` or `remote_plugin` on:** Ask the administrator to drop that setting, or use another backend, because every codex run under such a layer is now refused pre-spend as `feature_pin_overridden` (#812, #815), with `details.reason` saying which case it is.
 - **Clients reading `error.backend: null`:** Stop treating `error.backend: null` as "refused before dispatch"; a paid call refused for a blank prompt input or a `backend_options` violation now carries the selected backend there, as `meta.backend` already did.
