@@ -135,8 +135,8 @@ def main(argv: list[str] | None = None) -> int:
         print("FAIL: no commit-message file argument given.")
         return 1
 
-    raw = Path(argv[0]).read_text(encoding="utf-8")
-    header = first_line(raw) if allow_git_generated else raw.removesuffix("\n").removesuffix("\r")
+    raw = Path(argv[0]).read_bytes().decode("utf-8")
+    header = first_line(raw) if allow_git_generated else raw.removesuffix("\n")
     reason = validate(header, allow_git_generated=allow_git_generated)
     if reason is not None:
         print(f"FAIL: {reason}\n\n  {header!r}\n\n{EXPECTED}")

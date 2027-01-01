@@ -54,12 +54,13 @@ def test_pr_title_mode_rejects_embedded_line_breaks(tmp_path):
         "fix: update docs\u2029extra",
         "fix: update docs\nsecond line",
         "fix: update docs\rsecond line",
+        "fix: update docs\r",
         "fix: update docs\u2028",
     ):
         reason = ccm.validate(bad, allow_git_generated=False)
         assert reason == "header must not contain line breaks"
         msg = tmp_path / "TITLE"
-        msg.write_text(f"{bad}\n", encoding="utf-8")
+        msg.write_bytes(f"{bad}\n".encode())
         assert ccm.main(["--pr-title", str(msg)]) == 1
 
 
