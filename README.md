@@ -142,8 +142,9 @@ including provider keys and prepaid balances; see [`docs/PI.md`](docs/PI.md).
   yourself. That's a promise about the diff, not a sandbox: a Pi delegate runs shell commands
   with no sandbox. Enabling a backend that can write also changes the approval prompts your host
   shows; see [`docs/MIGRATION.md`](docs/MIGRATION.md).
-- **Every paid call's full answer is saved locally** (after best-effort secret redaction; your
-  inputs themselves are never written there) so background jobs can be fetched later. Records are
+- **Every paid call's full answer is saved locally** (after best-effort secret redaction, and it
+  can quote what you sent; your inputs themselves are never written there) so background jobs can
+  be fetched later. Records are
   removed by `amicus_job_consume_result`, expire after `AMICUS_JOB_TTL` (default 24 hours,
   cleaned up on a later job call), or are evicted once returned to stay within the per-workspace
   cap—unreturned results are never evicted (`job_cap_reached` is returned instead). A diff

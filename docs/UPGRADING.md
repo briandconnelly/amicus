@@ -357,7 +357,7 @@ The changes below are the ones an operator or caller using amicus 0.3.0 has to h
 
 **Sibling environment names are no longer read (#176).**
 `CODEX_IN_CLAUDE_*`, `MOONBRIDGE_*` and `CLAUDE_IN_CODEX_*` supplied a setting through 0.3.0 when the `AMICUS_*` name was unset; from 0.4.0 they supply nothing.
-Rename each to the `AMICUS_*` name in the table above; a name left set is reported by `amicus_backends`, for a backend setting only while that backend is enabled and loaded, and otherwise ignored.
+Rename each to the `AMICUS_*` name in the [`MIGRATION.md`](MIGRATION.md#environment-variables) table; a name left set is reported by `amicus_backends`, for a backend setting only while that backend is enabled and loaded, and otherwise ignored.
 The settings where this matters most are the ones whose default is looser than what you had set, such as `CODEX_IN_CLAUDE_ISOLATION=ignore-rules` or `CLAUDE_IN_CODEX_CLAUDE_CONFIG=safe`, which now fall back to `inherit`.
 
 **A review amicus cannot parse is delivered as `unstructured` (#139).**
@@ -389,7 +389,7 @@ While a job runs the hint grows with its elapsed time to a ceiling of 30 s, wher
 Poll only while `status` is `running`; a caller that read a non-null hint as "still running" waited one extra interval on every finished job.
 
 **The free discovery tools default to a summary (#46).**
-`amicus_capabilities(detail="contracts")` is rejected as `invalid_arguments`, and the default `amicus_backends` omits four disclosure fields; the "Discovery defaults are concise" section above has the replacement calls.
+`amicus_capabilities(detail="contracts")` is rejected as `invalid_arguments`, and the default `amicus_backends` omits four disclosure fields; [`MIGRATION.md`](MIGRATION.md#discovery-defaults-are-concise) has the replacement calls.
 
 **A review amicus cannot parse is delivered as `unstructured` (#139).**
 A review or critique whose answer is not one readable JSON object returned `invalid_json` or `schema_violation`; it now returns `ok: true` with `review_status: unstructured`, `verdict` and `confidence` `unknown`, and the whole answer in `raw_response.text` at `detail="full"`.
@@ -412,7 +412,7 @@ Call `amicus_review_changes_dry_run`.
 Every other repair that names a tool carries a complete call in `repair.arguments`.
 
 **Claude adversarial reviews default to `config_mode="safe"` (#64).**
-An adversarial review no longer inherits your Claude configuration unless the call passes `backend_options.config_mode` as `inherit` or `scoped`, the two modes that read the workspace's `CLAUDE.md` and `.claude/settings.json` (and, under `inherit` only, `.claude/settings.local.json`); the "Behavior deltas" section above has the details.
+An adversarial review no longer inherits your Claude configuration unless the call passes `backend_options.config_mode` as `inherit` or `scoped`, the two modes that read the workspace's `CLAUDE.md` and `.claude/settings.json` (and, under `inherit` only, `.claude/settings.local.json`); [`MIGRATION.md`](MIGRATION.md#behavior-deltas) has the details.
 `amicus_backends` reports that option's per-verb defaults in `default_by_verb`, and its common `default` is null where the verbs differ.
 
 **A bool in a prose list is dropped and counted (#52).**
