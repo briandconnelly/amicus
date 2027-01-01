@@ -26,16 +26,17 @@ WORKTREE_PREFIX = worktree.WORKTREE_PREFIX
 CAPTURE_PREFIX = worktree.CAPTURE_PREFIX
 WORKTREE_CONFIG = worktree.DEFAULT_CONFIG
 
-# Stamped on meta.security_warnings when a consult runs outside a git repository under a
-# backend that isolates every tier. The site changes only the working directory: no
-# repository was made available there, so an answer that appears repo-grounded would be
-# unfounded. It is NOT a read boundary — a backend whose tools accept absolute paths can
-# still read host files (amicus_backends discloses each backend's read reach).
+# Stamped on meta.security_warnings when a consult or text-only adversarial review runs
+# without a usable git commit baseline under a backend that isolates every tier. The site
+# changes only the working directory: no repository was made available there, so an answer
+# that appears repo-grounded would be unfounded. It is NOT a read boundary — a backend whose
+# tools accept absolute paths can still read host files (amicus_backends discloses each
+# backend's read reach).
 NO_REPO_WARNING = (
-    "workspace_root is not a git repository, so this ran in an empty temporary directory: "
-    "no repository was made available as the working directory, so the answer has no "
-    "repository context. This changes only the working directory; the backend's own read "
-    "reach (see amicus_backends readonly_honesty) is unchanged."
+    "workspace_root has no usable git commit baseline (HEAD), so this ran in an empty "
+    "temporary directory: no repository was made available as the working directory, so the "
+    "answer has no repository context. This changes only the working directory; the backend's "
+    "own read reach (see amicus_backends readonly_honesty) is unchanged."
 )
 
 

@@ -5,12 +5,14 @@ from __future__ import annotations
 
 import json
 import subprocess
+from pathlib import Path
 
 import pytest
 from fastmcp import Client
 
 from amicus import config, server
 from amicus.jobs import lifecycle
+from amicus.orchestration import isolation
 from amicus.registry import BackendRegistry
 
 PI_MODEL = "openrouter/moonshotai/kimi-k3"
@@ -306,10 +308,14 @@ async def test_pi_adversarial_review_text_only_outside_git_and_unborn_repo(
     unborn = tmp_path / "unborn"
     unborn.mkdir()
     _git(unborn, "init", "-q")
+    cwd_log = tmp_path / "pi-cwd.jsonl"
     monkeypatch.setenv("FAKE_PI_ANSWER", STRUCTURED_CRITIQUE)
+    monkeypatch.setenv("FAKE_PI_CWD_FILE", str(cwd_log))
+    monkeypatch.setenv("FAKE_PI_WRITE", "probe.txt")
 
     async with Client(pi_app) as c:
         for directory in (plain, unborn):
+            before_cwds = len(cwd_log.read_text().splitlines()) if cwd_log.exists() else 0
             res = await c.call_tool(
                 "amicus_adversarial_review",
                 {
@@ -318,7 +324,19 @@ async def test_pi_adversarial_review_text_only_outside_git_and_unborn_repo(
                     "workspace_root": str(directory),
                 },
             )
-            assert res.is_error is False and res.structured_content["ok"] is True
+            body = res.structured_content
+            assert res.is_error is False and body["ok"] is True
+            assert isolation.NO_REPO_WARNING in body["meta"]["security_warnings"]
+            # Verify Pi actually ran in an isolated temporary directory, left the caller's
+            # directory untouched, and cleaned up the temporary directory on exit.
+            assert not (directory / "probe.txt").exists()
+            new_entries = [
+                json.loads(line) for line in cwd_log.read_text().splitlines()[before_cwds:]
+            ]
+            run_cwds = [Path(cwd) for first_arg, cwd in new_entries if first_arg == "-p"]
+            assert len(run_cwds) == 1
+            assert run_cwds[0].resolve() != directory.resolve()
+            assert not run_cwds[0].exists()
 
         # Attaching scope or context_paths outside a Git repo still fails not_a_git_repo
         # with zero Pi spawns.

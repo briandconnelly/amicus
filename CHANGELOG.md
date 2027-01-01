@@ -22,6 +22,10 @@ per-change, as its own lead says.
 
 ### Changed
 
+- **Surface** (`amicus/0.1/schema-113`): `amicus_adversarial_review` and
+  `amicus_adversarial_review_async` now accept `codex` and `pi` in addition to `claude`,
+  updating both tools' parameter schemas, descriptions, and `amicus_capabilities` error
+  catalogs, and allowing text-only critiques outside a Git repository on all three backends.
 - The `collaborating-with-amicus` skill adds usage patterns for debugging after failed fixes,
   pre-mortem plan stress-testing, `context_paths` packing on `toolless` `claude` consults,
   independent test design, and parallel `*_async` fan-out (with binding rules to keep mutable
