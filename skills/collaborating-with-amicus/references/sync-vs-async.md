@@ -29,8 +29,9 @@ These are this file's own:
 - **Prefer `amicus_job_result` over `amicus_job_consume_result`** whenever another step may still
   need the artifact.
 - **When running parallel `*_async` jobs that must share one revision, keep mutable workspace
-  inputs (tracked files and any in-scope untracked files) unchanged until all jobs finish.**
-  An immutable `commit` pins the gathered diff only, not files a backend reads itself.
+  inputs — tracked files, any in-scope untracked files, and `HEAD` or any `base` ref the batch
+  uses — unchanged until all jobs finish.** An immutable `commit` pins the gathered diff only,
+  not files a backend reads itself.
 - **If a later launch in a parallel batch fails, still wait for and fetch every earlier accepted
   job** and report the missing coverage rather than abandoning completed work.
 
@@ -179,9 +180,9 @@ than waiting sequentially:
    verb, revision, lens)` for each accepted handle.
 2. Start all authorized independent `*_async` jobs before waiting. Async handles return after
    spawning, before workers necessarily gather their inputs or finish reading the workspace, so
-   keep mutable workspace inputs (tracked files and any in-scope untracked files) unchanged until
-   all jobs finish, per Rules above; targeting an immutable `commit` pins the gathered diff only,
-   not files a backend reads itself.
+   keep mutable workspace inputs — tracked files, any in-scope untracked files, and `HEAD` or any
+   `base` ref the batch uses — unchanged until all jobs finish, per Rules above; targeting an
+   immutable `commit` pins the gathered diff only, not files a backend reads itself.
 3. If a later launch fails, follow Rules above: wait for and fetch every earlier accepted job,
    and report the missing lens or worker coverage rather than abandoning completed work.
 4. For an independent attempt, still finalize your own attempt before fetching any worker result.

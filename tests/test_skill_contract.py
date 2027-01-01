@@ -1230,8 +1230,9 @@ _REFERENCE_CEILINGS: dict[str, int] = {
     # Raised from 17_500 for what to do when no client root lies outside the user's checkout,
     # where the worktree rule and the roots check left no valid path (review of #795).
     # Raised from 18_000 for the scratch-worktree hardened baseline commit, scope/untracked
-    # guidance, and anti-anchoring rule when handing a returned diff to a second backend.
-    "reviewing-a-returned-diff.md": 20_000,
+    # guidance, dry-run verification against the exported patch, and anti-anchoring rule when
+    # handing a returned diff to a second backend.
+    "reviewing-a-returned-diff.md": 20_500,
     # Raised from 7_500: the managed layers that override this route's pins (#812).
     "server-down-fallback.md": 7_800,
     # Raised from 13_500 for parallel async fan-out rules and partial-launch failure guidance.

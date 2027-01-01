@@ -28,6 +28,10 @@ untracked files are never copied) and return the resulting `diff`. Delegation is
   a worktree with the diff applied.
 - **When handing a returned diff to a second backend, omit the implementer's `summary` and
   self-report.** Supply the original task, acceptance criteria, and baseline instead.
+- **Before spending on a scratch-worktree `amicus_review_changes`, run
+  `amicus_review_changes_dry_run` and verify its `context_summary` and `coverage` counts against
+  the exported patch's files.** If any file is missing, use the inline `amicus_consult` fallback
+  instead.
 - **Read the run's containment facts for the backend that produced the diff** before concluding
   what could not have happened inside it.
 - **Applying a diff in a disposable worktree is part of reviewing it, not an exception to the
@@ -249,8 +253,12 @@ and then run the final hardened `git apply "$RETURNED_DIFF"` command. Preview th
 with `amicus_review_changes_dry_run`; pass `untracked="include"` on a clean scratch worktree
 (before running checks that leave untracked artifacts), or name **every** touched path — tracked
 edits and new files alike — in `paths`, because `paths` restricts the entire review diff rather
-than only untracked inclusion. If the scratch diff still cannot isolate the proposal cleanly,
-pass the verified exported patch inline to `amicus_consult` (with authorization) and disclose the
+than only untracked inclusion. Because a linked scratch worktree shares the source repository's
+`.git/info/exclude` (which delegate capture skips), both `untracked="include"` and `paths`
+silently omit a newly created file that matches an exclude rule; per Rules above, check the dry
+run's `context_summary` and `coverage` counts against the exported patch's files before spending.
+If any path is missing or the scratch diff still cannot isolate the proposal cleanly, pass the
+verified exported patch inline to `amicus_consult` (with authorization) and disclose the
 resulting limits.
 
 Per Rules above, give the reviewing backend the original task, acceptance criteria, and baseline

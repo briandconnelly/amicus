@@ -25,10 +25,12 @@ per-change, as its own lead says.
 - The `collaborating-with-amicus` skill adds usage patterns for debugging after failed fixes,
   pre-mortem plan stress-testing, `context_paths` packing on `toolless` `claude` consults,
   independent test design, and parallel `*_async` fan-out (with binding rules to keep mutable
-  workspace inputs unchanged until all parallel jobs finish and to fetch every accepted job if a
-  later launch fails), and tightens second-backend review of a returned diff with a hardened
-  scratch-worktree baseline commit command, full-scope `paths`/`untracked` guidance, and a rule
-  to omit the implementer's `summary` and self-report.
+  workspace inputs — tracked files, in-scope untracked files, and `HEAD`/`base` refs — unchanged
+  until all parallel jobs finish and to fetch every accepted job if a later launch fails), and
+  tightens second-backend review of a returned diff with a hardened scratch-worktree baseline
+  commit command, full-scope `paths`/`untracked` guidance, a rule to verify the dry-run preview
+  against the exported patch's files before spending, and a rule to omit the implementer's
+  `summary` and self-report.
 
 ### Security
 
