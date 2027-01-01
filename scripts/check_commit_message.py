@@ -70,6 +70,8 @@ _SKIP_RE = re.compile(r'^(Merge |Revert "|fixup! |squash! )')
 _HEADER_RE = re.compile(
     r"^(?P<type>[a-z]+)(?:\((?P<scope>[a-z-]+)\))?(?P<bang>!)?: (?P<subject>.+)$"
 )
+# Every character Python's `str.splitlines()` treats as a line boundary.
+_LINE_BREAK_RE = re.compile(r"[\r\n\x0b\x0c\x1c-\x1e\x85\u2028\u2029]")
 
 EXPECTED = (
     "Expected a Conventional Commit: `type(scope)?!?: subject`\n"
@@ -95,6 +97,8 @@ def validate(header: str, *, allow_git_generated: bool = True) -> str | None:
     When ``allow_git_generated`` is true (default), Git-generated forms
     (merge/revert/fixup/squash) are skipped (return ``None``).
     """
+    if _LINE_BREAK_RE.search(header):
+        return "header must not contain line breaks"
     if allow_git_generated and _SKIP_RE.match(header):
         return None
     if not allow_git_generated and header.startswith('Revert "'):
@@ -131,7 +135,8 @@ def main(argv: list[str] | None = None) -> int:
         print("FAIL: no commit-message file argument given.")
         return 1
 
-    header = first_line(Path(argv[0]).read_text(encoding="utf-8"))
+    raw = Path(argv[0]).read_text(encoding="utf-8")
+    header = first_line(raw) if allow_git_generated else raw.removesuffix("\n").removesuffix("\r")
     reason = validate(header, allow_git_generated=allow_git_generated)
     if reason is not None:
         print(f"FAIL: {reason}\n\n  {header!r}\n\n{EXPECTED}")
