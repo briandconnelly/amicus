@@ -148,7 +148,7 @@ OFF_ROUTE: frozenset[str] = frozenset(
 # against it. ROUTES is a hand reading, so nothing else notices that section changing: the
 # test that compares this fails on any edit to it. Re-read every route against the new
 # wording, then set this to the value the failure prints.
-REQUIRED_READING_SHA256 = "1c6e4c6aabbde4069238fb6702224c5749fad73ef4ac940252ea3e1e553ce8bc"
+REQUIRED_READING_SHA256 = "4945d84ec27bb1005b3fba5d7709fd1b6fc3a8b3c2408a10e33d9e2a5129e617"
 
 
 def required_reading(skill_dir: Path = SKILL_DIR) -> str:

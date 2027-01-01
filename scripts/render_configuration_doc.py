@@ -82,11 +82,28 @@ def _section(var: EnvVar) -> list[str]:
     return lines
 
 
+def _summary_table(groups: dict[str, list[EnvVar]]) -> list[str]:
+    lines = [
+        "## Quick reference",
+        "",
+        "| Variable | Group | Default |",
+        "| --- | --- | --- |",
+    ]
+    for title in ("Server", "Codex", "Claude", "Pi"):
+        for var in groups.get(title, ()):
+            anchor = var.name.lower()
+            default = f"`{var.default}`" if var.default is not None else "—"
+            lines.append(f"| [`{var.name}`](#{anchor}) | {title} | {default} |")
+    lines.append("")
+    return lines
+
+
 def render() -> str:
     groups: dict[str, list[EnvVar]] = {}
     for var in packaging.declared_vars():
         groups.setdefault(_group(var), []).append(var)
     out = [HEADER]
+    out.extend(_summary_table(groups))
     for title in ("Server", "Codex", "Claude", "Pi"):
         if title not in groups:
             continue

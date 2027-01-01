@@ -67,10 +67,6 @@ a rule here does.
   - for `pi`, an exact `model` the same call passes that `amicus_models(backend="pi")` lists
     or, past a `truncated` listing's cut, that you know exactly;
   - for `claude`, a `config_mode` the user chose under the next rule.
-
-  pi checks such a model pre-spend and refuses one it cannot resolve. `enabled` alone is
-  not eligibility. pi's `status.authenticated` speaks only for `AMICUS_PI_MODEL` and is `null`
-  while that is unset, so it neither admits nor excludes a per-call `model`.
 - **Read `claude`'s `status.authenticated` as speaking for the deployment's default
   `config_mode` only.** Where it is not `true` and `status.warnings` reports an
   `ANTHROPIC_API_KEY` that the default mode ignores, a call passing `config_mode: "bare"` can
@@ -187,11 +183,13 @@ line; any other host reads the file.
   A denial is not an amicus response, so no result sends you there.
 - **Read [sync vs async](references/sync-vs-async.md) → Rules before the first `_async` call,
   keyed sync call or job-lifecycle call.**
-- **Read [choosing a backend](references/choosing-a-backend.md) → Rules before comparing
-  eligible routes when more than one is left, or weighing a candidate model; before
-  using a provider's catalog or search tool; before deciding whether a route the user or the
-  project made standing still applies; and before proposing or making a call that needs the backend to read files itself, that sets `backend_options`, or that the
-  user limited to the text you supply.**
+- **Read [choosing a backend](references/choosing-a-backend.md) → Rules before:**
+  - comparing eligible routes when more than one is left, or weighing a candidate model;
+  - using a provider's catalog or search tool;
+  - deciding whether a route the user or the project made standing still applies;
+  - proposing or making a call that needs the backend to read files itself;
+  - proposing or making a call that sets `backend_options`;
+  - proposing or making a call that the user limited to the text you supply.
 - **Read [pi routes and models](references/pi-routes-and-models.md) → Rules before weighing,
   proposing or making a paid call whose route is `pi`, before a dry run of one that sets
   `backend_options`, and before looking up an amicus call's generation at its provider.**
@@ -224,8 +222,6 @@ line; any other host reads the file.
 - **Never make a paid call from a workspace that the user or the project's instructions have
   said must not be disclosed to that backend's provider** — for `pi`, the provider the model's
   `provider/id` prefix names — **and never present a workspace as a boundary on what is read.**
-  A backend can read whatever the OS user running it can, so choosing a different workspace
-  does not keep other files from it.
 
 ### Composed workflows
 
@@ -249,7 +245,10 @@ can delegate and still has no `adversarial_review`. `AMICUS_DENY_MODELS` lets th
 models per backend; where a backend's `model_policy.state` is `active`, a call must name an
 allowed model, and a refusal is `model_denied` (see
 [choosing a backend](references/choosing-a-backend.md)). Every paid call is a job
-(`meta.job_id`).
+(`meta.job_id`). `enabled` alone is not eligibility; pi checks a per-call `model` pre-spend
+and refuses one it cannot resolve, and pi's `status.authenticated` speaks only for
+`AMICUS_PI_MODEL` (it is `null` while unset, so it neither admits nor excludes a per-call
+`model`).
 
 ### Where a reference's rules end
 

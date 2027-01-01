@@ -20,7 +20,7 @@ writes nothing.
 
 What it never does: touch `.claude-plugin/marketplace.json` (rules 19 and 24; it asserts the
 file is byte-identical afterwards), create or push a tag, commit, push or merge. Choosing the
-version, the release notes, README's prose naming the current release, `docs/MIGRATION.md`,
+version, the release notes, README's prose naming the current release, `docs/UPGRADING.md`,
 the rule-18 carrier re-check and the live gates stay with the maintainer.
 
 `preflight --pr N --version X.Y.Z` runs in the release PR's worktree immediately before the
@@ -514,7 +514,7 @@ def cmd_prepare(ctx: Context, args: argparse.Namespace) -> int:
     print(f"{MARKETPLACE_PATH} is byte-identical, as rule 24 requires.")
     print("Still yours to do before committing (docs/RELEASING.md step 2):")
     print("  - review README.md's prose naming the current release (`Status and known limits`)")
-    print("  - write the release section's lead, and docs/MIGRATION.md's upgrade section")
+    print("  - write the release section's lead, and docs/UPGRADING.md's upgrade section")
     print("  - paste `uv run python scripts/check_backend_compat.py release-brief` into the PR:")
     print("    it drafts the backend versions and the rule-18 carrier re-check, whose codex")
     print("    verdict is yours to write")

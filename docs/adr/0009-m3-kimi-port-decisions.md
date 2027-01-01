@@ -1,6 +1,6 @@
 # ADR 0009: What the M3 Kimi port kept, changed, and dropped
 
-**Status:** Accepted (2026-09-06, M3)
+**Status:** Superseded by [ADR 0047](0047-pi-backend-validates-an-exact-model-and-fails-closed.md) (the `kimi` backend was removed in 0.15.0, #423; originally Accepted 2026-09-06, M3).
 
 ## Context
 

@@ -1,6 +1,6 @@
 # ADR 0043: each paid verb is one tool with a `wait` flag
 
-**Status:** Proposed (2026-09-24)
+**Status:** Proposed (2026-09-24; parked on #247)
 
 ## Context
 

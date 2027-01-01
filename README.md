@@ -81,19 +81,23 @@ Point your client at the same command the plugins use, pinned to a published rel
 Set `AMICUS_BACKENDS` to the CLIs you have installed. Most clients take environment variables in
 an `"env"` object like this one; check your client's documentation.
 
-If your client doesn't pass a working directory, your first calls look like this:
-
-1. Call `amicus_backends` with `detail: "full"` (free) to see which backends are installed and
-   logged in, and what each one sends where.
-2. Call `amicus_consult` with `backend`, `question` and an absolute `workspace_root`. Every paid
-   tool needs `workspace_root` from such a client; the free discovery tools reject it.
-3. If a result has `ok: false`, branch on `error.code`, and when `error.repair` is present,
-   its `next_step` says what to do next.
-
 Without the plugin you don't get its skill automatically. Set `AMICUS_SERVE_SKILL=1` (from
 0.17.0) and the server offers the same skill over MCP. Claude Code loads MCP skills from
 v2.1.331, though not in every setup ([ADR 0055](docs/adr/0055-the-server-serves-the-skill-only-where-the-plugin-cannot.md)
 and its addendum list the exceptions); Codex can't load them yet.
+
+<details>
+<summary>Calling the server directly without the skill (for agents and custom MCP clients)</summary>
+
+1. Call `amicus_backends` with `detail: "full"` (free) to see which backends are installed and
+   logged in, and what each one sends where.
+2. Call `amicus_consult` with `backend`, `question` and an absolute `workspace_root`. Every paid
+   tool needs `workspace_root` when the client does not supply roots; the free discovery tools
+   reject it.
+3. If a result has `ok: false`, branch on `error.code`, and when `error.repair` is present,
+   its `next_step` says what to do next.
+
+</details>
 
 ## Try it
 
@@ -138,19 +142,15 @@ including provider keys and prepaid balances; see [`docs/PI.md`](docs/PI.md).
   yourself. That's a promise about the diff, not a sandbox: a Pi delegate runs shell commands
   with no sandbox. Enabling a backend that can write also changes the approval prompts your host
   shows; see [`docs/MIGRATION.md`](docs/MIGRATION.md).
-- **Every paid call's full answer is saved on your machine**, after best-effort secret
-  redaction, and it can quote what you sent; your inputs themselves are never written there.
-  It's kept so a background job can be fetched later, until `amicus_job_consume_result` removes
-  it, it expires (`AMICUS_JOB_TTL`, default 24 hours), or, once amicus has returned it, the
-  per-workspace job cap evicts it to make room, so don't count on fetching a returned answer
-  twice. A result nobody has fetched is never evicted; a new paid call is refused with
-  `job_cap_reached` instead. An expired record is cleaned up on a later job call, so an idle
-  server can hold it longer. A diff you export with
-  `amicus_job_export_diff` is yours to delete. ADRs
+- **Every paid call's full answer is saved locally** (after best-effort secret redaction; your
+  inputs themselves are never written there) so background jobs can be fetched later. Records are
+  removed by `amicus_job_consume_result`, expire after `AMICUS_JOB_TTL` (default 24 hours,
+  cleaned up on a later job call), or are evicted once returned to stay within the per-workspace
+  cap—unreturned results are never evicted (`job_cap_reached` is returned instead). A diff
+  exported with `amicus_job_export_diff` is yours to delete. See ADRs
   [0035](docs/adr/0035-a-backend-answer-is-kept-on-the-job-record.md),
   [0038](docs/adr/0038-the-job-cap-never-evicts-an-unreturned-result.md) and
-  [0054](docs/adr/0054-a-delegates-diff-can-be-exported-to-a-path-the-caller-names.md) have the
-  details.
+  [0054](docs/adr/0054-a-delegates-diff-can-be-exported-to-a-path-the-caller-names.md).
 - Codex, Claude and Pi run with their own session history turned off.
 
 ## Configuration
@@ -171,6 +171,10 @@ rather than the one a call selects
 Logs go to stderr, and `AMICUS_LOG_FILE` also writes amicus's own log to a file. To lower the
 risk of your prompts leaking into logs, the MCP libraries' messages are limited to warnings,
 stripped of message content, and never written to that file.
+
+Codex CLI cancels MCP tool calls at 300 s by default; for long sync calls or job waits on Codex,
+see [`docs/HOST-TOOL-TIMEOUTS.md`](docs/HOST-TOOL-TIMEOUTS.md) to raise `tool_timeout_sec` or
+use the `_async` tools.
 
 ## The tools
 
@@ -204,11 +208,8 @@ settings onto the new ones.
 
 ## Status and known limits
 
-amicus 0.23.0 supports codex 0.180 and pi 1.12, turns codex's memories feature and built-in web
-search off on every codex run, refuses a codex run whose `AMICUS_CODEX_EXTRA_ARGS` is invalid,
-and no longer reports a spent Anthropic API spend cap on claude as a temporary rate limit. See
-[`docs/MIGRATION.md`](docs/MIGRATION.md#upgrading-from-0220) for upgrade notes and
-[`CHANGELOG.md`](CHANGELOG.md) for every user-visible change.
+Current release: amicus 0.23.0. See [`docs/UPGRADING.md`](docs/UPGRADING.md#upgrading-from-0220)
+for upgrade notes and [`CHANGELOG.md`](CHANGELOG.md) for every user-visible change.
 
 Known limits:
 

@@ -1,6 +1,6 @@
 # ADR 0045: result-field reading rules are published once
 
-**Status:** Proposed (2026-09-26)
+**Status:** Proposed (2026-09-26; parked on #247)
 
 Refines [ADR 0019](0019-review-results-disclose-coverage-as-a-field.md) and [ADR 0024](0024-prose-list-loss-is-disclosed-never-folded.md), which keep their decisions; extends [ADR 0006](0006-fingerprint-and-surface-digest.md), whose snapshots move.
 

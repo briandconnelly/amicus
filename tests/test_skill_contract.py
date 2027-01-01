@@ -1064,19 +1064,21 @@ def test_each_routing_reference_is_read_before_the_decision_it_governs():
     assert "before looking up an amicus call's generation at its provider" in pi
     backend = next(b for b in bullets if "(references/choosing-a-backend.md)" in b)
     assert "whose route is `pi`" not in backend
-    assert "before comparing eligible routes when more than one is left" in backend
+    assert (
+        "- comparing eligible routes when more than one is left, or weighing a candidate model;"
+        in backend
+    )
     # A single `pi` candidate is weighed with no second route to compare it with, and the
     # price, limits and catalog rules bind there too.
     # The catalog ban binds a terms lookup for a model already settled, too.
+    assert "- using a provider's catalog or search tool;" in backend
     assert (
-        "or weighing a candidate model; before using a provider's catalog or search tool;"
-    ) in backend
-    assert "a route the user or the project made standing still applies" in backend
+        "- deciding whether a route the user or the project made standing still applies;" in backend
+    )
     # Proposing, not only calling: the rule forbids offering `codex` or `pi` under the limit.
-    assert (
-        "before proposing or making a call that needs the backend to read files itself, "
-        "that sets `backend_options`, or that the user limited to the text you supply"
-    ) in backend
+    assert "- proposing or making a call that needs the backend to read files itself;" in backend
+    assert "- proposing or making a call that sets `backend_options`;" in backend
+    assert "- proposing or making a call that the user limited to the text you supply." in backend
 
 
 def test_the_workflow_reads_the_routing_references_before_resolving_the_route():
@@ -1377,7 +1379,7 @@ def test_a_limit_to_the_supplied_text_needs_a_route_without_read_tools():
     assert '`access: "toolless"` and `config_mode` `"safe"` or `"bare"` together' in rules
     assert "on a call that gathers nothing" in rules
     required = _flat(_rules_section("Required reading"))
-    assert "or that the user limited to the text you supply" in required
+    assert "proposing or making a call that the user limited to the text you supply" in required
 
 
 def test_a_route_choice_is_reused_only_where_it_was_made_standing():
