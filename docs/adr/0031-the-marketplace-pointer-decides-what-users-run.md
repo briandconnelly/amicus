@@ -3,7 +3,7 @@
 **Status:** Accepted (2026-09-16)
 
 Supersedes [ADR 0015](0015-mcp-json-pins-an-already-published-release.md).
-The design, its probes and its review are in `docs/superpowers/specs/2026-09-16-amicus-release-activation-design.md`.
+The design, its probes and its review were in a spec since removed from the tree, read with `git show 2cc187d0:docs/superpowers/specs/2026-09-16-amicus-release-activation-design.md`.
 
 ## Context
 

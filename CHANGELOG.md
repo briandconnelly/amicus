@@ -31,6 +31,13 @@ per-change, as its own lead says.
   commit command, full-scope `paths`/`untracked` guidance, a rule to verify the dry-run preview
   against the exported patch's files before spending, and a rule to omit the implementer's
   `summary` and self-report.
+- Release-to-release upgrade notes moved from `docs/MIGRATION.md` to the new
+  `docs/UPGRADING.md`; `docs/MIGRATION.md` now covers only the move from the archived sibling
+  servers, and its environment-variable table lists only the variables that had a sibling name.
+  An older section of this changelog that cites `docs/MIGRATION.md` for a release's upgrade
+  notes, with or without naming an "Upgrading from ..." section, means `docs/UPGRADING.md`; the
+  0.15.0 section's `kimi` removal is under "Upgrading from 0.14.0" there.
+  `docs/CONFIGURATION.md` gains a quick-reference table of every variable and its default.
 
 ### Security
 

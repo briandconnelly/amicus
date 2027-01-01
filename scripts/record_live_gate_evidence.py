@@ -303,7 +303,8 @@ def select_versions(
 ) -> tuple[dict[str, dict[str, str]], list[str]]:
     """For each backend, the `latest` npm named and the installed version the evidence will be
     on, or why the installed CLI is not the one planned. A deprecated backend may stay behind
-    its planned version on a stable release (AGENTS.md rule 20); nothing else may differ."""
+    its planned version on a stable release (AGENTS.md rule 20, as `docs/RELEASING.md` details);
+    nothing else may differ."""
     selected: dict[str, dict[str, str]] = {}
     problems: list[str] = []
     for backend in BACKENDS:

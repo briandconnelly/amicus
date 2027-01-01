@@ -49,7 +49,7 @@ A reading of the rule that retroactively covered every result stored since M2 wo
 
 The boundary is checked by carrier, not by semantic derivation: `tests/test_sync_tools.py` runs a consult whose fake backend deliberately echoes a marker and asserts the marker appears in `result.json` and in no other file of the job record, while a second marker in the question appears in none.
 `tests/test_surface_honesty.py` pins the disclosure sentence on every paid tool and the delivery-only clause on `detail`.
-Statements that were overbroad under the exception are narrowed to the input half: `request.py`'s module docstring and the design spec's "Jobs and tasks" section.
+Statements that were overbroad under the exception are narrowed to the input half: `request.py`'s module docstring and the design spec's "Jobs and tasks" section (the spec was since removed from the tree and is read with `git show 2cc187d0:docs/superpowers/specs/2026-09-04-amicus-design.md`).
 `FINGERPRINT` moves to schema-35 for the description text; `RESULT_FORMAT` does not move, since nothing stored changes.
 Kimi's own session log, which keeps the full prompt and answer outside amicus's retention, is a separate disclosure gap filed as #179.
 That gap was closed by disclosure, not deletion: Kimi's `CARRIERS` and read-only statement now name the session store, and `docs/kimi-help/0.43.1/FINDINGS.md` records why amicus does not remove it.

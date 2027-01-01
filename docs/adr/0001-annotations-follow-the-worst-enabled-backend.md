@@ -20,7 +20,7 @@ Job reads (`amicus_job_status`, `amicus_job_result`, `amicus_job_list`) advertis
 
 - A user who enables Claude pays mutation-grade approval friction on codex-only calls; this is a deliberate UX regression, disclosed on `amicus_capabilities`.
 - The manifest snapshot and discovery-cost ratchet are measured per profile, because the annotations differ per profile.
-- Host approval behaviour is captured in M6 (`docs/superpowers/specs` → "Annotations").
+- Host approval behaviour is captured in M6 (the design spec's "Annotations" section, since removed from the tree: `git show 2cc187d0:docs/superpowers/specs/2026-09-04-amicus-design.md`).
 
 ## Amendment (2026-11-09): Pi, and a backend amicus has no declaration for
 

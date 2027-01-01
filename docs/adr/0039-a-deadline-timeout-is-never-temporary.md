@@ -49,4 +49,4 @@ ADR 0020 already made it so whatever the backend's rule said; the run continues 
 - `error.temporary` on `timeout` changes from `true` to `false` for codex and kimi, and `retry_after_ms` is always null: **Breaking** in the CHANGELOG sense, since a value a caller read has changed meaning.
 - The codex and kimi result differentials record the deviation from the siblings' `temporary: true`.
 - `FINGERPRINT` moves (with #246, to `schema-45`); `RESULT_FORMAT` stays 9.
-- The design spec's "timeout is not retryable for Claude" now reads "never temporary".
+- The design spec's "timeout is not retryable for Claude" now reads "never temporary" (the spec was since removed from the tree and is read with `git show 2cc187d0:docs/superpowers/specs/2026-09-04-amicus-design.md`).

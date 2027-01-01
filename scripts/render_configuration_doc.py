@@ -92,7 +92,7 @@ def _summary_table(groups: dict[str, list[EnvVar]]) -> list[str]:
     for title in ("Server", "Codex", "Claude", "Pi"):
         for var in groups.get(title, ()):
             anchor = var.name.lower()
-            default = f"`{var.default}`" if var.default is not None else "—"
+            default = f"`{var.default}`" if var.default is not None else "unset"
             lines.append(f"| [`{var.name}`](#{anchor}) | {title} | {default} |")
     lines.append("")
     return lines
