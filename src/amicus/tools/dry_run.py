@@ -86,10 +86,10 @@ _DELEGATE_DRY_RUN_DESC = (
 )
 _ADVERSARIAL_DRY_RUN_DESC = (
     f"{FREE_MARKER} Preview an amicus_adversarial_review call: the prompt's byte size, any "
-    "attached diff's scope and `coverage`, the size, file and line counts and redaction of "
-    "any tracked files context_paths would pack, the byte cap, the resolved model, effort "
-    "and backend_options, and whether the paid call would run the model at all. "
-    f"{_PREVIEW_FACT}"
+    "attached diff's scope and `coverage`, the byte size and redaction of any tracked files "
+    "context_paths would pack (plus file and line counts when no scope is attached), the byte "
+    "cap, the resolved model, effort and backend_options, and whether the paid call would run "
+    f"the model at all. {_PREVIEW_FACT}"
 )
 
 

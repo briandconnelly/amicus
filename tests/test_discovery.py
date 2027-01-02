@@ -72,7 +72,7 @@ async def test_free_and_job_tool_markers_and_annotations():
 
 async def _lifecycle_stability_tiers(app) -> dict[str, str]:
     """Every stability value the discovery records carry in `_meta`, keyed by where it
-    appears: 20 tools, 4 static resources, 2 templates. One collector covers all three
+    appears: 21 tools, 5 static resources, 2 templates. One collector covers all three
     surfaces, so none of them can drift on its own. These blocks are plain dicts with no
     model behind them, so nothing rejects an illegal tier at runtime -- the declared type
     of `SERVER_STABILITY` and this collector are what hold them."""

@@ -580,7 +580,7 @@ MEASURED and BUDGET both move up by the 520 bytes, so the budget keeps no headro
 
 ### Schema 115
 
-The schema-115 raise (+10355 bytes on every profile: all 139341 -> 149696) adds `amicus_adversarial_review_dry_run` as the 21st tool (ADR 0062), giving every paid verb a free preview.
+The schema-115 raise (+10392 bytes on every profile: all 139341 -> 149733) adds `amicus_adversarial_review_dry_run` as the 21st tool (ADR 0062), giving every paid verb a free preview.
 The new tool's record carries the adversarial review input parameters (minus execution-only fields and `instructions_append`) and `AdversarialDryRunResult`, which combines the review preview's `coverage` with the consult preview's `context_paths`, `context_bytes`, and `redaction` fields and three retained descriptions for their ownership and independent budgets.
 Measured on the wire.
-MEASURED and BUDGET both move up by the 10355 bytes, so the budget keeps no headroom.
+MEASURED and BUDGET both move up by the 10392 bytes, so the budget keeps no headroom.

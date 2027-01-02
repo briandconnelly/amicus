@@ -114,7 +114,7 @@ async def test_pack_only_diff_only_and_combined_previews(app, tmp_path, repo):
                 {
                     "backend": "claude",
                     "target": "Audit secret handling.",
-                    "context_paths": ["secret.py"],
+                    "context_paths": ["secret.py", "b.py"],
                     "workspace_root": str(repo),
                 },
             )
@@ -135,9 +135,9 @@ async def test_pack_only_diff_only_and_combined_previews(app, tmp_path, repo):
                 "amicus_adversarial_review_dry_run",
                 {
                     "backend": "claude",
-                    "target": "Audit diff and secret file.",
+                    "target": "Audit diff.",
                     "scope": "working_tree",
-                    "context_paths": ["secret.py"],
+                    "context_paths": ["secret.py", "b.py"],
                     "workspace_root": str(repo),
                 },
             )
@@ -148,9 +148,9 @@ async def test_pack_only_diff_only_and_combined_previews(app, tmp_path, repo):
         assert body["ok"] is True and body["would_call_model"] is True
 
     # Pack-only: context_summary and redaction come from the pack; coverage stays complete.
-    assert pack_only["scope"] is None and pack_only["context_paths"] == ["secret.py"]
+    assert pack_only["scope"] is None and pack_only["context_paths"] == ["secret.py", "b.py"]
     assert pack_only["context_bytes"] > 0
-    assert pack_only["context_summary"]["files_changed"] == 1
+    assert pack_only["context_summary"]["files_changed"] == 2
     assert pack_only["redaction"] is not None
     assert pack_only["coverage"]["status"] == "complete"
     assert "secret.py" in pack_only["meta"]["redacted_paths"]
@@ -161,7 +161,9 @@ async def test_pack_only_diff_only_and_combined_previews(app, tmp_path, repo):
     assert diff_only["context_summary"]["files_changed"] == 1
 
     # Combined: diff owns context_summary and coverage; pack owns context_bytes and redaction.
-    assert combined["scope"] == "working_tree" and combined["context_paths"] == ["secret.py"]
+    assert combined["scope"] == "working_tree"
+    assert combined["context_paths"] == ["secret.py", "b.py"]
+    assert combined["context_summary"] == diff_only["context_summary"]
     assert combined["context_summary"]["files_changed"] == 1
     assert combined["context_bytes"] == pack_only["context_bytes"]
     assert combined["redaction"] is not None
