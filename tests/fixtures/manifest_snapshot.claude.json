@@ -217,6 +217,7 @@
           "invalid_model",
           "empty_response",
           "answer_unavailable",
+          "worktree_error",
           "job_failed",
           "job_cancelled",
           "job_timeout",
@@ -287,6 +288,7 @@
           "invalid_model",
           "empty_response",
           "answer_unavailable",
+          "worktree_error",
           "idempotency_conflict",
           "idempotency_in_progress",
           "idempotency_result_unavailable"
@@ -355,6 +357,7 @@
           "not_a_git_repo",
           "git_unavailable",
           "invalid_json",
+          "worktree_error",
           "job_failed",
           "job_cancelled",
           "job_timeout",
@@ -433,6 +436,7 @@
           "not_a_git_repo",
           "git_unavailable",
           "invalid_json",
+          "worktree_error",
           "idempotency_conflict",
           "idempotency_in_progress",
           "idempotency_result_unavailable"
@@ -1032,14 +1036,14 @@
           "invalid_model",
           "empty_response",
           "answer_unavailable",
+          "worktree_error",
           "idempotency_conflict",
           "idempotency_in_progress",
           "idempotency_result_unavailable",
           "invalid_scope",
           "invalid_base",
           "invalid_commit",
-          "invalid_json",
-          "worktree_error"
+          "invalid_json"
         ],
         "key_optional_params": [
           "workspace_root",
@@ -1101,14 +1105,14 @@
           "invalid_model",
           "empty_response",
           "answer_unavailable",
+          "worktree_error",
           "idempotency_conflict",
           "idempotency_in_progress",
           "idempotency_result_unavailable",
           "invalid_scope",
           "invalid_base",
           "invalid_commit",
-          "invalid_json",
-          "worktree_error"
+          "invalid_json"
         ],
         "key_optional_params": [
           "workspace_root",

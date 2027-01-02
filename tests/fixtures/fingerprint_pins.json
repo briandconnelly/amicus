@@ -1,10 +1,10 @@
 {
   "fingerprint": "amicus/0.1/schema-113",
   "manifest_hash": {
-    "all": "3211aca77224dc24d88f06222db68307163dc4d3c779e831fe7874b1f687ec4b",
-    "claude": "36ba82a92fd05bff9a6aa59206c6477b7ba43a1771bc870bcc6f33ecf1252d0f",
-    "codex": "ce96b76a63da4caa71c890e58fe77839baeedec9ec5adecb143ca982ccff79cc",
-    "codex-pi": "7ea27c568bfed27634409a666368ec99f25345ef5e48b82be4b31df2305885f9"
+    "all": "290efe12d50b8874a50835f4e1dbb9500a1e7679384a6eb4ed3d64a2420049a3",
+    "claude": "f32701afcbc524e4c01a5fb58d4cc40958b5c61af372c831945e696af2fa547e",
+    "codex": "d98a1e2a03df458c89a3cd857ca8aca9ad252863b531b52643189cc0889dc83a",
+    "codex-pi": "ee31dc2bf646c7ac6bd06a91dbc6fe9d1792f49369f3f4a2d131808eacc8bf9d"
   },
   "surface_digest": {
     "all": "3a3d296cda1a48897e6b2dbcb55564090a6d64324b13533284609a84b9d4fd95",
