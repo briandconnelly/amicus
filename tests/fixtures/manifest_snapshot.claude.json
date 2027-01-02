@@ -505,6 +505,7 @@
           "not_a_git_repo",
           "git_unavailable",
           "worktree_error",
+          "invalid_json",
           "job_failed",
           "job_cancelled",
           "job_timeout",
@@ -572,6 +573,7 @@
           "not_a_git_repo",
           "git_unavailable",
           "worktree_error",
+          "invalid_json",
           "idempotency_conflict",
           "idempotency_in_progress",
           "idempotency_result_unavailable"
@@ -1178,6 +1180,7 @@
           "not_a_git_repo",
           "git_unavailable",
           "worktree_error",
+          "invalid_json",
           "idempotency_conflict",
           "idempotency_in_progress",
           "idempotency_result_unavailable"
