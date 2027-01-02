@@ -392,6 +392,32 @@ TOOL_DETAILS: dict[str, dict[str, Any]] = {
             "api_key_missing",  # claude's bare mode without a key
         ],
     },
+    "amicus_adversarial_review_dry_run": {
+        "cost": "free",
+        "backends": list(VERB_BACKENDS["adversarial_review"]),
+        "use_when": (
+            "Preview an adversarial critique's prompt size, optional diff scope/coverage, "
+            "and what context_paths would pack before spending."
+        ),
+        "returns": (
+            "would_call_model, scope, context_paths, prompt_bytes, context_bytes, coverage, "
+            "max_input_bytes, context_summary, redaction, resolved backend_options."
+        ),
+        "error_codes": [
+            "backend_unavailable",
+            "feature_unsupported",
+            "invalid_arguments",
+            "invalid_workspace_root",
+            "workspace_outside_roots",
+            "unexpanded_env_placeholder",
+            "input_too_large",
+            "invalid_reasoning_effort",
+            *_REVIEW_CODES[:6],
+            *_PREVIEW_VALIDATION_CODES,
+            *_MODEL_POLICY_CODES,
+            "api_key_missing",  # claude's bare mode without a key
+        ],
+    },
     "amicus_backends": {
         "cost": "free",
         "backends": list(BACKEND_IDS),
@@ -618,6 +644,24 @@ _JOB_PARAMS: dict[str, tuple[list[str], list[str]]] = {
     "amicus_delegate_dry_run": (
         ["backend", "task"],
         ["model", "reasoning_effort", "workspace_root", "backend_options"],
+    ),
+    "amicus_adversarial_review_dry_run": (
+        ["backend", "target"],
+        [
+            "evidence",
+            "scope",
+            "base",
+            "commit",
+            "paths",
+            "untracked",
+            "context_paths",
+            "focus",
+            "workspace_root",
+            "extra_context",
+            "model",
+            "reasoning_effort",
+            "backend_options",
+        ],
     ),
     "amicus_backends": ([], ["backend", "detail"]),
     "amicus_models": (["backend"], ["query"]),

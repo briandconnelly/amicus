@@ -40,7 +40,7 @@ The order of work. The rules named beside each step are authoritative; this list
 | You and one backend attempt the same problem independently, then you synthesize (or design independent tests from requirements) | independent attempt | [independent attempt](references/independent-attempt.md) |
 | You draft, a backend critiques, you revise | declared review–revise | [review–revise](references/review-revise.md) |
 | Two or more finalized candidates, nothing cheaper tells them apart, and a backend that wrote none of them compares them | blind comparison | [blind comparison](references/blind-comparison.md) |
-| Preview a call's scope, size, and resolved options before spending | `amicus_consult_dry_run` / `amicus_review_changes_dry_run` / `amicus_delegate_dry_run` (free) | [active workflows](references/active-workflows.md) |
+| Preview a call's scope, size, and resolved options before spending | `amicus_consult_dry_run` / `amicus_review_changes_dry_run` / `amicus_delegate_dry_run` / `amicus_adversarial_review_dry_run` (free) | [active workflows](references/active-workflows.md) |
 | Slugs, efforts before overriding `model`/`reasoning_effort` | `amicus_models` (free; `query` narrows) | [pi routes and models](references/pi-routes-and-models.md) (for `pi`) |
 | Full tool inventory, fingerprint, and error catalog | `amicus_capabilities` (free) | — |
 | Poll, fetch, export, list, or cancel a background job | `amicus_job_status`, `_result`, `_consume_result`, `_export_diff`, `_list`, `_cancel` (all free) | [sync vs async](references/sync-vs-async.md) |

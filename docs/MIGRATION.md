@@ -136,7 +136,7 @@ When `AMICUS_CLAUDE_CONFIG_MODE=bare`, the default remains `bare` so API-key-onl
 Consult and review-changes calls still use the configured default, and an explicit `backend_options.config_mode` overrides the default on every verb.
 This also applies when the operator explicitly configures `inherit` or `scoped`; use a per-call override to opt an adversarial review into inherited configuration.
 `amicus_backends` reports structured `default_by_verb` values and a null common `default` when the verbs differ; each call's `meta.backend_details.config_mode` reports its resolved mode.
-`amicus_review_changes_dry_run` previews review-changes defaults, not adversarial-review defaults.
+`amicus_review_changes_dry_run` previews review-changes defaults; use `amicus_adversarial_review_dry_run` to preview adversarial-review defaults, optional diffs, and packed `context_paths`.
 If an explicitly inherited configuration produces `review_status: unstructured`, read `raw_response.text`, then change `backend_options.config_mode` to `safe` before making another paid call.
 An unreadable answer alone does not establish config displacement, so it is not reported as a configuration failure.
 

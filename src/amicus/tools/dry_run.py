@@ -1,6 +1,6 @@
-"""amicus_consult_dry_run, amicus_review_changes_dry_run and amicus_delegate_dry_run: free
-previews of a consult/review/delegate call's scope, size and resolved options, failing
-pre-spend exactly where the paid call would."""
+"""amicus_consult_dry_run, amicus_review_changes_dry_run, amicus_delegate_dry_run and
+amicus_adversarial_review_dry_run: free previews of each paid verb's scope, size and
+resolved options, failing pre-spend exactly where the paid call would."""
 
 from __future__ import annotations
 
@@ -21,22 +21,27 @@ from amicus.schemas.params import (
     BaseParam,
     CommitParam,
     ContextPathsParam,
+    EvidenceParam,
     ExtraContextParam,
     FocusParam,
     InstructionsAppendParam,
     ModelParam,
+    OptionalScopeParam,
     PathsParam,
     QuestionParam,
     ReasoningEffortParam,
     ScopeParam,
+    TargetParam,
     TaskParam,
     UntrackedParam,
     WorkspaceRootParam,
 )
 from amicus.schemas.results import (
+    ADVERSARIAL_DRY_RUN_SCHEMA,
     CONSULT_DRY_RUN_SCHEMA,
     DELEGATE_DRY_RUN_SCHEMA,
     DRY_RUN_SCHEMA,
+    AdversarialDryRunResult,
     ConsultDryRunResult,
     Coverage,
     DelegateDryRunResult,
@@ -79,6 +84,27 @@ _DELEGATE_DRY_RUN_DESC = (
     f"{FREE_MARKER} Preview an amicus_delegate call: the worktree baseline and prefix, task "
     f"bytes, and the resolved model, effort and backend_options. {_PREVIEW_FACT}"
 )
+_ADVERSARIAL_DRY_RUN_DESC = (
+    f"{FREE_MARKER} Preview an amicus_adversarial_review call: the prompt's byte size, any "
+    "attached diff's scope and `coverage`, the byte size and redaction of any tracked files "
+    "context_paths would pack (plus file and line counts when no scope is attached), the byte "
+    "cap, the resolved model, effort and backend_options, and whether the paid call would run "
+    f"the model at all. {_PREVIEW_FACT}"
+)
+
+
+def _pack_redaction(packed: Any, warnings: list[str]) -> RedactionSummary | None:
+    if packed is None or not (packed.withheld_paths or packed.masked_paths):
+        return None
+    warnings.append(
+        f"{len(packed.redacted_paths)} packed path(s) had secrets redacted: "
+        f"{', '.join(packed.redacted_paths)}"
+    )
+    return RedactionSummary(
+        withheld_paths=list(packed.withheld_paths),
+        masked_paths=list(packed.masked_paths),
+        inline_masks=packed.inline_masks,
+    )
 
 
 def _workspace(prep: Prepared) -> Workspace:
@@ -182,17 +208,7 @@ def _register_consult_preview(
         # tracked file that is not UTF-8 reaches here as lone surrogates.
         prompt_bytes = len(prompt.encode("utf-8", "replace"))
         warnings: list[str] = []
-        redaction_summary: RedactionSummary | None = None
-        if packed is not None and (packed.withheld_paths or packed.masked_paths):
-            redaction_summary = RedactionSummary(
-                withheld_paths=list(packed.withheld_paths),
-                masked_paths=list(packed.masked_paths),
-                inline_masks=packed.inline_masks,
-            )
-            warnings.append(
-                f"{len(packed.redacted_paths)} packed path(s) had secrets redacted: "
-                f"{', '.join(packed.redacted_paths)}"
-            )
+        redaction_summary = _pack_redaction(packed, warnings)
         advisory = deadline_advisory(
             True, prompt_bytes, spec.reasoning_effort, spec.timeout_seconds, "amicus_consult_async"
         )
@@ -331,6 +347,132 @@ def _register_review_preview(
         )
 
 
+def _register_adversarial_preview(
+    app: FastMCP,
+    settings: Settings,
+    registry: BackendRegistry,
+) -> None:
+    name = "amicus_adversarial_review_dry_run"
+
+    @app.tool(
+        name=name,
+        annotations=annotations_for("free", settings),
+        output_schema=ADVERSARIAL_DRY_RUN_SCHEMA,
+        title="Preview an adversarial critique (free)",
+        meta=lifecycle_meta(name),
+        description=_ADVERSARIAL_DRY_RUN_DESC,
+    )
+    @guard(name)
+    async def adversarial_preview(
+        backend: BackendParam,
+        target: TargetParam,
+        ctx: Context | None = None,
+        evidence: EvidenceParam = None,
+        scope: OptionalScopeParam = None,
+        base: BaseParam = None,
+        commit: CommitParam = None,
+        paths: PathsParam = None,
+        untracked: UntrackedParam = "explicit_only",
+        context_paths: ContextPathsParam = None,
+        focus: FocusParam = None,
+        workspace_root: WorkspaceRootParam = None,
+        extra_context: ExtraContextParam = None,
+        model: ModelParam = None,
+        reasoning_effort: ReasoningEffortParam = None,
+        backend_options: BackendOptionsParam = None,
+    ) -> dict[str, Any]:
+        """Preview an adversarial review call without spending."""
+        err = blank_input_error(target, "target", name, backend)
+        if err is not None:
+            return err
+        prep = await prepare_run(
+            registry=registry,
+            settings=settings,
+            tool_name=name,
+            verb="adversarial_review",
+            backend=backend,
+            backend_options=backend_options,
+            ctx=ctx,
+            workspace_root=workspace_root,
+            model=model,
+            reasoning_effort=reasoning_effort,
+            timeout_seconds=None,
+            extra_context=extra_context,
+            focus=focus,
+            scope=scope,
+            base=base,
+            commit=commit,
+            paths=paths,
+            untracked=untracked,
+            target=target,
+            evidence=evidence,
+            context_paths=context_paths,
+        )
+        if isinstance(prep, dict):
+            return prep
+        spec, meta = prep.spec, prep.meta
+        composed = await asyncio.to_thread(run_mod.compose, spec, meta, prep.plugin)
+        warnings: list[str] = []
+        redaction_summary: RedactionSummary | None = None
+        if isinstance(composed, dict):
+            if composed.get("ok") is not True:
+                return composed
+            would_call_model = False
+            prompt_bytes = 0
+            context_bytes = None
+            warnings.append(composed["summary"])
+            coverage = Coverage.model_validate(composed["coverage"])
+        else:
+            refused = await _refusal(prep, composed.prompt, composed.schema)
+            if refused is not None:
+                return refused
+            would_call_model = True
+            prompt_bytes = len(composed.prompt.encode("utf-8", "replace"))
+            context_bytes = composed.packed.diff_bytes if composed.packed is not None else None
+            coverage = composed.coverage
+            if composed.diff is not None:
+                if composed.diff.truncated and composed.diff.truncation_hint:
+                    warnings.append(composed.diff.truncation_hint)
+                if composed.diff.redacted_paths:
+                    warnings.append(
+                        f"{len(composed.diff.redacted_paths)} path(s) had secrets redacted: "
+                        f"{', '.join(composed.diff.redacted_paths)}"
+                    )
+            redaction_summary = _pack_redaction(composed.packed, warnings)
+        advisory = deadline_advisory(
+            would_call_model,
+            prompt_bytes,
+            spec.reasoning_effort,
+            spec.timeout_seconds,
+            "amicus_adversarial_review_async",
+        )
+        if advisory:
+            warnings.append(advisory)
+        return dump_success(
+            AdversarialDryRunResult(
+                backend=backend,
+                would_call_model=would_call_model,
+                scope=scope,
+                base=base,
+                commit=commit,
+                paths=paths,
+                context_paths=context_paths,
+                prompt_bytes=prompt_bytes,
+                context_bytes=context_bytes,
+                coverage=coverage,
+                max_input_bytes=spec.max_input_bytes,
+                context_summary=meta.context_summary,
+                redaction=redaction_summary,
+                model=spec.model,
+                reasoning_effort=spec.reasoning_effort,
+                backend_options=spec.options,
+                workspace=_workspace(prep),
+                warnings=warnings,
+                meta=meta,
+            )
+        )
+
+
 def register(app: FastMCP, settings: Settings, registry: BackendRegistry) -> tuple[str, ...]:
     _register_consult_preview(app, settings, registry)
     _register_review_preview(app, settings, registry)
@@ -434,8 +576,11 @@ def register(app: FastMCP, settings: Settings, registry: BackendRegistry) -> tup
             )
         )
 
+    _register_adversarial_preview(app, settings, registry)
+
     return (
         "amicus_consult_dry_run",
         "amicus_review_changes_dry_run",
         "amicus_delegate_dry_run",
+        "amicus_adversarial_review_dry_run",
     )

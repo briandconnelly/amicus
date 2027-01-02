@@ -40,9 +40,9 @@ async def _tools(app):
         return await c.list_tools()
 
 
-async def test_exactly_twenty_tools_in_the_fixed_order():
+async def test_exactly_twenty_one_tools_in_the_fixed_order():
     listed = [t.name for t in await _tools(_app())]
-    assert len(listed) == 20
+    assert len(listed) == 21
     assert listed == list(tools.TOOL_ORDER)
 
 
@@ -72,7 +72,7 @@ async def test_free_and_job_tool_markers_and_annotations():
 
 async def _lifecycle_stability_tiers(app) -> dict[str, str]:
     """Every stability value the discovery records carry in `_meta`, keyed by where it
-    appears: 20 tools, 4 static resources, 2 templates. One collector covers all three
+    appears: 21 tools, 5 static resources, 2 templates. One collector covers all three
     surfaces, so none of them can drift on its own. These blocks are plain dicts with no
     model behind them, so nothing rejects an illegal tier at runtime -- the declared type
     of `SERVER_STABILITY` and this collector are what hold them."""
@@ -94,22 +94,22 @@ async def test_every_published_stability_tier_is_in_the_closed_set():
     """[9.stability-tiers] closes the set so an agent can filter on the tier directly;
     the server published `alpha`, outside it and outside its own literal, until #43."""
     tiers = await _lifecycle_stability_tiers(_app())
-    assert len(tiers) == 27, sorted(tiers)
+    assert len(tiers) == 28, sorted(tiers)
     async with Client(_app()) as c:
         caps = (await c.call_tool("amicus_capabilities", {"detail": "full"})).structured_content
     tiers["capabilities:stability"] = caps["stability"]
     for entry in caps["tool_details"]:
         if entry["stability"] is not None:
             tiers[f"capabilities:tool_details:{entry['name']}"] = entry["stability"]
-    # 48 = 27 lifecycle records + capabilities.stability + 20 tool_details rows: every row
+    # 50 = 28 lifecycle records + capabilities.stability + 21 tool_details rows: every row
     # now carries its effective tier rather than a null override (#250).
-    assert len(tiers) == 48, sorted(tiers)
+    assert len(tiers) == 50, sorted(tiers)
     assert {v for v in tiers.values() if v not in set(get_args(results.ToolStability))} == set()
 
 
 async def test_an_illegal_server_tier_would_reach_every_lifecycle_record(monkeypatch):
     """Mutation control for the collector above: one bad server-wide tier has to surface on
-    all 25 records, because every record now inherits it; a deprecated tool would too, since
+    all 28 records, because every record now inherits it; a deprecated tool would too, since
     deprecation never replaces a tier (#98), though none exists since the alias was removed
     (#204). That all-inherit invariant is what this pins, not the historical state: `alpha`
     reached 15 of the 24 records there were then
@@ -119,7 +119,7 @@ async def test_an_illegal_server_tier_would_reach_every_lifecycle_record(monkeyp
     stay behind here."""
     monkeypatch.setattr(_meta, "SERVER_STABILITY", "alpha")
     tiers = await _lifecycle_stability_tiers(_app())
-    assert len(tiers) == 27 and set(tiers.values()) == {"alpha"}
+    assert len(tiers) == 28 and set(tiers.values()) == {"alpha"}
 
 
 async def test_capabilities_refuses_to_publish_a_tier_outside_the_closed_set(monkeypatch):
@@ -748,6 +748,7 @@ def test_invalid_model_is_listed_by_tool_role():
             "amicus_consult_dry_run",
             "amicus_review_changes_dry_run",
             "amicus_delegate_dry_run",
+            "amicus_adversarial_review_dry_run",
         )
         if "pi" in discovery.TOOL_DETAILS[name]["backends"]
     }
@@ -1195,7 +1196,14 @@ async def test_the_published_query_schema_is_closed():
     assert "description" not in query  # its semantics live at amicus://params
 
 
-@pytest.mark.parametrize("tool", ["amicus_review_changes_dry_run", "amicus_delegate_dry_run"])
+@pytest.mark.parametrize(
+    "tool",
+    [
+        "amicus_review_changes_dry_run",
+        "amicus_delegate_dry_run",
+        "amicus_adversarial_review_dry_run",
+    ],
+)
 def test_a_dry_run_row_lists_the_selectors_model_policy_checks(tool):
     _required, optional = discovery._JOB_PARAMS[tool]
     assert {"model", "reasoning_effort"} <= set(optional)

@@ -131,6 +131,7 @@ good as what they contain — and both are free-text fields under the secret rul
 optional here: attach a git diff to ground the critique, or omit it to critique without one.
 Name evidence files in `context_paths`, packed as under Consult; `verdict="pass"` and
 `coverage.status="complete"` ignore the pack, so read `meta.redacted_paths` for it.
+`amicus_adversarial_review_dry_run` previews prompt size, diff coverage, pack size, and options.
 
 **Pre-mortem / plan stress-test.** Before a hard-to-reverse choice, ground the plan against real
 files with `context_paths` and ask for a concrete failure scenario, the unstated assumption it

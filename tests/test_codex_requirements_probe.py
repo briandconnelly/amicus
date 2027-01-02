@@ -945,6 +945,7 @@ async def test_a_dry_run_reports_a_feature_flag_codex_no_longer_knows(
             ("amicus_consult_dry_run", {"question": "why?"}),
             ("amicus_review_changes_dry_run", {"paths": ["a.txt"]}),
             ("amicus_delegate_dry_run", {"task": "do it"}),
+            ("amicus_adversarial_review_dry_run", {"target": "critique this"}),
         ):
             got = await c.call_tool(
                 tool,

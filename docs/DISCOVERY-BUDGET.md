@@ -577,3 +577,10 @@ The schema-114 raise (+520 bytes on every profile: all 138821 -> 139341) widens 
 The three delegate tools reuse `BackendParam` (`codex | claude | pi`), the two paid delegate tools add Claude's restricted edit-only posture to their feature-gate sentence (+45 each), and `BackendOptions.access` clarifies on all eleven tools that carry `backend_options` that it applies to Claude read-only verbs only and is rejected on `delegate` (+38 each).
 Measured on the wire.
 MEASURED and BUDGET both move up by the 520 bytes, so the budget keeps no headroom.
+
+### Schema 115
+
+The schema-115 raise (+10392 bytes on every profile: all 139341 -> 149733) adds `amicus_adversarial_review_dry_run` as the 21st tool (ADR 0062), giving every paid verb a free preview.
+The new tool's record carries the adversarial review input parameters (minus execution-only fields and `instructions_append`) and `AdversarialDryRunResult`, which combines the review preview's `coverage` with the consult preview's `context_paths`, `context_bytes`, and `redaction` fields and three retained descriptions for their ownership and independent budgets.
+Measured on the wire.
+MEASURED and BUDGET both move up by the 10392 bytes, so the budget keeps no headroom.
