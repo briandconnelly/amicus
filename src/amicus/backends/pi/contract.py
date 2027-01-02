@@ -97,8 +97,8 @@ LOGIN_HINT = (
 
 # --- Disclosures -------------------------------------------------------------------------
 EGRESS = (
-    "The prompt and the secret-redacted diff of a review or files a consult's context_paths "
-    "name go to the provider the model's "
+    "The prompt and the secret-redacted diff of a review or critique or files a consult's "
+    "or critique's context_paths name go to the provider the model's "
     "prefix names, or to the endpoint pi's `models.json` sets for that provider, through pi. "
     "Pi can read files outside the workspace, up to everything the "
     "OS user can read."
@@ -121,8 +121,9 @@ IMPLICIT_CONTEXT_DISCLOSURE = (
     "extensions, MCP, prompt templates, themes and trust-gated project resources do not. A "
     "project `sessionDir` setting is read before trust is resolved, and under --no-session "
     "nothing was written there on 1.5.0. At startup pi renames the workspace's "
-    ".pi/commands/ to .pi/prompts/ when the latter does not exist, so a consult or review in "
-    "such a repository changes it; amicus cannot suppress this. amicus's own free probes run "
+    ".pi/commands/ to .pi/prompts/ when the latter does not exist, so a consult, review or "
+    "critique in such a repository changes it; amicus cannot "
+    "suppress this. amicus's own free probes run "
     "from a private directory of its own, or do not run, so they never do it."
 )
 
@@ -291,7 +292,9 @@ CONTRACT = _pc.BackendContract(
     always_send_flags=ALWAYS_SEND_FLAGS,
     help_gated_flags=(),
     forbidden_surface_phrases=("pi auth login", "read-only sandbox"),
-    supported_features=frozenset({"delegate", "model_validation", "empty_response_detection"}),
+    supported_features=frozenset(
+        {"adversarial_review", "delegate", "model_validation", "empty_response_detection"}
+    ),
     readonly_honesty_statement=READ_ONLY_HONESTY,
     implicit_context_disclosure=IMPLICIT_CONTEXT_DISCLOSURE,
     structured_output="prompt_append",

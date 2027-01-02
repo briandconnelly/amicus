@@ -109,7 +109,7 @@ CAPABILITY_SUMMARY = (
     "Call another model via a harness CLI for a second opinion on a question, "
     "design or pasted diff (amicus_consult), a review of changes in git "
     "(amicus_review_changes), an adversarial critique of a plan, claim or decision "
-    "(amicus_adversarial_review, claude only) or a coding task returned as a diff from a "
+    "(amicus_adversarial_review) or a coding task returned as a diff from a "
     "throwaway worktree (amicus_delegate, codex or pi). `backend` names the harness, not "
     "the model; pi runs any listed provider/id. amicus does not apply anything to your "
     "working tree; it does not bypass any backend's sandbox or approvals; and every paid "

@@ -666,7 +666,7 @@ def test_sync_paid_tools_advertise_the_idempotency_codes():
 
 def test_empty_response_is_listed_exactly_where_pi_can_run_the_tool():
     """Pi's inspector emits empty_response on every paid verb it runs; a tool no pi call
-    can reach (claude-only adversarial review, the free tools) must not promise it."""
+    can reach (the free tools) must not promise it."""
     from amicus.tools.discovery import TOOL_DETAILS
 
     paid = {n: r for n, r in TOOL_DETAILS.items() if r["cost"] == "active"}
@@ -756,7 +756,7 @@ def test_invalid_model_is_listed_by_tool_role():
     expected.add("amicus_job_export_diff")
     actual = {n for n, r in discovery.TOOL_DETAILS.items() if "invalid_model" in r["error_codes"]}
     assert actual == expected
-    assert "amicus_adversarial_review" not in actual and "amicus_models" not in actual
+    assert "amicus_adversarial_review" in actual and "amicus_models" not in actual
 
 
 def test_the_job_reads_list_every_code_a_paid_tool_can_store():

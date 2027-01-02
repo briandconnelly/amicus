@@ -15,7 +15,9 @@ def test_contract_passes_pontonier_checks_and_names_the_amicus_namespace():
     assert conformance.check_contract(c.CONTRACT) == []
     assert c.CONTRACT.backend_id == "codex"
     assert c.CONTRACT.env_prefix == "AMICUS_CODEX_"
-    assert c.CONTRACT.supported_features == frozenset({"delegate", "usage_accounting"})
+    assert c.CONTRACT.supported_features == frozenset(
+        {"adversarial_review", "delegate", "usage_accounting"}
+    )
     assert c.CONTRACT.effort_validation == "shape_only"
     assert c.CONTRACT.exec_argv_prefix == ("exec",)
     assert "--sandbox" in c.CONTRACT.always_send_flags

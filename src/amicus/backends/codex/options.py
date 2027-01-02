@@ -11,7 +11,7 @@ from amicus.plugin import OptionSpec
 if TYPE_CHECKING:  # pragma: no cover
     from amicus.backends.codex.config import CodexConfig
 
-_PAID_VERBS = frozenset({"consult", "review_changes", "delegate"})
+_PAID_VERBS = frozenset({"consult", "review_changes", "adversarial_review", "delegate"})
 
 
 def options_for(config: CodexConfig) -> tuple[OptionSpec, ...]:

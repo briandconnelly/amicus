@@ -88,8 +88,8 @@ async def test_backend_enums_are_per_verb_and_match_tool_details():
         "amicus_delegate": ["codex", "pi"],
         "amicus_delegate_async": ["codex", "pi"],
         "amicus_delegate_dry_run": ["codex", "pi"],
-        "amicus_adversarial_review": ["claude"],
-        "amicus_adversarial_review_async": ["claude"],
+        "amicus_adversarial_review": ["codex", "claude", "pi"],
+        "amicus_adversarial_review_async": ["codex", "claude", "pi"],
     }
     for name, enum in expected.items():
         prop = by_name[name].input_schema["properties"]["backend"]
@@ -178,17 +178,24 @@ async def test_unknown_argument_repair_is_callable_only_without_a_prompt_input()
 
 
 async def test_a_backend_outside_the_verbs_enum_is_rejected_at_the_boundary():
-    """#246: claude on delegate (sync, async and dry run) and codex on adversarial review
-    fail as invalid_arguments with the verb's own allowed_values before any resolution.
-    feature_unsupported stays reachable only through a plugin that lacks the feature
-    (tests/test_prepare.py)."""
+    """#246: claude on delegate (sync, async and dry run) fails as invalid_arguments with the
+    verb's own allowed_values before any resolution. feature_unsupported stays reachable only
+    through a plugin that lacks the feature (tests/test_prepare.py)."""
     app = _app(registry=_fake_registry())
     calls = (
         ("amicus_delegate", {"backend": "claude", "task": "t"}, ["codex", "pi"]),
         ("amicus_delegate_async", {"backend": "claude", "task": "t"}, ["codex", "pi"]),
         ("amicus_delegate_dry_run", {"backend": "claude", "task": "t"}, ["codex", "pi"]),
-        ("amicus_adversarial_review", {"backend": "codex", "target": "t"}, ["claude"]),
-        ("amicus_adversarial_review_async", {"backend": "pi", "target": "t"}, ["claude"]),
+        (
+            "amicus_adversarial_review",
+            {"backend": "bogus", "target": "t"},
+            ["codex", "claude", "pi"],
+        ),
+        (
+            "amicus_adversarial_review_async",
+            {"backend": "bogus", "target": "t"},
+            ["codex", "claude", "pi"],
+        ),
     )
     async with Client(app) as c:
         for name, args, allowed in calls:
@@ -281,15 +288,15 @@ async def test_unknown_backend_is_a_boundary_invalid_arguments():
     assert 'amicus_models(backend="pi")' in err["repair"]["alternative"]
 
 
-async def test_unknown_backend_without_pi_gets_no_pi_hint():
+async def test_unknown_backend_on_adversarial_review_gets_pi_hint():
     async with Client(_app()) as c:
         res = await c.call_tool(
             "amicus_adversarial_review", {"backend": "gemini", "target": "t"}, raise_on_error=False
         )
     err = res.structured_content["error"]
     assert err["code"] == "invalid_arguments"
-    assert "pi" not in (err["details"]["allowed_values"] or [])
-    assert "amicus_models" not in err["repair"]["alternative"]
+    assert err["details"]["allowed_values"] == ["codex", "claude", "pi"]
+    assert 'amicus_models(backend="pi")' in err["repair"]["alternative"]
 
 
 @pytest.mark.parametrize(

@@ -30,3 +30,9 @@ ADR 0021 forbids a repair whose `arguments` are not a complete call, and a corre
 - `amicus_delegate(backend="claude")` and its async and dry-run forms, and `amicus_adversarial_review(backend="codex"|"kimi")` and its async form, now fail at the boundary as `invalid_arguments` with `allowed_values`, where they failed after resolution as `feature_unsupported`: **Breaking**, since the code a caller read for that call changed.
 - `amicus_models` and `amicus_backends` keep the whole set: they answer for any known backend.
 - `FINGERPRINT` moves (with #245, to `schema-45`); `tools/list` grows by 134 bytes on every profile (`all`: 112683 to 112817), most of it the adversarial review description's clause that the tool stays listed in every profile: 27 bytes from the delegate tools dropping `claude` from their enum and rewording its description, and 107 bytes from the adversarial review tools narrowing to `claude` alone and gaining that description clause.
+
+## Amendment (2027-01-01): adversarial review on Codex and Pi
+
+`codex` and `pi` now declare `adversarial_review` in `supported_features`, so `AdversarialBackendId` widens to `BackendId` (`codex`, `claude`, `pi`) and the adversarial review tools reuse `BackendParam` and `ModelParam`.
+The rule of this ADR — that each paid verb publishes the enum of the backends it accepts, profile-independently — is unchanged; only `delegate` remains narrowed (`codex`, `pi`), while `adversarial_review` keeps its defensive `FEATURE_FOR_VERB` check for any future backend that omits it.
+Codex keeps its configured `isolation` precedence (default `inherit`), passes `skip_git_repo_check=True` for `adversarial_review`, and runs read-only; Pi runs in its read-only tool allowlist and falls back to `EmptyDirSite` outside a Git repository with a valid `HEAD` only for text-only critiques (`scope is None` and no `context_paths`).

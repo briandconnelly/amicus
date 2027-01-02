@@ -219,7 +219,8 @@ def test_the_consult_routes_a_deliberate_challenge_to_the_critic(registered):
     challenge a design had nothing to route it off the ordinary consult."""
     for tool in ("amicus_consult", "amicus_consult_async"):
         assert "amicus_review_changes" in PARTS[tool]["route"], tool
-        assert "amicus_adversarial_review (claude only)" in PARTS[tool]["route"], tool
+        assert "amicus_adversarial_review " in PARTS[tool]["route"], tool
+        assert "(claude only)" not in PARTS[tool]["route"], tool
         assert PARTS[tool]["route"] in registered[tool], tool
         assert registered[tool].index(PARTS[tool]["route"]) < registered[tool].index("Egress"), tool
 
@@ -290,16 +291,17 @@ def test_every_async_twin_states_its_deadline_and_that_starting_spends():
 
 
 def test_every_tool_that_runs_pi_in_the_workspace_discloses_its_rename(registered):
-    """#697 itself, widened. pi's contract says a consult or a review in a repository with
-    `.pi/commands/` changes it, and only the consult tools said so. A delegate runs pi in
-    its own worktree and the adversarial review is claude-only, so neither carries it.
-    Whichever tools carry it, both twins do, and from the one constant."""
+    """#697 itself, widened. pi's contract says a consult, review or critique in a repository
+    with `.pi/commands/` changes it. A delegate runs pi in its own worktree, so it does not
+    carry it; every other paid verb carries it on both twins, from the one constant."""
     carriers = {tool for tool, parts in PARTS.items() if "pi_rename" in parts}
     assert carriers == {
         "amicus_consult",
         "amicus_consult_async",
         "amicus_review_changes",
         "amicus_review_changes_async",
+        "amicus_adversarial_review",
+        "amicus_adversarial_review_async",
     }
     for tool in carriers:
         assert PARTS[tool]["pi_rename"] is _resolve.PI_COMMANDS_RENAME

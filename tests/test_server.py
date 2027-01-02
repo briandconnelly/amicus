@@ -80,7 +80,7 @@ def test_summary_is_scope_then_rules_then_reference():
     for verb in (
         "(amicus_consult)",
         "(amicus_review_changes)",
-        "(amicus_adversarial_review, claude only)",
+        "(amicus_adversarial_review)",
         "(amicus_delegate, codex or pi)",
     ):
         assert verb in scope.split(". ")[0], verb

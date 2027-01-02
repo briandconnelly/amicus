@@ -22,6 +22,14 @@ per-change, as its own lead says.
 
 ### Changed
 
+- **Surface** (`amicus/0.1/schema-113`): `amicus_adversarial_review` and
+  `amicus_adversarial_review_async` now accept `codex` and `pi` in addition to `claude`,
+  updating both tools' parameter schemas, descriptions, and `amicus_capabilities` error
+  catalogs (also adding `worktree_error` to the `consult` and `review_changes` rows), and
+  allowing text-only critiques outside a Git repository on all three backends. `NO_REPO_WARNING`
+  on `meta.security_warnings` for Pi consults and text-only critiques without a usable Git
+  commit baseline now describes the missing `HEAD` baseline rather than saying the directory is
+  not a Git repository.
 - The `collaborating-with-amicus` skill adds usage patterns for debugging after failed fixes,
   pre-mortem plan stress-testing, `context_paths` packing on `toolless` `claude` consults,
   independent test design, and parallel `*_async` fan-out (with binding rules to keep mutable

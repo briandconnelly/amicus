@@ -13,7 +13,7 @@ from amicus.plugin import OptionSpec
 if TYPE_CHECKING:  # pragma: no cover
     from amicus.backends.pi.config import PiConfig
 
-_PAID_VERBS = frozenset({"consult", "review_changes", "delegate"})
+_PAID_VERBS = frozenset({"consult", "review_changes", "adversarial_review", "delegate"})
 
 
 def options_for(config: PiConfig) -> tuple[OptionSpec, ...]:

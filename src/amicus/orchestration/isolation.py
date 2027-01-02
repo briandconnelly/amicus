@@ -26,16 +26,17 @@ WORKTREE_PREFIX = worktree.WORKTREE_PREFIX
 CAPTURE_PREFIX = worktree.CAPTURE_PREFIX
 WORKTREE_CONFIG = worktree.DEFAULT_CONFIG
 
-# Stamped on meta.security_warnings when a consult runs outside a git repository under a
-# backend that isolates every tier. The site changes only the working directory: no
-# repository was made available there, so an answer that appears repo-grounded would be
-# unfounded. It is NOT a read boundary — a backend whose tools accept absolute paths can
-# still read host files (amicus_backends discloses each backend's read reach).
+# Stamped on meta.security_warnings when a consult or text-only adversarial review runs
+# without a usable git commit baseline under a backend that isolates every tier. The site
+# changes only the working directory: no repository was made available there, so an answer
+# that appears repo-grounded would be unfounded. It is NOT a read boundary — a backend whose
+# tools accept absolute paths can still read host files (amicus_backends discloses each
+# backend's read reach).
 NO_REPO_WARNING = (
-    "workspace_root is not a git repository, so this ran in an empty temporary directory: "
-    "no repository was made available as the working directory, so the answer has no "
-    "repository context. This changes only the working directory; the backend's own read "
-    "reach (see amicus_backends readonly_honesty) is unchanged."
+    "workspace_root has no usable git commit baseline (HEAD), so this ran in an empty "
+    "temporary directory: no repository was made available as the working directory, so the "
+    "answer has no repository context. This changes only the working directory; the backend's "
+    "own read reach (see amicus_backends readonly_honesty) is unchanged."
 )
 
 
@@ -98,16 +99,24 @@ class EmptyDirSite:
 
     baseline: DelegateBaseline | None = None  # no worktree, so no delegate baseline
 
-    def __init__(self) -> None:
+    def __init__(self, *, on_parent: Callable[[str], None] | None = None) -> None:
+        self._on_parent = on_parent
         self._tmp: tempfile.TemporaryDirectory[str] | None = None
         self.cwd = ""
         self.aliases: tuple[str, ...] = ()
         self.security_warnings: tuple[str, ...] = (NO_REPO_WARNING,)
 
     def __enter__(self) -> EmptyDirSite:
-        self._tmp = tempfile.TemporaryDirectory(prefix=WORKTREE_PREFIX)
-        self.cwd = self._tmp.name
-        self.aliases = pathalias.path_aliases(self.cwd)
+        tmp = tempfile.TemporaryDirectory(prefix=WORKTREE_PREFIX)
+        try:
+            if self._on_parent is not None:
+                self._on_parent(tmp.name)
+            self.aliases = pathalias.path_aliases(tmp.name)
+        except BaseException:
+            tmp.cleanup()
+            raise
+        self._tmp = tmp
+        self.cwd = tmp.name
         return self
 
     def __exit__(self, *exc: object) -> bool:
@@ -231,15 +240,31 @@ def select_site(
     all_tiers = plugin.contract.isolation_policy is IsolationPolicy.WORKTREE_ALL_TIERS
     if spec.kind != "delegate" and not all_tiers:
         return DirectSite(spec.cwd)
-    # A consult has no diff to gather and nothing to apply, so outside a repository it can
-    # still run — isolated in an empty dir. Review needs the repo's diff and delegate needs
-    # a baseline, so both keep failing not_a_git_repo (review at gather, delegate at preflight).
-    if (
-        spec.kind == "consult"
-        and all_tiers
-        and not worktree.is_git_repo(spec.cwd, timeout=spec.git_timeout)
-    ):
-        return EmptyDirSite()
+    # A consult or text-only adversarial review (no attached scope or context_paths) has no
+    # diff to gather and nothing to apply, so outside a repository with a valid HEAD it can
+    # still run — isolated in an empty dir. Review needs the repo's diff, delegate needs a
+    # baseline, and a critique with scope/context_paths already failed not_a_git_repo at
+    # gather, so those never fall back here.
+    text_only_critique = (
+        spec.kind == "adversarial_review" and spec.scope is None and not spec.context_paths
+    )
+    if (spec.kind == "consult" or text_only_critique) and all_tiers:
+        if not Path(spec.cwd).is_dir():
+            raise SiteError(
+                "invalid_workspace_root",
+                "workspace_root does not exist or is not a directory.",
+                field="workspace_root",
+                vanished=True,
+            )
+        if not worktree.is_git_repo(spec.cwd, timeout=spec.git_timeout):
+            if not Path(spec.cwd).is_dir():
+                raise SiteError(
+                    "invalid_workspace_root",
+                    "workspace_root does not exist or is not a directory.",
+                    field="workspace_root",
+                    vanished=True,
+                )
+            return EmptyDirSite(on_parent=on_parent)
     return WorktreeSite(
         spec.cwd,
         git_timeout=spec.git_timeout,

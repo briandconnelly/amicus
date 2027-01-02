@@ -118,11 +118,10 @@ model through it.
 | --- | --- | --- | --- |
 | Consult, review | yes | yes | yes |
 | Delegate | yes | no | yes |
-| Adversarial review | no | yes | no |
+| Adversarial review | yes | yes | yes |
 
-These are amicus's choices, not limits of the models: Claude handles consults and reviews and has
-no delegate tool, and the dedicated adversarial critic runs only on Claude. You can still ask Codex or Pi to argue against a
-plan through an ordinary consult.
+These are amicus's choices, not limits of the models: Claude handles consults, reviews and
+adversarial reviews and has no delegate tool, while Codex and Pi handle all four verbs.
 
 **Pi** has no default model, so name one per request as an exact `provider/id` (for example
 `openrouter/moonshotai/kimi-k3`), or set `AMICUS_PI_MODEL`. Pi has its own setup details,

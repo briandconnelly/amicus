@@ -128,13 +128,57 @@ def test_worktree_config_is_orchestration_policy():
 
 
 def test_empty_dir_site_is_isolated_warned_and_torn_down():
-    with isolation.EmptyDirSite() as site:
+    recorded: list[str] = []
+    with isolation.EmptyDirSite(on_parent=recorded.append) as site:
         assert Path(site.cwd).is_dir() and Path(site.cwd).name.startswith(isolation.WORKTREE_PREFIX)
+        assert recorded == [site.cwd]
         assert site.security_warnings == (isolation.NO_REPO_WARNING,)
         assert site.aliases and site.capture_diff() is None
         Path(site.cwd, "scratch.txt").write_text("x")
         cwd = site.cwd
     assert not Path(cwd).exists()
+
+
+def test_select_site_passes_on_parent_to_empty_dir_and_refuses_vanished_workspace(tmp_path):
+    import dataclasses
+
+    from amicus.orchestration import worktree
+
+    all_tiers = fakeplugin.make_plugin(
+        contract=dataclasses.replace(
+            fakeplugin.make_contract(), isolation_policy=IsolationPolicy.WORKTREE_ALL_TIERS
+        )
+    )
+    recorded: list[str] = []
+    site = isolation.select_site(
+        _spec("adversarial_review", str(tmp_path)), all_tiers, on_parent=recorded.append
+    )
+    assert isinstance(site, isolation.EmptyDirSite)
+    with site:
+        assert recorded == [site.cwd]
+
+    missing = tmp_path / "vanished"
+    assert worktree.is_git_repo(str(missing), timeout=5) is False
+    with pytest.raises(isolation.SiteError) as exc_info:
+        isolation.select_site(_spec("adversarial_review", str(missing)), all_tiers)
+    assert exc_info.value.code == "invalid_workspace_root"
+    assert exc_info.value.field == "workspace_root"
+    assert exc_info.value.vanished is True
+
+
+def test_empty_dir_site_cleans_up_if_on_parent_fails():
+    seen: list[Path] = []
+
+    def boom(path: str) -> None:
+        seen.append(Path(path))
+        raise RuntimeError("cleanup registration failed")
+
+    with (
+        pytest.raises(RuntimeError, match="cleanup registration failed"),
+        isolation.EmptyDirSite(on_parent=boom),
+    ):
+        pass  # pragma: no cover
+    assert len(seen) == 1 and not seen[0].exists()
 
 
 def test_select_site_uses_the_empty_dir_only_for_a_non_repo_consult_under_all_tiers(

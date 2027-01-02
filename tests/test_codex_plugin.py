@@ -29,7 +29,9 @@ def test_options_carry_defaults_and_applicability(pinned_codex_bin):
     )
     by_name = {o.name: o for o in plugin.options}
     assert by_name["isolation"].default == "ignore-rules"
-    assert by_name["isolation"].applies_to == frozenset({"consult", "review_changes", "delegate"})
+    assert by_name["isolation"].applies_to == frozenset(
+        {"consult", "review_changes", "adversarial_review", "delegate"}
+    )
     assert by_name["model"].default == "m" and by_name["reasoning_effort"].default is None
 
 
