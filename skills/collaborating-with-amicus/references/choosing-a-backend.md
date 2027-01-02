@@ -160,7 +160,7 @@ task, and one default surprises people:
 | --- | --- | --- |
 | `codex` | Yes — under codex's `--sandbox read-only` OS sandbox | read-only sandbox |
 | `pi` | Yes — `--tools read,grep,find,ls`, so no shell, edit or write tool; pi has no OS sandbox, and at startup it renames a workspace's `.pi/commands/` to `.pi/prompts/` when the latter does not exist, even on a consult or review | read-only tool allowlist; needs an exact `provider/id` model |
-| `claude` | **Reviews only, by default.** `amicus_review_changes` defaults to `access="readonly"` (`Read`, `Grep`, `Glob`); consult and adversarial review default to `access="toolless"`, which grants **no tools at all** | `access="readonly"` for reviews and `"toolless"` otherwise; `config_mode="inherit"` for consult and review, and `"safe"` for adversarial review (`"bare"` when the operator's mode is `bare`) |
+| `claude` | **Reviews and delegates, by default.** On read-only verbs, `amicus_review_changes` defaults to `access="readonly"` (`Read`, `Grep`, `Glob`), while consult and adversarial review default to `access="toolless"` (**no tools at all**); `amicus_delegate` always runs restricted edit-only (`Read`, `Grep`, `Glob`, `Edit`, `Write`, no shell) and ignores `access` | `access="readonly"` for reviews and `"toolless"` for consult/adversarial review (rejected on delegate); `config_mode="inherit"` for consult, review, and delegate, and `"safe"` for adversarial review (`"bare"` when the operator's mode is `bare`) |
 
 **A `claude` consult told to "look at the file and tell me what's wrong" has, by default, no
 tool with which to look.** Three choices, in order of reach: supply the evidence inline
@@ -171,9 +171,9 @@ deliberately, which grants `Read`, `Grep`, `Glob`. Packing via `context_paths` s
 workspace content (and under `inherit`/`scoped` the CLI still loads implicit context), so it
 does not satisfy the supplied-text-only restriction above.
 
-An operator who sets `AMICUS_CLAUDE_ACCESS` sets the default for every verb, reviews included,
-so read the resolved value on `amicus_backends` (`default` or `default_by_verb`) rather than
-assuming a review can read the repository.
+An operator who sets `AMICUS_CLAUDE_ACCESS` sets the default for every read-only verb, reviews
+included (it is ignored on `amicus_delegate`), so read the resolved value on `amicus_backends`
+(`default` or `default_by_verb`) rather than assuming a review can read the repository.
 
 `toolless` is not isolation. It removes the model's tools; it does not stop the CLI loading
 context on its own. Under the default `config_mode="inherit"` claude still

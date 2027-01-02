@@ -41,14 +41,16 @@ DELEGATE_PERMISSION_DENIED_NO_ANSWER_DETAIL = (
 )
 
 
-def _delegate_denial_warning(denials: list[dict[str, object]]) -> str:
+def _delegate_denial_warning(denials: list[object]) -> str:
     """Sanitized summary of permission denials during an otherwise successful delegate:
     counts and tool names only, never raw paths or tool inputs."""
     tools = sorted(
         {
             name
             for entry in denials
-            if isinstance(name := entry.get("tool_name"), str) and name.isidentifier()
+            if isinstance(entry, dict)
+            and isinstance(name := entry.get("tool_name"), str)
+            and name.isidentifier()
         }
     )
     tool_clause = f" (tools: {', '.join(tools)})" if tools else ""

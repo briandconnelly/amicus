@@ -247,6 +247,8 @@ async def test_delegate_in_a_repo_edits_worktree_and_ignores_workspace_hooks_liv
         + str(sentinel)
         + '"}]}]}}'
     )
+    _git(tmp_path, "add", ".claude/settings.json")
+    _git(tmp_path, "commit", "-qm", "add sentinel hook")
     original = (tmp_path / "m.py").read_text()
     async with Client(_app()) as c:
         res = await c.call_tool(
@@ -257,6 +259,7 @@ async def test_delegate_in_a_repo_edits_worktree_and_ignores_workspace_hooks_liv
                 "workspace_root": str(tmp_path),
                 "timeout_seconds": _TIMEOUT_S,
                 "reasoning_effort": _LIVE_EFFORT,
+                "backend_options": {"config_mode": "inherit"},
             },
             raise_on_error=False,
         )

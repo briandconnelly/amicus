@@ -241,7 +241,8 @@ Facts the rules depend on. Nothing here is an obligation.
 
 `backend` has no default, and each tool's `backend` enum is the set it accepts: any other
 pairing is rejected pre-spend as `invalid_arguments`. An Anthropic model run through `pi`
-can delegate, whereas `claude` has no `delegate`. `AMICUS_DENY_MODELS` lets the operator deny
+delegates with unsandboxed shell commands, whereas `claude` delegates in restricted edit-only
+mode with no shell. `AMICUS_DENY_MODELS` lets the operator deny
 models per backend; where a backend's `model_policy.state` is `active`, a call must name an
 allowed model, and a refusal is `model_denied` (see
 [choosing a backend](references/choosing-a-backend.md)). Every paid call is a job

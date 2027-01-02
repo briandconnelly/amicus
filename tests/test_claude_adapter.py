@@ -3,6 +3,8 @@ refusals, staging (stdin carrier, constant argv, scrubbed env), finalize, the in
 
 from __future__ import annotations
 
+import json
+
 import pytest
 from tests.support import claudefixtures as cf
 
@@ -504,6 +506,25 @@ def test_delegate_finalize_skips_hook_warnings_and_surfaces_partial_denials(
     assert "2 permission denial(s)" in msg
     assert "Edit, Write" in msg
     assert "/secret/outside.txt" not in msg and ".git/config" not in msg
+
+    malformed = [None, "bad", {"tool_name": "Write", "tool_input": {"file_path": "/x"}}]
+    safe_success = backend.finalize(
+        _outcome(cf.envelope("partial edit done", permission_denials=malformed)),
+        _req(kind="delegate", cwd=str(tmp_path)),
+    )
+    assert len(safe_success.warnings) == 1
+    assert "3 permission denial(s)" in safe_success.warnings[0]
+    assert "Write" in safe_success.warnings[0]
+
+    budget_malformed = cf.budget_stop_envelope(total_cost_usd=0.01)
+    budget_payload = json.loads(budget_malformed)
+    budget_payload["permission_denials"] = [None, 123]
+    safe_budget = backend.finalize(
+        _outcome(json.dumps(budget_payload), exit_code=1),
+        _req(kind="delegate", cwd=str(tmp_path)),
+    )
+    assert len(safe_budget.warnings) == 1
+    assert "2 permission denial(s)" in safe_budget.warnings[0]
 
 
 def test_delegate_permission_errors_never_recommend_access_option(pinned_claude_bin):
