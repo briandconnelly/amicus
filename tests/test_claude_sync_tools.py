@@ -849,3 +849,25 @@ async def test_delegate_dry_run_and_bare_key_refusal(app, tmp_path, repo, monkey
     assert refused.is_error
     assert refused.structured_content["error"]["code"] == "api_key_missing"
     assert _runs(tmp_path) == []
+
+
+async def test_delegate_zero_exit_non_json_returns_invalid_json_and_is_advertised(
+    app, repo, monkeypatch
+):
+    from amicus.tools import discovery
+
+    monkeypatch.setenv("FAKE_CLAUDE_STDOUT", "not json at all")
+    async with Client(app) as c:
+        res = await c.call_tool(
+            "amicus_delegate",
+            {
+                "backend": "claude",
+                "task": "Update a.py.",
+                "workspace_root": str(repo),
+            },
+            raise_on_error=False,
+        )
+    assert res.is_error
+    assert res.structured_content["error"]["code"] == "invalid_json"
+    assert "invalid_json" in discovery.TOOL_DETAILS["amicus_delegate"]["error_codes"]
+    assert "invalid_json" in discovery.TOOL_DETAILS["amicus_delegate_async"]["error_codes"]
