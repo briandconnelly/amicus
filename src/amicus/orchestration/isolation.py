@@ -99,7 +99,8 @@ class EmptyDirSite:
 
     baseline: DelegateBaseline | None = None  # no worktree, so no delegate baseline
 
-    def __init__(self) -> None:
+    def __init__(self, *, on_parent: Callable[[str], None] | None = None) -> None:
+        self._on_parent = on_parent
         self._tmp: tempfile.TemporaryDirectory[str] | None = None
         self.cwd = ""
         self.aliases: tuple[str, ...] = ()
@@ -108,6 +109,8 @@ class EmptyDirSite:
     def __enter__(self) -> EmptyDirSite:
         self._tmp = tempfile.TemporaryDirectory(prefix=WORKTREE_PREFIX)
         self.cwd = self._tmp.name
+        if self._on_parent is not None:
+            self._on_parent(self.cwd)
         self.aliases = pathalias.path_aliases(self.cwd)
         return self
 
@@ -240,12 +243,16 @@ def select_site(
     text_only_critique = (
         spec.kind == "adversarial_review" and spec.scope is None and not spec.context_paths
     )
-    if (
-        (spec.kind == "consult" or text_only_critique)
-        and all_tiers
-        and not worktree.is_git_repo(spec.cwd, timeout=spec.git_timeout)
-    ):
-        return EmptyDirSite()
+    if (spec.kind == "consult" or text_only_critique) and all_tiers:
+        if not Path(spec.cwd).is_dir():
+            raise SiteError(
+                "invalid_workspace_root",
+                "workspace_root does not exist or is not a directory.",
+                field="workspace_root",
+                vanished=True,
+            )
+        if not worktree.is_git_repo(spec.cwd, timeout=spec.git_timeout):
+            return EmptyDirSite(on_parent=on_parent)
     return WorktreeSite(
         spec.cwd,
         git_timeout=spec.git_timeout,

@@ -122,7 +122,7 @@ IMPLICIT_CONTEXT_DISCLOSURE = (
     "project `sessionDir` setting is read before trust is resolved, and under --no-session "
     "nothing was written there on 1.5.0. At startup pi renames the workspace's "
     ".pi/commands/ to .pi/prompts/ when the latter does not exist, so a consult, review or "
-    "critique in such a repository changes it (in the execution worktree); amicus cannot "
+    "critique in such a repository changes it; amicus cannot "
     "suppress this. amicus's own free probes run "
     "from a private directory of its own, or do not run, so they never do it."
 )

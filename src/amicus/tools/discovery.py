@@ -188,6 +188,7 @@ TOOL_DETAILS: dict[str, dict[str, Any]] = {
             + _MODEL_VALIDATION_CODES
             + _EMPTY_RESPONSE_CODES
             + _ANSWER_UNAVAILABLE_CODES
+            + ["worktree_error"]
             + _SYNC_LIFECYCLE_CODES
             + _IDEMPOTENCY_CODES
         ),
@@ -207,6 +208,7 @@ TOOL_DETAILS: dict[str, dict[str, Any]] = {
         + _MODEL_VALIDATION_CODES
         + _EMPTY_RESPONSE_CODES
         + _ANSWER_UNAVAILABLE_CODES
+        + ["worktree_error"]
         + _IDEMPOTENCY_CODES,
     },
     "amicus_review_changes": {
@@ -224,6 +226,7 @@ TOOL_DETAILS: dict[str, dict[str, Any]] = {
             + _EMPTY_RESPONSE_CODES
             + _ANSWER_UNAVAILABLE_CODES
             + _REVIEW_CODES
+            + ["worktree_error"]
             + _SYNC_LIFECYCLE_CODES
             + _IDEMPOTENCY_CODES
         ),
@@ -241,6 +244,7 @@ TOOL_DETAILS: dict[str, dict[str, Any]] = {
         + _EMPTY_RESPONSE_CODES
         + _ANSWER_UNAVAILABLE_CODES
         + _REVIEW_CODES
+        + ["worktree_error"]
         + _IDEMPOTENCY_CODES,
     },
     "amicus_delegate": {

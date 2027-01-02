@@ -89,6 +89,29 @@ async def test_review_changes_live(live_codex, tmp_path):
     assert body["meta"]["context_summary"]["files_changed"] == 1
 
 
+async def test_adversarial_review_live(live_codex, tmp_path):
+    async with Client(_app()) as c:
+        res = await c.call_tool(
+            "amicus_adversarial_review",
+            {
+                "backend": "codex",
+                "target": "Drop all retries on a flaky external payment webhook.",
+                "evidence": (
+                    "The webhook provider documents at-least-once delivery with transient 503s."
+                ),
+                "workspace_root": str(tmp_path),
+                "timeout_seconds": 150,
+            },
+            raise_on_error=False,
+        )
+    body = res.structured_content
+    assert body["ok"] is True, body.get("error", {}).get("code")
+    assert body["tool"] == "amicus_adversarial_review"
+    assert body["review_status"] == "completed"
+    assert body["verdict"] in ("concerns", "fail", "pass", "unknown")
+    assert body["meta"]["usage"]["input_tokens"] > 0
+
+
 async def test_delegate_live(live_codex, tmp_path):
     _repo(tmp_path)
     before = (tmp_path / "m.py").read_text()

@@ -475,7 +475,7 @@ def is_git_repo(path: str, *, timeout: int) -> bool:
     """
     try:
         _ensure_repo_with_head(path, timeout)
-    except (NotAGitRepoError, NoCommitsError, WorktreeError):
+    except (NotAGitRepoError, NoCommitsError, WorktreeError, OSError):
         return False
     return True
 
