@@ -88,10 +88,16 @@ def critic_stance(host_name: str) -> str:
     )
 
 
+_DELEGATE_RUN_TESTS_SENTENCE = " Run available tests when useful."
+
+
 class ClaudeFraming:
-    """The plugin's FramingHook: prepend the host-named stance to every critic verb."""
+    """The plugin's FramingHook: prepend the host-named stance to every critic verb, and drop
+    the shared test-running sentence on delegate since Claude runs in restricted edit-only mode."""
 
     def frame(self, verb: str, framing: str, host_name: str) -> str:
+        if verb == "delegate":
+            return framing.replace(_DELEGATE_RUN_TESTS_SENTENCE, "")
         if verb not in CRITIC_VERBS:
             return framing
         return f"{critic_stance(host_name)}\n{framing}"

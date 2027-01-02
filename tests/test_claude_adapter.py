@@ -367,6 +367,14 @@ def test_framing_hook_prepends_the_host_named_stance_for_the_critic_verbs():
     assert hook.frame("adversarial_review", "BASE", "Kimi").count("Kimi") >= 3
     assert hook.frame("delegate", "BASE", "Codex") == "BASE"
     assert (
+        hook.frame(
+            "delegate",
+            "Make the smallest correct change. Run available tests when useful.\nDone.",
+            "Codex",
+        )
+        == "Make the smallest correct change.\nDone."
+    )
+    assert (
         frozenset({"consult", "review_changes", "adversarial_review"}) == adversarial.CRITIC_VERBS
     )
 

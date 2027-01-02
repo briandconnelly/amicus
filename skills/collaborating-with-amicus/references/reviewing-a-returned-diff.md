@@ -62,7 +62,7 @@ outside the returned diff.
 | --- | --- | --- | --- |
 | OS sandbox | yes — codex's `workspace-write` | **none** (`--restricted` edit-only, no shell) | **none** |
 | Network egress | **blocked** (`network_access=false`) | **no web/shell tools** (`--restricted`, `--strict-mcp-config`) | **not blocked** |
-| Writes bounded to worktree | no — also permits `/tmp`, `$TMPDIR` | file tools confined to worktree; `.git`/settings denied; managed hooks still apply | no — worktree sets cwd, not reach; shell commands can outlive the run |
+| Writes bounded to worktree | no — permits `/tmp`, `$TMPDIR` | file tools confined to worktree; `.git`/settings denied; plugin/managed hooks may apply (`safe`/`bare` drops user plugins) | no — worktree sets cwd, not reach; shell commands can outlive the run |
 | Approvals | **none** (`approval_policy=never`; 0.170+ refuses managed overrides pre-spend; 0.152–0.169 unchecked) | **none** (`--permission-prompts none`, `acceptEdits`; denials on `meta.security_warnings`) | none |
 
 **So an inference from blocked egress holds for `codex` only, and only for operations that

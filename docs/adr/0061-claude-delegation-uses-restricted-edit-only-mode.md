@@ -10,9 +10,9 @@ A live verification spike on Claude Code `2.1.358` in both a plain repository an
 
 - `Edit` and `Write` inside the worktree succeed (`exit_code=0`, `subtype="success"`), and `--restricted` combines cleanly with `--safe-mode` and `--setting-sources project`.
 - `Read`, `Write`, `Grep`, and `Glob` on out-of-tree paths, `Read` and `Write` through symlinks pointing outside the worktree, `Edit` on `.git/config`, and `Write` on a linked worktree's `.git` pointer file are all denied automatically without hanging.
-- Sentinel `SessionStart`, `PreToolUse`, and `PostToolUse` hooks planted in both `.claude/settings.json` and `.claude/settings.local.json` do not fire under either `inherit` or `scoped` when `--restricted` is passed.
+- Sentinel `SessionStart`, `PreToolUse`, and `PostToolUse` hooks planted in both `.claude/settings.json` and `.claude/settings.local.json` do not fire under either `inherit` or `scoped` when `--restricted` is passed; a positive-control run of the same `SessionStart` hook without `--restricted` fired as expected.
 - A mid-edit `--max-budget-usd` stop returns `exit_code=1`, `is_error=true`, `subtype="error_max_budget_usd"`, leaving already-written edits on disk in the worktree.
-- `config_mode=bare` with `--restricted` was not live-tested because `ANTHROPIC_API_KEY` was unset on the maintainer's machine.
+- `config_mode=bare` with `--restricted` was not live-tested because `ANTHROPIC_API_KEY` was unset on the maintainer's machine, and user-installed plugins' hooks under `inherit` or `scoped` with `--restricted` were not live-tested.
 
 ## Decision
 
@@ -23,12 +23,12 @@ Claude cannot run shell, build, or test commands during delegation; this is a CL
 
 **System prompt stays constant on argv.**
 `DELEGATE_GUARDRAILS` replaces `CRITIC_GUARDRAILS` on `--append-system-prompt` for `delegate`, separating the delegated task (the instruction to implement) from repository files and tool results (untrusted data) and instructing Claude never to fabricate command or test output.
-`ClaudeFraming` continues to prepend `critic_stance` only to `CRITIC_VERBS`.
+`ClaudeFraming` continues to prepend `critic_stance` only to `CRITIC_VERBS`, and strips the shared `" Run available tests when useful."` sentence on `delegate` so the user-turn framing does not contradict `DELEGATE_GUARDRAILS`.
 
 **Option interactions are explicit and pre-spend.**
 `backend_options.access` and `AMICUS_CLAUDE_ACCESS` apply only to read-only verbs (`consult`, `review_changes`, `adversarial_review`); `options_for(config)` excludes `delegate` from the `access` `OptionSpec`, and an explicit `backend_options.access` on `delegate` is refused pre-spend at the tool boundary (`option_violations`, before `amicus_delegate_async` creates a job) with `ClaudeBackend.validate_request` as a backstop.
 `config_mode` (`inherit`, `scoped`, `safe`, `bare`) and `max_budget_usd` (`$1.00` default, `$0.01`–`$5.00` bounds) remain configurable on `delegate`.
-Because `--restricted` ignores user, project, and local settings files, `ClaudeBackend.finalize` skips workspace `hook_security_warnings` on `delegate`, while `IMPLICIT_CONTEXT_DISCLOSURE` states that managed settings and managed plugins' hooks still apply.
+Because `--restricted` ignores user, project, and local settings files, `ClaudeBackend.finalize` skips workspace `hook_security_warnings` on `delegate`, while `IMPLICIT_CONTEXT_DISCLOSURE` states that managed settings, managed plugins' hooks, and (under `inherit`/`scoped`) user-installed plugins' hooks may still apply unless `config_mode` is `safe` or `bare`.
 
 **Permission denials and partial diffs are surfaced honestly.**
 When a `delegate` run finishes with a non-empty answer and non-empty `permission_denials`, `ClaudeBackend.finalize` emits a sanitized warning carrying the denial count and sorted tool names (never raw paths) on `meta.security_warnings`.
