@@ -107,11 +107,16 @@ class EmptyDirSite:
         self.security_warnings: tuple[str, ...] = (NO_REPO_WARNING,)
 
     def __enter__(self) -> EmptyDirSite:
-        self._tmp = tempfile.TemporaryDirectory(prefix=WORKTREE_PREFIX)
-        self.cwd = self._tmp.name
-        if self._on_parent is not None:
-            self._on_parent(self.cwd)
-        self.aliases = pathalias.path_aliases(self.cwd)
+        tmp = tempfile.TemporaryDirectory(prefix=WORKTREE_PREFIX)
+        try:
+            if self._on_parent is not None:
+                self._on_parent(tmp.name)
+            self.aliases = pathalias.path_aliases(tmp.name)
+        except BaseException:
+            tmp.cleanup()
+            raise
+        self._tmp = tmp
+        self.cwd = tmp.name
         return self
 
     def __exit__(self, *exc: object) -> bool:
@@ -252,6 +257,13 @@ def select_site(
                 vanished=True,
             )
         if not worktree.is_git_repo(spec.cwd, timeout=spec.git_timeout):
+            if not Path(spec.cwd).is_dir():
+                raise SiteError(
+                    "invalid_workspace_root",
+                    "workspace_root does not exist or is not a directory.",
+                    field="workspace_root",
+                    vanished=True,
+                )
             return EmptyDirSite(on_parent=on_parent)
     return WorktreeSite(
         spec.cwd,

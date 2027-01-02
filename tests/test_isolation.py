@@ -166,6 +166,21 @@ def test_select_site_passes_on_parent_to_empty_dir_and_refuses_vanished_workspac
     assert exc_info.value.vanished is True
 
 
+def test_empty_dir_site_cleans_up_if_on_parent_fails():
+    seen: list[Path] = []
+
+    def boom(path: str) -> None:
+        seen.append(Path(path))
+        raise RuntimeError("cleanup registration failed")
+
+    with (
+        pytest.raises(RuntimeError, match="cleanup registration failed"),
+        isolation.EmptyDirSite(on_parent=boom),
+    ):
+        pass  # pragma: no cover
+    assert len(seen) == 1 and not seen[0].exists()
+
+
 def test_select_site_uses_the_empty_dir_only_for_a_non_repo_consult_under_all_tiers(
     tmp_path_factory, repo
 ):
