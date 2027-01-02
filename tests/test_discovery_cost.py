@@ -18,11 +18,11 @@ smaller tax on that host than the budget assumes
 worst-case ceiling for the clients that do preload.
 
 What is measured: the `tools/list` result body a real `amicus.server` stdio subprocess
-writes for a handshake-era (2025-11-25) client, byte for byte (`manifest.tools_list_wire`
-takes the `result` text straight off the response line, never re-serialized). That era is
-the one both captured hosts negotiate, so this is the body they receive: the plain result,
-with no cache envelope and no serverInfo `_meta`; the 2026-07-28 body adds those (~150
-bytes) and orders keys differently, and is not measured. The ratchet stays in bytes so CI
+writes for a legacy handshake-era (2025-11-25) client, byte for byte (`manifest.tools_list_wire`
+takes the `result` text straight off the response line, never re-serialized). That body is the
+plain result, with no cache envelope and no serverInfo `_meta`; the modern 2026-07-28 body (now
+negotiated by Codex CLI 0.180.0, docs/host-captures/codex/0.180.0/) adds those (~150 bytes) and
+orders keys differently, and is not measured. The ratchet stays in bytes so CI
 never depends on a tokenizer. The token figures are reference-encoding counts
 of that same wire text from `python -m amicus.manifest --measure --tokens` (tiktoken
 0.14.0; `uv sync --group measure`), NOT the count any host or backend bills: neither

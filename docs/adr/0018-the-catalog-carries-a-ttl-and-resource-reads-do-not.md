@@ -86,6 +86,7 @@ That is the concrete demonstration of what the digest covers: `instructions` is 
 
 The **cache hints** are inert against every host observed to date: honoring them is modern-era and client opt-in (in the python-sdk client, by passing `cache=`; other hosts opt in their own way), and neither captured host negotiates the modern era — `docs/host-captures/claude-code/2.1.263/connection.log` records `protocol=2025-11-25` and `docs/host-captures/codex/0.153.4/connection.log` records `protocol=2025-06-18`.
 They are an honest advertisement now and a saving whenever a client starts honoring them, not a measured improvement to any host today.
+Update (2027-01-02, #841): Codex CLI 0.180.0 now negotiates `2026-07-28` (`docs/host-captures/codex/0.180.0/`, ADR 0004); whether it honors cache hints has not been measured.
 
 The `listChanged` change is NOT inert for those hosts, and should not be described as though it were.
 Both captured hosts negotiate the handshake era, which is exactly the path whose `tools.listChanged` flips from `true` to `false`.

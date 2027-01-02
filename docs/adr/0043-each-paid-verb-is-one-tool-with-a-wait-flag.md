@@ -29,6 +29,7 @@ The deprecated twins keep their own `(tool, key)` namespace until removal, so a 
 **`wait: false` is never task-wrapped.**
 The merged tool stays registered for task-augmented calls, which today only its `wait: true` path can meaningfully use; a task-augmented call with `wait: false` is `invalid_arguments` before any spend, because a task that completes with a job handle would put two recovery handles on one run.
 Whether to drop the twins' role in favour of tasks, rather than a `wait` flag, is revisited when a preloading host negotiates the tasks extension.
+Update (2027-01-02, #841): Codex CLI 0.180.0 now negotiates the tasks extension on `AMICUS_TASKS=1` servers (`docs/host-captures/codex/0.180.0/`, ADR 0004), which satisfies this revisit trigger when #247 is resumed.
 
 **The four `_async` tools are deprecated under the published policy and removed at the end of the window.**
 They keep their whole records, gain the lifecycle marker with `replaced_by` naming the sync tool and a migration that says to pass `wait: false`, lead their descriptions with the deprecation, and move to the end of `ACTIVE_TOOLS` as one contiguous suffix in their current relative order (`amicus_consult_async`, `amicus_review_changes_async`, `amicus_delegate_async`, `amicus_adversarial_review_async`).

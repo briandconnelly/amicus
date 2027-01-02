@@ -9,7 +9,7 @@ This sets how large a `wait_seconds` (amicus_job_status, amicus_job_result, amic
 | --- | --- | --- | --- | --- |
 | Claude Code | 2.1.346 | 610 s, with no progress sent | none up to 610 s | not needed up to 610 s |
 | Codex CLI | 0.177.4 | 130 s | 300 s by default | no |
-| Codex CLI (`AMICUS_TASKS=1`) | 0.180.0 | 310.40 s (307 s run, 62 `tasks/get` polls) | per-request `tool_timeout_sec` on model-initiated calls | yes, via task polling |
+| Codex CLI (`AMICUS_TASKS=1`) | 0.180.0 | 310.40 s (307 s run, 62 `tasks/get` polls) | per-request `tool_timeout_sec` on model-initiated calls | not measured per RPC (tasks use separate polls) |
 
 Claude Code held a 610 s call that sent no progress notifications and relayed its result, so a 600 s wait fit it as configured here; that is a lower bound for this probe, not a guarantee for every 600 s amicus call.
 Codex cancelled a 610 s call that sent no progress, and a 330 s call that sent a progress notification every 5 s, at exactly 300 s, and itself reported `timed out awaiting tools/call after 300s`.
