@@ -201,10 +201,10 @@ def render(profile: str) -> str:
     return manifest_json(asyncio.run(build_manifest(app_for_profile(profile))))
 
 
-# The era both captured hosts negotiate (docs/host-captures/: Claude Code 2.1.263 and
-# Codex CLI 0.153.4 both initialize at 2025-11-25), so this is the body they receive. The
-# 2026-07-28 body differs by its cache envelope and serverInfo `_meta` (~150 bytes) and by
-# key order; it is not measured here.
+# The handshake era used by legacy hosts (Claude Code 2.1.263 initializes at 2025-11-25;
+# Codex CLI 0.153.4 initialized at 2025-06-18 while Codex CLI 0.180.0 negotiates 2026-07-28,
+# see docs/host-captures/). The 2026-07-28 body differs by its cache envelope and serverInfo
+# `_meta` (~150 bytes) and by key order; it is not measured here.
 HANDSHAKE_ERA = "2025-11-25"
 _INITIALIZE_ID = 1
 _TOOLS_LIST_ID = 2

@@ -416,10 +416,10 @@ def test_measurement_env_strips_every_namespace_the_server_reads(monkeypatch):
 
 
 async def test_tools_list_wire_is_the_handshake_era_stdio_body():
-    """The instrument is a real stdio subprocess, read at the era both captured hosts
-    negotiate, and its text is the catalog: every tool record equals the in-memory
-    manifest's (canonicalized both sides), so a byte or token count over it is a count
-    of what those hosts receive (issue #41)."""
+    """The instrument is a real stdio subprocess, read at the legacy handshake era, and its
+    text is the catalog: every tool record equals the in-memory manifest's (canonicalized
+    both sides), so a byte or token count over it is a count of what handshake-era hosts
+    receive (issue #41)."""
     text = manifest.tools_list_wire("all", env=spawned_server_env())
     body = json.loads(text)
     # Handshake era: the plain result. No cache envelope, no serverInfo `_meta`.

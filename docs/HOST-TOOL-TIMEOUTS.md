@@ -9,6 +9,7 @@ This sets how large a `wait_seconds` (amicus_job_status, amicus_job_result, amic
 | --- | --- | --- | --- | --- |
 | Claude Code | 2.1.346 | 610 s, with no progress sent | none up to 610 s | not needed up to 610 s |
 | Codex CLI | 0.177.4 | 130 s | 300 s by default | no |
+| Codex CLI (`AMICUS_TASKS=1`, paid sync tasks) | 0.180.0 | 310.40 s (307 s run, 62 `tasks/get` polls) | per-request `tool_timeout_sec` on model-initiated calls | not measured per RPC (tasks use separate polls) |
 
 Claude Code held a 610 s call that sent no progress notifications and relayed its result, so a 600 s wait fit it as configured here; that is a lower bound for this probe, not a guarantee for every 600 s amicus call.
 Codex cancelled a 610 s call that sent no progress, and a 330 s call that sent a progress notification every 5 s, at exactly 300 s, and itself reported `timed out awaiting tools/call after 300s`.
@@ -47,6 +48,19 @@ Repeating the exact keyed sync call also reattaches without starting a new run w
 Codex controls `tool_timeout_sec`.
 amicus uses its own deadline and documents the host limit in its tool help, since it cannot read the host's configured value.
 Raising `timeout_seconds` helps only within that host limit.
+
+## Codex CLI 0.180.0 with `AMICUS_TASKS=1`
+
+Codex CLI 0.180.0 negotiates `2026-07-28` and `io.modelcontextprotocol/tasks` on `tools/call` (#841, `docs/host-captures/codex/0.180.0/`).
+Probed on 2026-12-28 over stdio against amicus `22455093` and FastMCP 4.2.11 with a local mock model and the fake Codex backend, model-initiated `amicus_consult` calls outlived `tool_timeout_sec` when `AMICUS_TASKS=1`:
+
+- At `tool_timeout_sec=3`, an 8 s fake run timed out after 3 s with tasks off and succeeded after about 10 s with tasks on, with the first `tasks/get` poll arriving at 5 s (past the 3 s per-request timeout).
+- At the default 300 s timeout, a 307 s fake run timed out at 300.00 s with tasks off and succeeded after 310.40 s with tasks on (measured from `tools/call`, across 62 `tasks/get` polls).
+- In `app-server`, interrupting a turn after the first working poll sent `tasks/cancel` and received an acknowledgment, cancelling an unkeyed job while keeping a keyed job recoverable and successful; two `codex exec` `SIGINT` probes sent `tasks/cancel` without waiting for an acknowledgment before exit, and both unkeyed jobs still finished with successful results.
+
+On model-initiated calls, Codex 0.180.0 applies `tool_timeout_sec` per RPC request (`tools/call` and each `tasks/get`) rather than across the entire task; an explicit caller-supplied deadline is a separate case and was not probed.
+This exception applies only to the four paid sync tools when a modern-era client negotiates `io.modelcontextprotocol/tasks` against an `AMICUS_TASKS=1` server; the free job tools (`amicus_job_status`, `amicus_job_result`, `amicus_job_export_diff`) are not task-enabled, so their `wait_seconds` calls remain bounded by Codex's 300 s `tool_timeout_sec` ceiling even with tasks enabled.
+Because `AMICUS_TASKS=0` remains the default, the 300 s ceiling and the `_async` / `idempotency_key` guidance above also still apply to paid sync calls unless the server is started with `AMICUS_TASKS=1`.
 
 ## What was not measured
 

@@ -1,6 +1,6 @@
 # ADR 0004: Async is both durable jobs and the tasks extension
 
-**Status:** Accepted (durable jobs 2026-09-06, M2; `task=True` 2026-09-07, M5; the keyed-task cancel clause amended by ADR 0011).
+**Status:** Accepted (durable jobs 2026-09-06, M2; `task=True` 2026-09-07, M5; the keyed-task cancel clause amended by ADR 0011; host-negotiation note amended 2027-01-02 for Codex CLI 0.180.0, #841).
 
 ## Context
 
@@ -37,4 +37,11 @@ Since [ADR 0020](0020-idempotency-keys-on-the-sync-tools.md) (2026-09-12) the sy
 - Cancel: `tasks/cancel` cancels the coroutine cooperatively and `await_job_result` cancels the job on `CancelledError`; proven end to end in `tests/test_tasks_client.py`.
 - TTL: `ttlMs` is Docket's `execution_ttl` (15 minutes after completion) and `TasksExtension` 4.0.x cannot set it; the job record outlives it for `AMICUS_JOB_TTL`.
 - Redelivery: Docket renews a running task's lease (a 1.2 s run past a 300 ms `redelivery_timeout` executes once); amicus still sets `redelivery_timeout` to the sync deadline plus grace.
-- Hosts: Claude Code 2.1.263 and Codex CLI 0.153.4 negotiate the handshake era (`docs/host-captures/`), so today the extension serves only modern-era clients such as `fastmcp.Client`.
+- Hosts: at M5, Claude Code 2.1.263 and Codex CLI 0.153.4 negotiated the handshake era (`docs/host-captures/`), so the extension served only modern-era clients such as `fastmcp.Client`.
+
+## Host update: Codex CLI 0.180.0 (2027-01-02, #841)
+
+- Codex CLI 0.180.0 negotiates protocol `2026-07-28` and declares `io.modelcontextprotocol/tasks` on `tools/call` (`docs/host-captures/codex/0.180.0/`), making it the first captured host to run paid sync tools as tasks against an `AMICUS_TASKS=1` server.
+- End-to-end captures with a local mock model and the fake Codex backend confirmed task creation, progress display, terminal result delivery, `ok=false` / `isError=true` error propagation, and survival past Codex's 300 s `tool_timeout_sec` on model-initiated calls (`docs/HOST-TOOL-TIMEOUTS.md`).
+- In `app-server`, interrupting a turn with the connection kept open sends `tasks/cancel` and receives an acknowledgment, cancelling an unkeyed job while leaving a keyed job recoverable; in `codex exec`, `SIGINT` can exit before `tasks/cancel` is acknowledged, allowing an unkeyed job to finish.
+- `AMICUS_TASKS=0` remains the default, FastMCP's 5 s `pollIntervalMs` hint stays unchanged (#100), and `execution_ttl` alignment (#460) stays deferred at low priority.
