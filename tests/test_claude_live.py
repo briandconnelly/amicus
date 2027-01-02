@@ -267,7 +267,9 @@ async def test_delegate_in_a_repo_edits_worktree_and_ignores_workspace_hooks_liv
     assert body["ok"] is True, body.get("error", {}).get("code")
     assert body["meta"]["reasoning_effort"] == _LIVE_EFFORT
     assert "--effort" not in body["meta"]["compat_warnings"]
-    assert "m.py" in body["diff"]
+    edited_m = "m.py" in (body.get("diff") or "")
+    assert edited_m
     assert "access" not in (body["meta"].get("backend_details") or {})
     assert not sentinel.exists()
-    assert (tmp_path / "m.py").read_text() == original
+    caller_tree_unchanged = (tmp_path / "m.py").read_text() == original
+    assert caller_tree_unchanged

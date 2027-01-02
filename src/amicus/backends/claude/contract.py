@@ -148,8 +148,8 @@ READ_ONLY_HONESTY = (
     "Read accepts absolute paths outside the workspace. On delegate, amicus passes "
     "--restricted --permission-prompts none --permission-mode acceptEdits with "
     "Read/Grep/Glob/Edit/Write (no shell or network tools), which confines file tools to the "
-    "worktree and denies protected paths (.git, settings) automatically. None of these modes "
-    "is an OS sandbox."
+    "worktree and denies writes to protected paths (.git, settings) automatically. None of "
+    "these modes is an OS sandbox."
 )
 IMPLICIT_CONTEXT_DISCLOSURE = (
     "What the claude CLI auto-loads depends on backend_options.config_mode: on read-only "
