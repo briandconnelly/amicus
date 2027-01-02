@@ -36,3 +36,8 @@ ADR 0021 forbids a repair whose `arguments` are not a complete call, and a corre
 `codex` and `pi` now declare `adversarial_review` in `supported_features`, so `AdversarialBackendId` widens to `BackendId` (`codex`, `claude`, `pi`) and the adversarial review tools reuse `BackendParam` and `ModelParam`.
 The rule of this ADR — that each paid verb publishes the enum of the backends it accepts, profile-independently — is unchanged; only `delegate` remains narrowed (`codex`, `pi`), while `adversarial_review` keeps its defensive `FEATURE_FOR_VERB` check for any future backend that omits it.
 Codex keeps its configured `isolation` precedence (default `inherit`), passes `skip_git_repo_check=True` for `adversarial_review`, and runs read-only; Pi runs in its read-only tool allowlist and falls back to `EmptyDirSite` outside a Git repository with a valid `HEAD` only for text-only critiques (`scope is None` and no `context_paths`).
+
+## Amendment (2027-01-01): delegation on Claude
+
+`claude` now declares `delegate` in `supported_features` (ADR 0061), so `DelegateBackendId` widens to `BackendId` (`codex`, `claude`, `pi`) and all delegate tools reuse `BackendParam`.
+Every paid verb now accepts all three in-tree backends; the rule of this ADR — that each paid verb publishes the enum of the backends it accepts, profile-independently — and the defensive `FEATURE_FOR_VERB` check remain unchanged for any future backend that omits a verb.

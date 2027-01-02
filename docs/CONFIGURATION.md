@@ -211,9 +211,10 @@ Former names, no longer read: `CLAUDE_IN_CODEX_CLAUDE_CONFIG`.
 
 ### `AMICUS_CLAUDE_ACCESS`
 
-Default `backend_options.access`: toolless | readonly.
-Unset, `amicus_review_changes` runs readonly and every other verb runs the declared default, toolless.
-Set to any value, even toolless, that value applies to every verb, including reviews.
+Default `backend_options.access` for read-only verbs: toolless | readonly.
+Unset, `amicus_review_changes` runs readonly and consult/adversarial_review run toolless.
+Set to any value, even toolless, that value applies to every read-only verb.
+Ignored on `amicus_delegate`, which always runs restricted edit-only mode.
 Default: `toolless`.
 Former names, no longer read: `CLAUDE_IN_CODEX_ACCESS`.
 

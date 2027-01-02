@@ -47,6 +47,7 @@ def app(tmp_path, fake_claude, monkeypatch):
         "FAKE_CLAUDE_SLEEP",
         "FAKE_CLAUDE_AUTH_EXIT",
         "FAKE_CLAUDE_HELP_OMIT",
+        "FAKE_CLAUDE_WRITE_FILE",
     ):
         monkeypatch.delenv(key, raising=False)
     monkeypatch.setattr(lifecycle, "SYNC_POLL_INTERVAL_S", 0.02)
@@ -433,6 +434,7 @@ async def test_configured_defaults_discovery_and_tool_execution(
             "consult": configured,
             "review_changes": configured,
             "adversarial_review": expected_critic,
+            "delegate": configured,
         }
     assert consult["ok"] and critic["ok"]
     assert consult["meta"]["backend_details"]["config_mode"] == configured
@@ -592,7 +594,7 @@ async def test_discovery_reads_the_fake(app, monkeypatch):
     assert entry["status"]["authenticated"] is True
     assert entry["status"]["version"] == "2.1.263 (Claude Code)"
     assert entry["status"]["warnings"] == []
-    assert set(entry["features"]) == {"adversarial_review", "usage_accounting"}
+    assert set(entry["features"]) == {"adversarial_review", "delegate", "usage_accounting"}
     assert entry["effects"]["paid_calls_destructive"] is True
     by_name = {o["name"]: o for o in entry["options"]}
     assert by_name["config_mode"]["allowed_values"] == ["inherit", "scoped", "safe", "bare"]
@@ -614,16 +616,21 @@ async def test_discovery_reads_the_fake(app, monkeypatch):
     assert any("--safe-mode" in w for w in status["warnings"])
 
 
-async def test_delegate_rejects_claude_at_the_boundary_and_never_spawns(app, tmp_path, repo):
+async def test_delegate_rejects_access_option_at_the_boundary_and_never_spawns(app, tmp_path, repo):
     async with Client(app) as c:
         res = await c.call_tool(
             "amicus_delegate",
-            {"backend": "claude", "task": "t", "workspace_root": str(repo)},
+            {
+                "backend": "claude",
+                "task": "t",
+                "workspace_root": str(repo),
+                "backend_options": {"access": "readonly"},
+            },
             raise_on_error=False,
         )
     err = res.structured_content["error"]
     assert err["code"] == "invalid_arguments"
-    assert err["details"]["allowed_values"] == ["codex", "pi"]
+    assert err["details"]["field"] == "backend_options.access"
     assert _runs(tmp_path) == []
 
 
@@ -705,3 +712,140 @@ async def test_an_envelope_cut_by_the_capture_is_answer_unavailable_not_invalid_
     assert err["details"]["reason"] == "stream_truncated"
     # Control: an envelope under the cap is delivered.
     assert (await consult("a short answer"))["ok"] is True
+
+
+async def test_delegate_end_to_end_captures_diff_and_uses_restricted_edit_only(
+    app, tmp_path, repo, monkeypatch
+):
+    original = (repo / "a.py").read_text()
+    monkeypatch.setenv("FAKE_CLAUDE_WRITE_FILE", "a.py:x = 99\n")
+    monkeypatch.setenv("FAKE_CLAUDE_ANSWER", "Updated a.py to set x = 99.")
+    async with Client(app) as c:
+        res = await c.call_tool(
+            "amicus_delegate",
+            {
+                "backend": "claude",
+                "task": "Change x to 99 in a.py.",
+                "workspace_root": str(repo),
+            },
+        )
+    body = res.structured_content
+    assert body["ok"] is True
+    assert "+x = 99" in body["diff"]
+    assert (repo / "a.py").read_text() == original
+    assert "access" not in body["meta"]["backend_details"]
+    assert body["meta"]["backend_details"]["config_mode"] == "inherit"
+    [run] = _runs(tmp_path)
+    argv = run["argv"]
+    assert "--restricted" in argv
+    assert argv[argv.index("--permission-prompts") + 1] == "none"
+    assert argv[argv.index("--permission-mode") + 1] == "acceptEdits"
+    assert argv[argv.index("--tools") + 1] == "Read,Grep,Glob,Edit,Write"
+    assert argv[argv.index("--append-system-prompt") + 1] == adversarial.DELEGATE_GUARDRAILS
+    assert "Change x to 99" not in " ".join(argv)
+    assert "Change x to 99 in a.py." in (tmp_path / "prompt.txt").read_text()
+
+
+@pytest.mark.parametrize("exit_code", [0, 1])
+async def test_delegate_partial_diff_captured_on_native_budget_exceeded(
+    app, tmp_path, repo, monkeypatch, exit_code
+):
+    monkeypatch.setenv("FAKE_CLAUDE_WRITE_FILE", "a.py:x = 42\n")
+    monkeypatch.setenv("FAKE_CLAUDE_EXIT", str(exit_code))
+    monkeypatch.setenv(
+        "FAKE_CLAUDE_STDOUT",
+        json.dumps(
+            {
+                "type": "result",
+                "subtype": "error_max_budget_usd",
+                "is_error": True,
+                "result": "",
+                "session_id": "sess-budget",
+                "total_cost_usd": 0.02,
+            }
+        ),
+    )
+    async with Client(app) as c:
+        res = await c.call_tool(
+            "amicus_delegate",
+            {
+                "backend": "claude",
+                "task": "Update a.py.",
+                "workspace_root": str(repo),
+            },
+            raise_on_error=False,
+        )
+    assert res.is_error
+    body = res.structured_content
+    assert body["error"]["code"] == "budget_exceeded"
+    assert body["partial"] is not None
+    assert "+x = 42" in body["partial"]["diff"]
+
+
+async def test_delegate_surfaces_partial_permission_denials_warning(
+    app, tmp_path, repo, monkeypatch
+):
+    monkeypatch.setenv("FAKE_CLAUDE_WRITE_FILE", "a.py:x = 7\n")
+    monkeypatch.setenv(
+        "FAKE_CLAUDE_STDOUT",
+        json.dumps(
+            {
+                "type": "result",
+                "subtype": "success",
+                "is_error": False,
+                "result": "Edited a.py; out-of-tree write denied.",
+                "session_id": "sess-denied",
+                "total_cost_usd": 0.01,
+                "permission_denials": [
+                    {"tool_name": "Write", "tool_input": {"file_path": "/outside/secret.txt"}}
+                ],
+            }
+        ),
+    )
+    async with Client(app) as c:
+        res = await c.call_tool(
+            "amicus_delegate",
+            {
+                "backend": "claude",
+                "task": "Update a.py.",
+                "workspace_root": str(repo),
+            },
+        )
+    body = res.structured_content
+    assert body["ok"] is True
+    assert "+x = 7" in body["diff"]
+    warnings = body["meta"]["security_warnings"]
+    assert any("1 permission denial(s)" in w and "Write" in w for w in warnings)
+    assert all("/outside/secret.txt" not in w for w in warnings)
+
+
+async def test_delegate_dry_run_and_bare_key_refusal(app, tmp_path, repo, monkeypatch):
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    async with Client(app) as c:
+        preview = (
+            await c.call_tool(
+                "amicus_delegate_dry_run",
+                {
+                    "backend": "claude",
+                    "task": "Update a.py.",
+                    "workspace_root": str(repo),
+                },
+            )
+        ).structured_content
+        refused = await c.call_tool(
+            "amicus_delegate_dry_run",
+            {
+                "backend": "claude",
+                "task": "Update a.py.",
+                "workspace_root": str(repo),
+                "backend_options": {"config_mode": "bare"},
+            },
+            raise_on_error=False,
+        )
+    assert preview["ok"] is True
+    assert preview["backend"] == "claude"
+    assert "access" not in preview["backend_options"]
+    assert preview["backend_options"]["config_mode"] == "inherit"
+    assert refused.is_error
+    assert refused.structured_content["error"]["code"] == "api_key_missing"
+    assert _runs(tmp_path) == []

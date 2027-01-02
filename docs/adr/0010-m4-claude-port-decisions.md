@@ -37,3 +37,8 @@ The maintainer approved decisions 1–4 in the M4 planning session.
 - A Claude release that changes a flag shows up as `cli_contract_changed` at run time and as a failed evidence test once the new help is captured under `docs/claude-help/<version>/`.
 - A stored M3-era job result is delivered as `job_result_incompatible` after this upgrade (`RESULT_FORMAT` 1 → 2); no released amicus wrote one.
 - Claude enabled ⇒ every paid tool advertises `destructiveHint: true` (ADR 0001); the codex-kimi profile keeps `false`.
+
+## Amendment (2027-01-01): delegation on Claude
+
+Claude now declares `delegate` in `supported_features` using restricted edit-only mode (`--restricted --permission-prompts none --permission-mode acceptEdits`), as recorded in [ADR 0061](0061-claude-delegation-uses-restricted-edit-only-mode.md).
+Read-only verbs keep the M4 `access` and `CRITIC_GUARDRAILS` behavior unchanged; `delegate` uses `DELEGATE_GUARDRAILS` on `--append-system-prompt` and rejects `backend_options.access` pre-spend.

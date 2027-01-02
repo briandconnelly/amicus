@@ -34,7 +34,7 @@ The order of work. The rules named beside each step are authoritative; this list
 | One answer, design critique, or second opinion (including on a diff you paste inline) | `amicus_consult` | [active workflows](references/active-workflows.md) |
 | Review changes already represented in git | `amicus_review_changes` | [active workflows](references/active-workflows.md) |
 | A fixed adversarial critic attacking a plan, claim, or decision before you commit to it | `amicus_adversarial_review` | [active workflows](references/active-workflows.md) |
-| A self-contained coding task implemented in a throwaway worktree, returned as a diff (`codex` or `pi` only) | `amicus_delegate` | [active workflows](references/active-workflows.md), [reviewing a returned diff](references/reviewing-a-returned-diff.md) |
+| A self-contained coding task implemented in a throwaway worktree, returned as a diff | `amicus_delegate` | [active workflows](references/active-workflows.md), [reviewing a returned diff](references/reviewing-a-returned-diff.md) |
 | Any of the above when the work can exceed the sync deadline | the matching `_async` tool | that route's references, and [sync vs async](references/sync-vs-async.md) |
 | Which backend to pick, and what evidence it can actually inspect | `amicus_backends` (free) | [choosing a backend](references/choosing-a-backend.md) |
 | You and one backend attempt the same problem independently, then you synthesize (or design independent tests from requirements) | independent attempt | [independent attempt](references/independent-attempt.md) |
@@ -105,8 +105,8 @@ This is the one statement of the routing procedure;
   (the `provider/id` prefix, which may be a router) and its containment (pi has no OS sandbox,
   and a pi delegate no network block), and proceed only when the user chooses it.
 - **Route only to a harness that supports the verb.** When none does — a delegate when
-  neither `codex` nor `pi` is ready — report that no eligible route exists; changing the verb
-  is a separate choice for the user.
+  no enabled backend with `delegate` is ready — report that no eligible route exists; changing
+  the verb is a separate choice for the user.
 - **For a request naming neither harness nor model, take the only eligible route, or, of
   several, the first in the order [choosing a backend](references/choosing-a-backend.md) →
   Rules gives, and say which step, or that it was the only one, chose it.** Consent and the ask-once rule still apply.

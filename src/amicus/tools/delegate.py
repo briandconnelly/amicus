@@ -9,7 +9,7 @@ from fastmcp import Context
 from amicus.jobs import lifecycle, lookup
 from amicus.schemas.params import (
     BackendOptionsParam,
-    DelegateBackendParam,
+    BackendParam,
     DelegateDetailParam,
     IdempotencyKeyParam,
     ModelParam,
@@ -33,7 +33,10 @@ if TYPE_CHECKING:  # pragma: no cover
 # One egress statement and one feature gate for the pair: a host may show the twin's
 # description alone, so "Same egress and feature gate." disclosed nothing there. A delegate
 # backend always reads: the worktree is what it works on.
-_FEATURE_GATE = "codex, pi (feature delegate); pi has no OS sandbox or network block."
+_FEATURE_GATE = (
+    "codex, claude, pi (feature delegate); claude runs edit-only (--restricted, no shell); "
+    "pi has no OS sandbox or network block."
+)
 _EGRESS = (
     "Egress: sends task raw to the backend's provider, and the backend reads the worktree "
     "and can read files beyond it, unredacted; a backend sandbox may also write the OS temp "
@@ -99,7 +102,7 @@ def register(
     )
     @guard("amicus_delegate")
     async def amicus_delegate(
-        backend: DelegateBackendParam,
+        backend: BackendParam,
         task: TaskParam,
         ctx: Context | None = None,
         workspace_root: WorkspaceRootParam = None,
@@ -154,7 +157,7 @@ def register(
     )
     @guard("amicus_delegate_async")
     async def amicus_delegate_async(
-        backend: DelegateBackendParam,
+        backend: BackendParam,
         task: TaskParam,
         ctx: Context | None = None,
         workspace_root: WorkspaceRootParam = None,

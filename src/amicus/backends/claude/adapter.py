@@ -36,6 +36,26 @@ _INSTRUCTION_KINDS = frozenset({"consult", "review_changes"})
 PERMISSION_DENIED_NO_ANSWER_DETAIL = (
     "claude was denied the tools it requested and produced no answer."
 )
+DELEGATE_PERMISSION_DENIED_NO_ANSWER_DETAIL = (
+    "claude was denied tools in restricted edit-only mode and produced no answer."
+)
+
+
+def _delegate_denial_warning(denials: list[dict[str, object]]) -> str:
+    """Sanitized summary of permission denials during an otherwise successful delegate:
+    counts and tool names only, never raw paths or tool inputs."""
+    tools = sorted(
+        {
+            name
+            for entry in denials
+            if isinstance(name := entry.get("tool_name"), str) and name.isidentifier()
+        }
+    )
+    tool_clause = f" (tools: {', '.join(tools)})" if tools else ""
+    return (
+        f"claude delegate had {len(denials)} permission denial(s) under restricted edit-only "
+        f"mode{tool_clause}; edits may be incomplete."
+    )
 
 
 class ClaudeBackend:
@@ -116,7 +136,14 @@ class ClaudeBackend:
                 f"config_mode must be one of {', '.join(contract.CONFIG_MODES)}.",
                 "backend_options.config_mode",
             )
-        if self._access(request) not in contract.ACCESS_MODES:
+        if request.kind == "delegate":
+            if request.access is not None:
+                return self._invalid(
+                    "access applies only to read-only verbs; delegate uses fixed restricted "
+                    "edit-only mode.",
+                    "backend_options.access",
+                )
+        elif self._access(request) not in contract.ACCESS_MODES:
             return self._invalid(
                 f"access must be one of {', '.join(contract.ACCESS_MODES)}.",
                 "backend_options.access",
@@ -184,20 +211,24 @@ class ClaudeBackend:
         if request.schema is not None:
             prompt_text += schema_instruction(request.schema)
         mode = self._config_mode(request)
+        is_delegate = request.kind == "delegate"
+        if is_delegate:
+            system_prompt = adversarial.DELEGATE_GUARDRAILS
+        elif request.kind in adversarial.SCHEMA_GUARDED_VERBS and request.schema is not None:
+            system_prompt = adversarial.CRITIC_GUARDRAILS + adversarial.OUTPUT_GUARDRAILS
+        else:
+            system_prompt = adversarial.CRITIC_GUARDRAILS
         cmd, dropped = cli.build_command(
             claude_bin=resolved_bin,
             config_mode=mode,
-            access=self._access(request),
-            system_prompt=(
-                adversarial.CRITIC_GUARDRAILS + adversarial.OUTPUT_GUARDRAILS
-                if request.kind in adversarial.SCHEMA_GUARDED_VERBS and request.schema is not None
-                else adversarial.CRITIC_GUARDRAILS
-            ),
+            access=None if is_delegate else self._access(request),
+            system_prompt=system_prompt,
             max_budget_usd=self._budget(request),
             effort=self._effort(request),
             model=self._model(request),
             flag_support=self._help_probe.flag_support(),
             require_model_flag=request.require_model_flag,
+            delegate=is_delegate,
         )
         yield PreparedRun(
             argv=tuple(cmd),
@@ -215,14 +246,21 @@ class ClaudeBackend:
         env = parsed or {}
         answer = normalize.extract_answer(env)
         structured = normalize.parse_structured(answer) if request.schema is not None else None
+        warnings: list[str] = []
+        if request.kind == "delegate":
+            denials = normalize.extract_denials(env)
+            if denials:
+                warnings.append(_delegate_denial_warning(denials))
+        else:
+            warnings.extend(
+                claude_config.hook_security_warnings(request.cwd, self._config_mode(request))
+            )
         return ExecResult(
             answer=answer,
             structured=structured,
             usage=normalize.extract_usage(env),
             session_id=normalize.extract_session_id(env),
-            warnings=tuple(
-                claude_config.hook_security_warnings(request.cwd, self._config_mode(request))
-            ),
+            warnings=tuple(warnings),
             # Stdout is one JSON document, so a capture that lost any of it leaves nothing
             # that parses; an envelope that did parse was captured whole (#198).
             answer_loss=None
@@ -240,14 +278,28 @@ class ClaudeBackend:
         env = normalize.parse_envelope(run.stdout)
         if env is None:
             return ClassifiedFailure(code="invalid_json", detail=cli.INVALID_JSON_DETAIL)
+        is_delegate = request.kind == "delegate"
         if normalize.is_failure_envelope(env):
             return cli.classify_envelope(
                 env,
                 stderr=run.stderr,
                 config_mode=self._config_mode(request),
                 sanitize=self._sanitizer(request),
+                delegate=is_delegate,
             )
         if not normalize.extract_answer(env).strip() and normalize.extract_denials(env):
+            if is_delegate:
+                return ClassifiedFailure(
+                    code="claude_permission_error",
+                    detail=DELEGATE_PERMISSION_DENIED_NO_ANSWER_DETAIL,
+                    retryable=False,
+                    repair=RepairHint(
+                        next_step="correct_arguments",
+                        tool=None,
+                        alternative=cli.DELEGATE_PERMISSION_REPAIR,
+                    ),
+                    usage=normalize.extract_usage(env),
+                )
             return ClassifiedFailure(
                 code="claude_permission_error",
                 detail=PERMISSION_DENIED_NO_ANSWER_DETAIL,
@@ -262,7 +314,10 @@ class ClaudeBackend:
 
     def classify_failure(self, outcome: RunOutcome, request: RunRequest) -> ClassifiedFailure:
         return cli.classify_failure(
-            outcome.run, config_mode=self._config_mode(request), sanitize=self._sanitizer(request)
+            outcome.run,
+            config_mode=self._config_mode(request),
+            sanitize=self._sanitizer(request),
+            delegate=request.kind == "delegate",
         )
 
     def list_models(self) -> tuple[str, ...]:

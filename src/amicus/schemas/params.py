@@ -12,7 +12,7 @@ from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from amicus.schemas.codes import BackendId, DelegateBackendId
+from amicus.schemas.codes import BackendId
 from amicus.schemas.options import BackendOptions
 from amicus.schemas.results import CapabilitiesDetail, Detail, JobState, ReviewScope, Untracked
 
@@ -341,9 +341,11 @@ PARAMETER_CONTRACTS: dict[str, ParamContract] = {
             "config the run inherits). Claude adversarial_review defaults to safe (bare when "
             "AMICUS_CLAUDE_CONFIG_MODE=bare); other verbs use the configured default. Explicit "
             "config_mode overrides are honored. Discovery reports default_by_verb when verbs "
-            "differ, with default null. access — claude: toolless|readonly; review_changes "
-            "defaults to readonly and other verbs to toolless unless AMICUS_CLAUDE_ACCESS is "
-            "set, which then applies to every verb. max_budget_usd "
+            "differ, with default null. access — claude read-only verbs only: "
+            "toolless|readonly; review_changes defaults to readonly and consult/"
+            "adversarial_review to toolless unless AMICUS_CLAUDE_ACCESS is set, which then "
+            "applies to every read-only verb; rejected on delegate, which runs fixed "
+            "restricted edit-only mode. max_budget_usd "
             "— claude, pi: per-call stop threshold in USD, 0.01–5.00, checked only between "  # noqa: RUF001
             "model calls, so the cost can exceed it by one call (pi: or one compaction). "
             "claude enforces it itself and defaults to AMICUS_CLAUDE_MAX_BUDGET_USD (1.00); "
@@ -514,10 +516,7 @@ OptionalBackendParam = Annotated[
     BackendId | None,
     Field(description=("Restrict to one harness: codex | claude | pi. Omit for all.")),
 ]
-DelegateBackendParam = Annotated[
-    DelegateBackendId,
-    Field(description=("Harness to run: codex | pi (claude has no delegate). Required.")),
-]
+DelegateBackendParam = BackendParam
 QuestionParam = Annotated[
     str,
     Field(description="The question or ad-hoc diff to consult on. Must not be blank."),

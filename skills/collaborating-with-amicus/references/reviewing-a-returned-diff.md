@@ -3,7 +3,7 @@
 `amicus_delegate` and `amicus_delegate_async` implement a task in a throwaway git worktree seeded
 from the current branch's tracked state (`HEAD` plus replayable uncommitted tracked changes;
 untracked files are never copied) and return the resulting `diff`. Delegation is available for
-`codex`, `pi`; Claude stays review-only.
+`codex`, `claude` (restricted edit-only, no shell), and `pi`.
 
 ## Rules
 
@@ -58,12 +58,12 @@ follow that the run changed nothing anywhere. What the run itself could do depen
 backend, and the delegate tool description discloses that writes may land in temporary roots
 outside the returned diff.
 
-| | `codex` | `pi` |
-| --- | --- | --- |
-| OS sandbox | yes — codex's `workspace-write` | **none** |
-| Network egress during the run | **blocked** — amicus pins `sandbox_workspace_write.network_access=false` | **not blocked** |
-| Writes bounded to the worktree | no — the sandbox also permits the OS temp roots (`/tmp`, `$TMPDIR`) | no — the worktree sets pi's working directory, not its reach, and a shell command pi starts can outlive the run (below) |
-| Approvals | **none granted** — amicus pins `approval_policy=never`, so a command that needs approval is declined; on codex 0.170+ amicus refuses the run pre-spend when an administrator's managed requirements disallow `never` (codex 0.152–0.169 is not checked) | none |
+| | `codex` | `claude` | `pi` |
+| --- | --- | --- | --- |
+| OS sandbox | yes — codex's `workspace-write` | **none** (`--restricted` edit-only, no shell) | **none** |
+| Network egress | **blocked** (`network_access=false`) | **no web/shell tools** (`--restricted`, `--strict-mcp-config`) | **not blocked** |
+| Writes bounded to worktree | no — also permits `/tmp`, `$TMPDIR` | file tools confined to worktree; `.git`/settings denied; managed hooks still apply | no — worktree sets cwd, not reach; shell commands can outlive the run |
+| Approvals | **none** (`approval_policy=never`; 0.170+ refuses managed overrides pre-spend; 0.152–0.169 unchecked) | **none** (`--permission-prompts none`, `acceptEdits`; denials on `meta.security_warnings`) | none |
 
 **So an inference from blocked egress holds for `codex` only, and only for operations that
 actually reach a network service** — a push or fetch against a remote host, an install from a

@@ -10,7 +10,7 @@ joins this catalog when its backend is ported, as a deliberate fingerprint bump.
 
 from __future__ import annotations
 
-from typing import Literal, get_args
+from typing import Literal
 
 from amicus.sdk.conventions import envelope as _pe
 
@@ -24,12 +24,12 @@ Verb = Literal["consult", "review_changes", "adversarial_review", "delegate"]
 # is exactly this set, so a schema-driven caller is never offered a backend the verb
 # rejects. `tools.discovery.TOOL_DETAILS[...]["backends"]` reads these; a test keeps them
 # equal to the published enums.
-DelegateBackendId = Literal["codex", "pi"]
+DelegateBackendId = BackendId
 AdversarialBackendId = BackendId
 VERB_BACKENDS: dict[str, tuple[str, ...]] = {
     "consult": BACKEND_IDS,
     "review_changes": BACKEND_IDS,
-    "delegate": get_args(DelegateBackendId),
+    "delegate": BACKEND_IDS,
     "adversarial_review": BACKEND_IDS,
 }
 

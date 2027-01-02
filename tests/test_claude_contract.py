@@ -26,8 +26,8 @@ def test_contract_is_derived_from_the_constants_and_self_consistent():
     assert c.isolation_policy is IsolationPolicy.TOOL_ALLOWLIST and not c.needs_orphan_sweep
     assert c.effort_silently_ignored_upstream and c.effort_validation == "enumerated"
     assert c.structured_output == "prompt_append" and c.model_catalog.strategy == "static"
-    assert c.supported_features == {"adversarial_review", "usage_accounting"}
-    assert "delegate" not in c.supported_features
+    assert c.supported_features == {"adversarial_review", "delegate", "usage_accounting"}
+    assert "delegate" in c.supported_features
     assert c.readonly_honesty_statement == contract.READ_ONLY_HONESTY
     assert c.implicit_context_disclosure == contract.IMPLICIT_CONTEXT_DISCLOSURE
     assert conformance.check_contract(c) == []
@@ -206,4 +206,7 @@ def test_implicit_context_names_the_managed_residue_of_safe_and_bare():
     text = contract.IMPLICIT_CONTEXT_DISCLOSURE
     assert "loads nothing" not in text
     assert "admin-managed (policy) settings still apply" in text
-    assert "In every mode, safe and bare included, the hooks of the organization's managed" in text
+    assert (
+        "In every mode, safe, bare and --restricted included, the hooks of the organization's "
+        "managed"
+    ) in text

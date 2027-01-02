@@ -462,9 +462,9 @@ def _capture_delegate_diff(site: Any, meta: Meta) -> Capture | None:
 def _with_partial(
     envelope: dict[str, Any], spec: RunSpec, site: Any, *, stopped: bool
 ) -> dict[str, Any]:
-    """A delegate's failure after amicus stopped its backend (a timeout, #508, or a spend
-    stop, #454), with the worktree's diff attached as `partial` when it can be captured. A
-    capture failure never replaces the failure it would accompany."""
+    """A delegate's failure after a timeout (#508) or a spend stop (#454, including a
+    backend's native `budget_exceeded` stop), with the worktree's diff attached as `partial`
+    when it can be captured. A capture failure never replaces the failure it would accompany."""
     if spec.kind != "delegate" or not stopped:
         return envelope
     baseline = site.baseline
@@ -595,7 +595,9 @@ async def run_request(
                     ),
                     spec,
                     site,
-                    stopped=run.timed_out or run.stop_reason is not None,
+                    stopped=(
+                        run.timed_out or run.stop_reason is not None or code == "budget_exceeded"
+                    ),
                 )
             captured = _capture_delegate_diff(site, meta) if spec.kind == "delegate" else None
             aliases = site.aliases

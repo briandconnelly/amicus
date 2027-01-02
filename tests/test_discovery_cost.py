@@ -37,10 +37,10 @@ from tests.conftest import spawned_server_env
 from amicus import manifest
 
 MEASURED: dict[str, int] = {
-    "all": 138821,
-    "codex": 138829,
-    "codex-pi": 138821,
-    "claude": 138821,
+    "all": 139341,
+    "codex": 139349,
+    "codex-pi": 139341,
+    "claude": 139341,
 }
 # The budget is a literal, not MEASURED rounded up to the next kilobyte as it was until
 # 2026-09-14. The rounding left up to 1 KB of growth per bucket that no PR had to own, and
@@ -50,10 +50,10 @@ MEASURED: dict[str, int] = {
 # Any growth now fails until a PR raises BUDGET and says why; a shrink passes and shows as
 # drift against MEASURED. Raising one means re-measuring and moving both.
 BUDGET: dict[str, int] = {
-    "all": 138821,
-    "codex": 138829,
-    "codex-pi": 138821,
-    "claude": 138821,
+    "all": 139341,
+    "codex": 139349,
+    "codex-pi": 139341,
+    "claude": 139341,
 }
 
 

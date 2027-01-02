@@ -120,7 +120,7 @@ def resolve_paid_call(
 ) -> tuple[BackendPlugin, dict[str, Any]] | dict[str, Any]:
     """The plugin and resolved options for a paid call, or a ready error envelope."""
     meta = base_meta(backend=backend)
-    violations = option_violations(backend, backend_options)
+    violations = option_violations(backend, backend_options, verb=verb)
     if violations:
         first = violations[0]
         return error_envelope(

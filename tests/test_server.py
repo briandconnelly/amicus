@@ -81,7 +81,7 @@ def test_summary_is_scope_then_rules_then_reference():
         "(amicus_consult)",
         "(amicus_review_changes)",
         "(amicus_adversarial_review)",
-        "(amicus_delegate, codex or pi)",
+        "(amicus_delegate)",
     ):
         assert verb in scope.split(". ")[0], verb
     assert "read-only" not in scope.lower()

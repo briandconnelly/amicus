@@ -56,6 +56,11 @@ PERMISSION_REPAIR = (
     "(the default for amicus_review_changes unless AMICUS_CLAUDE_ACCESS is set); a denied tool "
     "is never granted by amicus."
 )
+DELEGATE_PERMISSION_REPAIR = (
+    "amicus_delegate runs claude in fixed restricted edit-only mode (Read/Grep/Glob/Edit/Write "
+    "confined to the worktree; no shell, network, out-of-tree, or protected-path writes). "
+    "Narrow the task to in-worktree file edits, or use codex or pi if shell commands are needed."
+)
 SPEND_EXHAUSTED_REASON = "the API account's spend cap is reached"
 SPEND_EXHAUSTED_REPAIR = (
     "The Anthropic API refused the call because the account's spend cap is reached. It "
@@ -124,6 +129,22 @@ def access_flags(access: str) -> list[str]:
     raise ValueError(f"unsupported access: {access}")
 
 
+def delegate_flags() -> list[str]:
+    """Fixed restricted edit-only posture for `amicus_delegate`: confines file tools to the
+    worktree, auto-denies anything that would prompt, and removes shell/network tools."""
+    return [
+        contract.RESTRICTED_FLAG,
+        contract.PERMISSION_PROMPTS_FLAG,
+        contract.DELEGATE_PERMISSION_PROMPTS,
+        contract.PERMISSION_MODE_FLAG,
+        contract.DELEGATE_PERMISSION_MODE,
+        contract.TOOLS_FLAG,
+        contract.DELEGATE_TOOLS,
+        contract.DISALLOWED_TOOLS_FLAG,
+        contract.DELEGATE_DISALLOWED_TOOLS,
+    ]
+
+
 def _gate_optional(
     tokens: list[str], fs: FlagSupport, keep: frozenset[str] = frozenset()
 ) -> tuple[list[str], list[str]]:
@@ -154,19 +175,25 @@ def build_command(
     *,
     claude_bin: str,
     config_mode: str,
-    access: str,
+    access: str | None = None,
     system_prompt: str,
     max_budget_usd: float,
     effort: str | None,
     model: str | None,
     flag_support: FlagSupport,
     require_model_flag: bool = False,
+    delegate: bool = False,
 ) -> tuple[list[str], list[str]]:
     """The `claude -p --output-format json` invocation. Returns (argv, dropped_help_gated_flags).
     The prompt is NOT here: the runner streams it over stdin."""
     tokens = [claude_bin, *contract.CORE_INVOCATION, contract.NO_CHROME_FLAG]
     tokens += config_mode_flags(config_mode)
-    tokens += access_flags(access)
+    if delegate:
+        tokens += delegate_flags()
+    else:
+        if access is None:
+            raise ValueError("access is required when delegate is False")
+        tokens += access_flags(access)
     tokens += [contract.APPEND_SYSTEM_PROMPT_FLAG, system_prompt]
     tokens += [contract.MAX_BUDGET_FLAG, f"{max_budget_usd}"]
     if effort:
@@ -292,6 +319,7 @@ def classify_envelope(
     stderr: str,
     config_mode: str | None,
     sanitize: Callable[[str], str] | None,
+    delegate: bool = False,
 ) -> ClassifiedFailure:
     """A zero-exit (or any-exit) FAILURE envelope into the shared taxonomy, in the sibling's
     order: logged out → invalid key → auth-ish → budget → permission → a spent API spend cap
@@ -334,6 +362,14 @@ def classify_envelope(
             usage=usage,
         )
     if contract.is_permission_denied(structured):
+        if delegate:
+            return ClassifiedFailure(
+                code="claude_permission_error",
+                detail="claude was denied a requested permission in restricted edit-only mode.",
+                retryable=False,
+                repair=_hint("correct_arguments", DELEGATE_PERMISSION_REPAIR),
+                usage=usage,
+            )
         return ClassifiedFailure(
             code="claude_permission_error",
             detail="claude was denied a requested permission.",
@@ -367,7 +403,11 @@ def classify_envelope(
 
 
 def classify_failure(
-    run: CommandRun, *, config_mode: str | None, sanitize: Callable[[str], str] | None
+    run: CommandRun,
+    *,
+    config_mode: str | None,
+    sanitize: Callable[[str], str] | None,
+    delegate: bool = False,
 ) -> ClassifiedFailure:
     """Map a non-success process into the shared taxonomy: binary missing → timeout → a
     failure envelope on stdout (whatever the exit code) → the stderr/stdout blob: logged out →
@@ -382,7 +422,13 @@ def classify_failure(
         return ClassifiedFailure(code="timeout", detail=TIMEOUT_DETAIL, retryable=False)
     env = normalize.parse_envelope(run.stdout)
     if env is not None and normalize.is_failure_envelope(env):
-        return classify_envelope(env, stderr=run.stderr, config_mode=config_mode, sanitize=sanitize)
+        return classify_envelope(
+            env,
+            stderr=run.stderr,
+            config_mode=config_mode,
+            sanitize=sanitize,
+            delegate=delegate,
+        )
     safe_stderr = _clean(run.stderr, sanitize)
     extra = _clean(normalize.extract_answer(env), sanitize) if env is not None else ""
     blob = f"{extra}\n{run.stdout if env is None else ''}\n{safe_stderr}"
