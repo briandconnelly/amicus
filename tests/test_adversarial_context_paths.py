@@ -214,6 +214,7 @@ async def test_a_pack_over_the_cap_is_refused_before_any_spend_sync_and_async(
         error = res.structured_content["error"]
         assert error["code"] == "input_too_large" and error["details"]["field"] == "context_paths"
         assert error["limit_bytes"] == 1000 and error["actual_bytes"] > 1000
+        assert "amicus_adversarial_review_dry_run" in json.dumps(error)
         assert "amicus_consult_dry_run" not in json.dumps(error)
     assert not _model_ran(tmp_path)
 

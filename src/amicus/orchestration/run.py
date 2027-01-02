@@ -282,12 +282,21 @@ def _stamp_spawn(
         )
 
 
-def _compose(
-    spec: RunSpec, meta: Meta, plugin: BackendPlugin
-) -> tuple[str, dict[str, Any] | None, Coverage] | dict[str, Any]:
-    """Gather (when the kind attaches a diff) and frame. Returns (prompt, schema, coverage),
-    or a ready envelope when gathering ended the run before any spend. Only the review
-    kinds read the coverage; consult and delegate get an unused `complete` one."""
+@dataclasses.dataclass(frozen=True)
+class ComposedRun:
+    """Gathered attachments and framed prompt/schema shared by paid runs and dry-run previews."""
+
+    prompt: str
+    schema: dict[str, Any] | None
+    coverage: Coverage
+    diff: DiffResult | None
+    packed: DiffResult | None
+
+
+def compose(spec: RunSpec, meta: Meta, plugin: BackendPlugin) -> ComposedRun | dict[str, Any]:
+    """Gather (when the kind attaches a diff or packed files) and frame. Returns a
+    `ComposedRun`, or a ready envelope when gathering ended the run before any spend. Only
+    the review kinds read the coverage; consult and delegate get an unused `complete` one."""
     diff: DiffResult | None = None
     attaches_diff = spec.kind == "review_changes" or (
         spec.kind == "adversarial_review" and spec.scope is not None
@@ -316,7 +325,22 @@ def _compose(
         plugin,
         files_text=packed.text if packed is not None else None,
     )
-    return prompt, schema, coverage
+    return ComposedRun(
+        prompt=prompt,
+        schema=schema,
+        coverage=coverage,
+        diff=diff,
+        packed=packed,
+    )
+
+
+def _compose(
+    spec: RunSpec, meta: Meta, plugin: BackendPlugin
+) -> tuple[str, dict[str, Any] | None, Coverage] | dict[str, Any]:
+    composed = compose(spec, meta, plugin)
+    if isinstance(composed, dict):
+        return composed
+    return composed.prompt, composed.schema, composed.coverage
 
 
 def packs_files(spec: RunSpec) -> bool:

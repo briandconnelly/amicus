@@ -20,6 +20,14 @@ per-change, as its own lead says.
 
 ## [Unreleased]
 
+### Added
+
+- **Surface** (`amicus/0.1/schema-115`): `amicus_adversarial_review_dry_run` previews an
+  `amicus_adversarial_review` call without spending — reporting prompt size, optional diff
+  scope and `coverage`, optional packed `context_paths` size and redaction, resolved options,
+  and pre-spend backend validation (ADR 0062). Over-cap adversarial `context_paths` refusals
+  now point callers to `amicus_adversarial_review_dry_run`.
+
 ### Changed
 
 - **Surface** (`amicus/0.1/schema-114`): `amicus_delegate`, `amicus_delegate_async`, and

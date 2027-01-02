@@ -550,6 +550,51 @@ class DelegateDryRunResult(SuccessBase):
     warnings: list[str] = Field(default_factory=list)
 
 
+_ADVERSARIAL_CONTEXT_BYTES_DESC = (
+    "Redacted UTF-8 bytes of the packed context_paths files, the figure the pack cap is "
+    "checked against; null when no files were packed (including an empty-scope short circuit)."
+)
+_ADVERSARIAL_MAX_INPUT_BYTES_DESC = (
+    "The paid call's byte cap, applied independently to caller text, an attached diff "
+    "(truncated past it), and packed context_paths (rejected past it, never cut)."
+)
+_ADVERSARIAL_CONTEXT_SUMMARY_DESC = (
+    "Diff summary when scope is attached, else the files context_paths matched and their "
+    "lines (withheld files included); null with neither."
+)
+publish.KEPT_DESCRIPTIONS.update(
+    {
+        _ADVERSARIAL_CONTEXT_BYTES_DESC,
+        _ADVERSARIAL_MAX_INPUT_BYTES_DESC,
+        _ADVERSARIAL_CONTEXT_SUMMARY_DESC,
+    }
+)
+
+
+class AdversarialDryRunResult(SuccessBase):
+    tool: Literal["amicus_adversarial_review_dry_run"] = "amicus_adversarial_review_dry_run"
+    backend: BackendRef
+    would_call_model: bool
+    scope: ReviewScope | None = None
+    base: str | None = None
+    commit: str | None = None
+    paths: list[str] | None = None
+    context_paths: list[str] | None = None
+    prompt_bytes: int
+    context_bytes: int | None = Field(default=None, description=_ADVERSARIAL_CONTEXT_BYTES_DESC)
+    coverage: Coverage = Field(description=_DRY_RUN_COVERAGE_DESC)
+    max_input_bytes: int = Field(description=_ADVERSARIAL_MAX_INPUT_BYTES_DESC)
+    context_summary: ContextSummary | None = Field(
+        default=None, description=_ADVERSARIAL_CONTEXT_SUMMARY_DESC
+    )
+    redaction: RedactionSummary | None = Field(default=None, description=_CONSULT_REDACTION_DESC)
+    model: str | None = None
+    reasoning_effort: str | None = None
+    backend_options: dict[str, Any] = Field(default_factory=dict)
+    workspace: Workspace
+    warnings: list[str] = Field(default_factory=list)
+
+
 # --- discovery ------------------------------------------------------------------------
 
 
@@ -942,6 +987,7 @@ JOB_LIST_SCHEMA = publish.published_schema(JobListResult)
 CONSULT_DRY_RUN_SCHEMA = publish.published_schema(ConsultDryRunResult)
 DRY_RUN_SCHEMA = publish.published_schema(DryRunResult)
 DELEGATE_DRY_RUN_SCHEMA = publish.published_schema(DelegateDryRunResult)
+ADVERSARIAL_DRY_RUN_SCHEMA = publish.published_schema(AdversarialDryRunResult)
 BACKENDS_SCHEMA = publish.published_schema(BackendsResult)
 MODEL_CATALOG_SCHEMA = publish.published_schema(ModelCatalogResult)
 CAPABILITIES_SCHEMA = publish.published_schema(

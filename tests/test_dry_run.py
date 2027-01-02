@@ -419,7 +419,7 @@ async def test_every_focus_states_its_cap_and_points_long_text_to_extra_context(
             {"backend": "codex", "workspace_root": str(repo), "focus": "x" * 501},
             raise_on_error=False,
         )
-    assert len(focused) == 5
+    assert len(focused) == 6
     for tool in focused:
         props = tool.input_schema["properties"]
         assert "at most 500 characters" in props["focus"]["description"], tool.name

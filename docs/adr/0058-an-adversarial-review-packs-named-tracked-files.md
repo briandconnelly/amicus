@@ -57,3 +57,8 @@ An over-cap pack's repair names `amicus_consult_dry_run` only on a consult, wher
 Everything ADR 0057 lists under the same heading applies, including the clipped-line hole: the stream reader cuts a line longer than its ceiling before it is redacted or counted, so in rare cases a pack is sent with one line cut.
 Codex's plan review proposed closing it here; it is the shared packer's limit, and changing it for one verb would leave consults with the hole, so it is left for a change of its own.
 A `claude` critique runs tool-less by default, so it reads only what is packed or pasted; with readonly access it can still read files that were not named.
+
+## Amendment (2027-01-01): adversarial review preview added
+
+The "No preview" decision and the consult-only over-cap repair note above are superseded by [ADR 0062](0062-an-adversarial-review-previews-its-diff-and-packed-files.md), which adds `amicus_adversarial_review_dry_run` and points over-cap adversarial `context_paths` refusals at it.
+The independent budgets, diff-first gather order, current-working-tree packing semantics, and redaction/coverage ownership rules of this ADR remain unchanged.

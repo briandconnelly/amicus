@@ -365,6 +365,8 @@ def gather_context(
         repair = "Name fewer or narrower context_paths, or raise AMICUS_MAX_INPUT_BYTES."
         if spec.kind == "consult":
             repair += " amicus_consult_dry_run reports the packed size without spending."
+        elif spec.kind == "adversarial_review":
+            repair += " amicus_adversarial_review_dry_run reports the packed size without spending."
         return error_envelope(
             "input_too_large",
             f"the files context_paths names exceed {spec.max_input_bytes} bytes once packed.",

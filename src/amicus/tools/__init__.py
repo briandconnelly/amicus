@@ -28,6 +28,7 @@ FREE_TOOLS: tuple[str, ...] = (
     "amicus_consult_dry_run",
     "amicus_review_changes_dry_run",
     "amicus_delegate_dry_run",
+    "amicus_adversarial_review_dry_run",
     "amicus_backends",
     "amicus_models",
     "amicus_capabilities",
