@@ -570,3 +570,10 @@ The schema-113 raise (+48 bytes on every profile: all 138773 -> 138821) widens `
 Both tools gain Pi's `.pi/commands/` startup rename disclosure and reuse `BackendParam` and `ModelParam` (carrying Pi's `provider/id` rule and all three backend enum values), mostly offset by dropping the Claude-only feature-gate sentence and removing `(claude only)` from both consult descriptions.
 Measured on the wire.
 MEASURED and BUDGET both move up by the 48 bytes, so the budget keeps no headroom.
+
+### Schema 114
+
+The schema-114 raise (+520 bytes on every profile: all 138821 -> 139341) widens `amicus_delegate`, `amicus_delegate_async`, and `amicus_delegate_dry_run` to accept `codex`, `claude`, and `pi` (ADR 0061).
+The three delegate tools reuse `BackendParam` (`codex | claude | pi`), the two paid delegate tools add Claude's restricted edit-only posture to their feature-gate sentence (+45 each), and `BackendOptions.access` clarifies on all eleven tools that carry `backend_options` that it applies to Claude read-only verbs only and is rejected on `delegate` (+38 each).
+Measured on the wire.
+MEASURED and BUDGET both move up by the 520 bytes, so the budget keeps no headroom.

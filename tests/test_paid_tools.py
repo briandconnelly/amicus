@@ -85,9 +85,9 @@ async def test_backend_enums_are_per_verb_and_match_tool_details():
         "amicus_review_changes": ["codex", "claude", "pi"],
         "amicus_review_changes_async": ["codex", "claude", "pi"],
         "amicus_review_changes_dry_run": ["codex", "claude", "pi"],
-        "amicus_delegate": ["codex", "pi"],
-        "amicus_delegate_async": ["codex", "pi"],
-        "amicus_delegate_dry_run": ["codex", "pi"],
+        "amicus_delegate": ["codex", "claude", "pi"],
+        "amicus_delegate_async": ["codex", "claude", "pi"],
+        "amicus_delegate_dry_run": ["codex", "claude", "pi"],
         "amicus_adversarial_review": ["codex", "claude", "pi"],
         "amicus_adversarial_review_async": ["codex", "claude", "pi"],
     }
@@ -178,14 +178,14 @@ async def test_unknown_argument_repair_is_callable_only_without_a_prompt_input()
 
 
 async def test_a_backend_outside_the_verbs_enum_is_rejected_at_the_boundary():
-    """#246: claude on delegate (sync, async and dry run) fails as invalid_arguments with the
-    verb's own allowed_values before any resolution. feature_unsupported stays reachable only
-    through a plugin that lacks the feature (tests/test_prepare.py)."""
+    """#246: an unknown backend on delegate or adversarial_review fails as invalid_arguments
+    with the verb's own allowed_values before any resolution. feature_unsupported stays
+    reachable only through a plugin that lacks the feature (tests/test_prepare.py)."""
     app = _app(registry=_fake_registry())
     calls = (
-        ("amicus_delegate", {"backend": "claude", "task": "t"}, ["codex", "pi"]),
-        ("amicus_delegate_async", {"backend": "claude", "task": "t"}, ["codex", "pi"]),
-        ("amicus_delegate_dry_run", {"backend": "claude", "task": "t"}, ["codex", "pi"]),
+        ("amicus_delegate", {"backend": "bogus", "task": "t"}, ["codex", "claude", "pi"]),
+        ("amicus_delegate_async", {"backend": "bogus", "task": "t"}, ["codex", "claude", "pi"]),
+        ("amicus_delegate_dry_run", {"backend": "bogus", "task": "t"}, ["codex", "claude", "pi"]),
         (
             "amicus_adversarial_review",
             {"backend": "bogus", "target": "t"},
@@ -235,6 +235,25 @@ async def test_backend_options_are_validated_before_availability():
     assert (
         err["code"] == "invalid_arguments" and err["details"]["field"] == "backend_options.sandbox"
     )
+
+
+@pytest.mark.parametrize(
+    "tool_name",
+    ["amicus_delegate", "amicus_delegate_async", "amicus_delegate_dry_run"],
+)
+async def test_claude_delegate_rejects_access_option_at_tool_boundary(tool_name):
+    app = _app()  # no backends loaded: rejected pre-spend before availability or job creation
+    async with Client(app) as c:
+        res = await c.call_tool(
+            tool_name,
+            {"backend": "claude", "task": "t", "backend_options": {"access": "readonly"}},
+            raise_on_error=False,
+        )
+    assert res.is_error
+    err = res.structured_content["error"]
+    assert err["code"] == "invalid_arguments"
+    assert err["details"]["field"] == "backend_options.access"
+    assert err["repair"]["tool"] == tool_name
 
 
 async def test_blank_inputs_are_refused_pre_spend():

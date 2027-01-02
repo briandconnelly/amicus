@@ -1,7 +1,8 @@
 """The OptionSpec table: config_mode, access and max_budget_usd are the wire-visible Claude
 options; model and reasoning_effort carry the AMICUS_CLAUDE_* defaults the tools resolve with.
-Entries apply only to the verbs Claude runs (never delegate); config_mode has a
-separate default for adversarial reviews, and access one for review_changes."""
+access applies only to read-only verbs (delegate uses fixed restricted edit-only mode);
+config_mode has a separate default for adversarial reviews, and access one for
+review_changes."""
 
 from __future__ import annotations
 
@@ -13,7 +14,7 @@ from amicus.plugin import OptionSpec
 if TYPE_CHECKING:  # pragma: no cover
     from amicus.backends.claude.config import ClaudeConfig
 
-_PAID_VERBS = frozenset({"consult", "review_changes", "adversarial_review"})
+_PAID_VERBS = frozenset({"consult", "review_changes", "adversarial_review", "delegate"})
 
 
 def adversarial_config_mode(config: ClaudeConfig) -> str:
@@ -31,7 +32,7 @@ def options_for(config: ClaudeConfig) -> tuple[OptionSpec, ...]:
         OptionSpec(
             "config_mode",
             "config_mode",
-            frozenset({"consult", "review_changes"}),
+            frozenset({"consult", "review_changes", "delegate"}),
             config.config_mode,
         ),
         OptionSpec(

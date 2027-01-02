@@ -117,11 +117,12 @@ model through it.
 | | Codex | Claude | Pi |
 | --- | --- | --- | --- |
 | Consult, review | yes | yes | yes |
-| Delegate | yes | no | yes |
+| Delegate | yes | yes (edit-only) | yes |
 | Adversarial review | yes | yes | yes |
 
-These are amicus's choices, not limits of the models: Claude handles consults, reviews and
-adversarial reviews and has no delegate tool, while Codex and Pi handle all four verbs.
+All three backends handle all four verbs; Claude delegation runs in restricted edit-only mode
+(`--restricted`, no shell or network tools), while Codex uses its OS sandbox and Pi runs
+unsandboxed shell commands.
 
 **Pi** has no default model, so name one per request as an exact `provider/id` (for example
 `openrouter/moonshotai/kimi-k3`), or set `AMICUS_PI_MODEL`. Pi has its own setup details,

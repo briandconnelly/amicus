@@ -61,7 +61,7 @@ def test_options_carry_defaults_and_applicability(pinned_claude_bin):
     for spec in plugin.options:
         if spec.name == "config_mode":
             assert spec.applies_to in (
-                frozenset({"consult", "review_changes"}),
+                frozenset({"consult", "review_changes", "delegate"}),
                 frozenset({"adversarial_review"}),
             )
         elif spec.name == "access":
@@ -69,9 +69,11 @@ def test_options_carry_defaults_and_applicability(pinned_claude_bin):
                 frozenset({"consult", "adversarial_review"}),
                 frozenset({"review_changes"}),
             )
+            assert "delegate" not in spec.applies_to
         else:
-            assert spec.applies_to == frozenset({"consult", "review_changes", "adversarial_review"})
-        assert "delegate" not in spec.applies_to
+            assert spec.applies_to == frozenset(
+                {"consult", "review_changes", "adversarial_review", "delegate"}
+            )
 
 
 def test_plugin_factory_reads_the_process_env_by_default(pinned_claude_bin, monkeypatch):

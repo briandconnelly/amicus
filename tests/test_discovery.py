@@ -961,7 +961,7 @@ async def _loaded_backends():
 # What leaves and to whom: each backend's egress names its recipient and the inputs it sends.
 _EGRESS_NAMES: dict[str, tuple[str, ...]] = {
     "codex": ("OpenAI", "question/task", "extra_context", "instructions_append", "diff"),
-    "claude": ("Anthropic", "question/target/evidence", "extra_context", "diff"),
+    "claude": ("Anthropic", "question/task/target/evidence", "extra_context", "diff"),
     "pi": ("provider",),
 }
 

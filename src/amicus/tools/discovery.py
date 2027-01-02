@@ -263,6 +263,7 @@ TOOL_DETAILS: dict[str, dict[str, Any]] = {
             "not_a_git_repo",
             "git_unavailable",
             "worktree_error",
+            "invalid_json",
             *_SYNC_LIFECYCLE_CODES,
             *_IDEMPOTENCY_CODES,
         ],
@@ -283,6 +284,7 @@ TOOL_DETAILS: dict[str, dict[str, Any]] = {
             "not_a_git_repo",
             "git_unavailable",
             "worktree_error",
+            "invalid_json",
             *_IDEMPOTENCY_CODES,
         ],
     },
@@ -365,7 +367,7 @@ TOOL_DETAILS: dict[str, dict[str, Any]] = {
             *_REVIEW_CODES[:6],
             *_PREVIEW_VALIDATION_CODES,
             *_MODEL_POLICY_CODES,
-            "api_key_missing",  # claude's bare mode without a key; claude does not delegate
+            "api_key_missing",  # claude's bare mode without a key
         ],
     },
     "amicus_delegate_dry_run": {
@@ -387,6 +389,7 @@ TOOL_DETAILS: dict[str, dict[str, Any]] = {
             "worktree_error",
             *_PREVIEW_VALIDATION_CODES,
             *_MODEL_POLICY_CODES,
+            "api_key_missing",  # claude's bare mode without a key
         ],
     },
     "amicus_backends": {

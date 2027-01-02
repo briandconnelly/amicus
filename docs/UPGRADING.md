@@ -6,7 +6,7 @@ For migrating from the archived sibling servers (`codex-in-claude`, `moonbridge`
 
 ## Upgrading from 0.22.0
 
-The fingerprint moves to `amicus/0.1/schema-113`, so a fingerprint-aware client re-reads the catalog.
+The fingerprint moves to `amicus/0.1/schema-114`, so a fingerprint-aware client re-reads the catalog.
 Nothing a caller sends has to change.
 
 ### Action required
@@ -26,7 +26,7 @@ Nothing a caller sends has to change.
 - **Error codes and repairs:** `job_result_incompatible` now carries `repair.next_step: inspect_and_retry` instead of `start_new_job` (#816), so a caller offers recovery on a release that reads the record's result format, from the same `AMICUS_STATE_DIR` while the record lasts, before starting a new job.
   A claude run stopped by an Anthropic API account spend cap now fails as a non-temporary `nonzero_exit` naming the cap instead of `claude_rate_limited` (#761); a 429 throttle remains `claude_rate_limited`.
   Reading `amicus://backends/{backend}` or `amicus://models/{backend}` with an unknown backend id now returns `repair.tool: "amicus_backends"`, `repair.arguments: {}`, and `repair.next_step: "use_allowed_value"`.
-- **Schema and descriptions:** `amicus_adversarial_review` and `amicus_adversarial_review_async` now accept `codex`, `claude`, and `pi` (adding `adversarial_review` to Codex and Pi, updating their disclosures and `error_codes`, and allowing text-only critiques outside a Git repository on all three backends); paid tool descriptions note that annotations describe the worst enabled backend, and sync paid tools under `AMICUS_TASKS=1` note when they answer with a task; `amicus://params` adds `cursor`; `amicus_capabilities.annotations_reading` includes pi's `.pi/commands/` startup rename; `amicus_job_result`, `amicus_job_consume_result`, and `amicus_job_export_diff` require `meta` in `outputSchema`; `context_too_large` leaves the `error_codes` rows of `amicus_review_changes_async`, `amicus_adversarial_review`, and `amicus_adversarial_review_async` while staying in the closed enum; and `backend_options` drops its duplicate nested object description.
+- **Schema and descriptions:** `amicus_adversarial_review` and `amicus_adversarial_review_async` now accept `codex`, `claude`, and `pi` (adding `adversarial_review` to Codex and Pi, updating their disclosures and `error_codes`, and allowing text-only critiques outside a Git repository on all three backends); `amicus_delegate`, `amicus_delegate_async`, and `amicus_delegate_dry_run` now accept `claude` in addition to `codex` and `pi` (running Claude in restricted edit-only mode with no shell or network tools, rejecting `backend_options.access` pre-spend on `delegate`, surfacing partial permission denials on `meta.security_warnings`, and capturing partial worktree diffs on `budget_exceeded`, ADR 0061); paid tool descriptions note that annotations describe the worst enabled backend, and sync paid tools under `AMICUS_TASKS=1` note when they answer with a task; `amicus://params` adds `cursor`; `amicus_capabilities.annotations_reading` includes pi's `.pi/commands/` startup rename; `amicus_job_result`, `amicus_job_consume_result`, and `amicus_job_export_diff` require `meta` in `outputSchema`; `context_too_large` leaves the `error_codes` rows of `amicus_review_changes_async`, `amicus_adversarial_review`, and `amicus_adversarial_review_async` while staying in the closed enum; and `backend_options` drops its duplicate nested object description.
 
 ## Upgrading from 0.21.0
 

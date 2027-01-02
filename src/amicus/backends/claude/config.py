@@ -38,9 +38,10 @@ ENV = EnvNamespace(
         ),
         EnvVar(
             f"{PREFIX}ACCESS",
-            "Default `backend_options.access`: toolless | readonly. Unset, `amicus_review_changes` "
-            "runs readonly and every other verb runs the declared default, toolless. Set to any "
-            "value, even toolless, that value applies to every verb, including reviews.",
+            "Default `backend_options.access` for read-only verbs: toolless | readonly. Unset, "
+            "`amicus_review_changes` runs readonly and consult/adversarial_review run toolless. "
+            "Set to any value, even toolless, that value applies to every read-only verb. "
+            "Ignored on `amicus_delegate`, which always runs restricted edit-only mode.",
             contract.DEFAULT_ACCESS,
             removed=(f"{_RETIRED}ACCESS",),
         ),

@@ -110,7 +110,7 @@ CAPABILITY_SUMMARY = (
     "design or pasted diff (amicus_consult), a review of changes in git "
     "(amicus_review_changes), an adversarial critique of a plan, claim or decision "
     "(amicus_adversarial_review) or a coding task returned as a diff from a "
-    "throwaway worktree (amicus_delegate, codex or pi). `backend` names the harness, not "
+    "throwaway worktree (amicus_delegate). `backend` names the harness, not "
     "the model; pi runs any listed provider/id. amicus does not apply anything to your "
     "working tree; it does not bypass any backend's sandbox or approvals; and every paid "
     "call sends your inputs to that backend's provider raw. Backend CLIs can read anything "

@@ -55,18 +55,19 @@ LOCAL_CODES: dict[str, RepairRule] = {
     ),
 }
 EGRESS = (
-    "Sends your question/target/evidence, extra_context and instructions_append raw, and the "
-    "secret-redacted diff for reviews and critiques and files a consult's or critique's "
-    "context_paths name, to Anthropic via the claude CLI, using "
-    "your Claude login (config_mode inherit/scoped/safe) or ANTHROPIC_API_KEY (bare)."
+    "Sends your question/task/target/evidence, extra_context and instructions_append raw, "
+    "the worktree files a delegate reads, and the secret-redacted diff for reviews and "
+    "critiques and files a consult's or critique's context_paths name, to Anthropic via the "
+    "claude CLI, using your Claude login (config_mode inherit/scoped/safe) or "
+    "ANTHROPIC_API_KEY (bare)."
 )
 CARRIERS = (
-    "The prompt (framing, question/target/evidence/diff/packed files, extra_context, and "
+    "The prompt (framing, question/task/target/evidence/diff/packed files, extra_context, and "
     "instructions_append as a leading caller-instructions section) rides the claude "
-    "process's stdin. argv carries only constant text and flags: the independent-critic "
-    "guardrails on --append-system-prompt (fixed text, never composed with caller input), "
-    "the config-mode and access flags, the budget, and the help-gated --effort/--model. "
-    "Nothing you type rides argv."
+    "process's stdin. argv carries only constant text and flags: the fixed critic or delegate "
+    "guardrails on --append-system-prompt (constant text, never composed with caller input), "
+    "the config-mode and access/delegate flags, the budget, and the help-gated "
+    "--effort/--model. Nothing you type rides argv."
 )
 
 

@@ -88,7 +88,7 @@ Worked examples, each after `amicus_backends(detail="full")`:
 | "ask kimi" | the removed `kimi` harness; explain its removal and offer `pi` with an exact listed model, proceeding only when the user chooses it |
 | "get GPT's opinion" | `codex` when it is ready; otherwise propose `pi` with a listed OpenAI `provider/id`, naming its provider and containment, and proceed only once the user authorizes it |
 | "collaborate with codex" while `codex` is not ready | say so and offer `pi` with a listed OpenAI `provider/id`, proceeding only on the user's choice |
-| "use Opus" | `claude` when it is ready and supports the verb, deciding `access` up front, because a `claude` consult defaults to `toolless` and cannot read the repository; otherwise propose `pi` with a listed Anthropic `provider/id`, naming its provider and containment, and proceed only once the user authorizes it, even when it is the only eligible route. A delegate is not on `claude`, so it takes the same `pi` proposal, which also discloses shell and writes with no network block; approval for a consult does not cover it |
+| "use Opus" | `claude` when it is ready and supports the verb, deciding `access` up front for read-only verbs (a `claude` consult defaults to `toolless` and cannot read the repository; `delegate` uses fixed restricted edit-only mode with no shell and rejects `access`); otherwise propose `pi` with a listed Anthropic `provider/id`, naming its provider and containment, and proceed only once the user authorizes it, even when it is the only eligible route |
 | "have Claude adversarially review this" while `claude` is not ready | say so and offer `pi` with a listed Anthropic `provider/id` (naming its provider and containment) or another eligible backend, proceeding only on the user's choice rather than switching harness or verb silently |
 | "use `<provider>/<id>`" (an exact `provider/id`) | `pi` with that `model`, once `amicus_models(backend="pi")` lists it; its egress is the provider the prefix names, which may be a router rather than the model's vendor, or the endpoint pi's `models.json` sets for it |
 | "ask pi to use `<provider>/<id>`" | `pi`, the named harness, with that `model`: the two selectors agree |
@@ -144,13 +144,12 @@ host that looks for them there concludes, wrongly, that no backend supports them
 The gates:
 
 - `amicus_consult` / `amicus_review_changes`: `codex`, `claude`, `pi`; never gated.
-- `amicus_delegate`: `codex`, `pi` only. Claude is outside the tool's `backend` enum, so a
-  delegate routed to it is rejected as `invalid_arguments`, never `feature_unsupported`.
+- `amicus_delegate`: `codex`, `claude`, `pi` (gated by the `delegate` feature, which every
+  in-tree backend declares; `claude` runs in restricted edit-only mode with no shell).
 - `amicus_adversarial_review`: `codex`, `claude`, `pi` (gated by the `adversarial_review`
   feature, which every in-tree backend declares).
 
-These gates belong to harnesses, not models: an Anthropic model run through `pi` can delegate,
-whereas `claude` has no `delegate`.
+These gates belong to harnesses, not models.
 
 ## What each backend can inspect
 
@@ -161,7 +160,7 @@ task, and one default surprises people:
 | --- | --- | --- |
 | `codex` | Yes — under codex's `--sandbox read-only` OS sandbox | read-only sandbox |
 | `pi` | Yes — `--tools read,grep,find,ls`, so no shell, edit or write tool; pi has no OS sandbox, and at startup it renames a workspace's `.pi/commands/` to `.pi/prompts/` when the latter does not exist, even on a consult or review | read-only tool allowlist; needs an exact `provider/id` model |
-| `claude` | **Reviews only, by default.** `amicus_review_changes` defaults to `access="readonly"` (`Read`, `Grep`, `Glob`); consult and adversarial review default to `access="toolless"`, which grants **no tools at all** | `access="readonly"` for reviews and `"toolless"` otherwise; `config_mode="inherit"` for consult and review, and `"safe"` for adversarial review (`"bare"` when the operator's mode is `bare`) |
+| `claude` | **Reviews and delegates, by default.** On read-only verbs, `amicus_review_changes` defaults to `access="readonly"` (`Read`, `Grep`, `Glob`), while consult and adversarial review default to `access="toolless"` (**no tools at all**); `amicus_delegate` always runs restricted edit-only (`Read`, `Grep`, `Glob`, `Edit`, `Write`, no shell) and ignores `access` | `access="readonly"` for reviews and `"toolless"` for consult/adversarial review (rejected on delegate); `config_mode="inherit"` for consult, review, and delegate, and `"safe"` for adversarial review (`"bare"` when the operator's mode is `bare`) |
 
 **A `claude` consult told to "look at the file and tell me what's wrong" has, by default, no
 tool with which to look.** Three choices, in order of reach: supply the evidence inline
@@ -172,9 +171,9 @@ deliberately, which grants `Read`, `Grep`, `Glob`. Packing via `context_paths` s
 workspace content (and under `inherit`/`scoped` the CLI still loads implicit context), so it
 does not satisfy the supplied-text-only restriction above.
 
-An operator who sets `AMICUS_CLAUDE_ACCESS` sets the default for every verb, reviews included,
-so read the resolved value on `amicus_backends` (`default` or `default_by_verb`) rather than
-assuming a review can read the repository.
+An operator who sets `AMICUS_CLAUDE_ACCESS` sets the default for every read-only verb, reviews
+included (it is ignored on `amicus_delegate`), so read the resolved value on `amicus_backends`
+(`default` or `default_by_verb`) rather than assuming a review can read the repository.
 
 `toolless` is not isolation. It removes the model's tools; it does not stop the CLI loading
 context on its own. Under the default `config_mode="inherit"` claude still

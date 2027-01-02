@@ -924,7 +924,10 @@ def test_the_adversarial_config_mode_default_is_documented_as_safe():
     assert default.config_mode == "inherit", "control: the consult/review default"
     assert claude_options.adversarial_config_mode(default) == "safe"
     flat = _flat(_BACKENDS_REF)
-    assert '`config_mode="inherit"` for consult and review, and `"safe"` for adversarial' in flat
+    assert (
+        '`config_mode="inherit"` for consult, review, and delegate, and `"safe"` for adversarial'
+        in flat
+    )
 
 
 def test_user_config_rejected_is_documented_for_pi_as_well_as_codex():

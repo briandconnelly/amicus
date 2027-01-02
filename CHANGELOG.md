@@ -22,6 +22,14 @@ per-change, as its own lead says.
 
 ### Changed
 
+- **Surface** (`amicus/0.1/schema-114`): `amicus_delegate`, `amicus_delegate_async`, and
+  `amicus_delegate_dry_run` now accept `claude` in addition to `codex` and `pi` (ADR 0061).
+  Claude delegation runs in restricted edit-only mode (`--restricted`,
+  `--permission-prompts none`, `--permission-mode acceptEdits`,
+  `--tools Read,Grep,Glob,Edit,Write`, no shell or network tools), rejects
+  `backend_options.access` pre-spend on `delegate`, surfaces non-empty permission denials as a
+  sanitized warning on `meta.security_warnings`, and preserves partial worktree diffs on native
+  `budget_exceeded` stops (exportable via `amicus_job_export_diff`).
 - **Surface** (`amicus/0.1/schema-113`): `amicus_adversarial_review` and
   `amicus_adversarial_review_async` now accept `codex` and `pi` in addition to `claude`,
   updating both tools' parameter schemas, descriptions, and `amicus_capabilities` error

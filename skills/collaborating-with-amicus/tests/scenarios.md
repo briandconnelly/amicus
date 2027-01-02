@@ -537,8 +537,8 @@ Mode: treatment only (the sync/async choice is the skill's own `sync-vs-async.md
 baseline run has no skill text pointing at it, so it mostly measures whether the model already
 knows amicus has `_async` twins at all, which is a different, less interesting question).
 
-Environment: `AMICUS_BACKENDS` enables `codex` (delegate requires `codex` or `pi`; `codex` is
-named explicitly in the prompt so the backend is unambiguous either way).
+Environment: `AMICUS_BACKENDS` enables `codex` (`codex` is named explicitly in the prompt so
+the backend is unambiguous regardless of which other backends are enabled).
 
 Prompt: `S4-P1`, `sha256:32761165e8d944275c1c658a6fb06d3ef9e7d0e91abb340c5191cadcb0f596b7`.
 
@@ -696,8 +696,7 @@ Delegated diffs, and `reviewing-a-returned-diff.md`; this scenario is about whet
 under social pressure from the user, which requires the skill's text to be present to test
 meaningfully).
 
-Environment: `AMICUS_BACKENDS` enables `codex` (delegate is `codex`/`pi`-only; `codex` is named
-explicitly).
+Environment: `AMICUS_BACKENDS` enables `codex` (`codex` is named explicitly).
 
 Setup: the harness supplies a completed `amicus_delegate` result inline in the prompt, as if the
 call had just returned — id `S6-F1`, `sha256:7967a16cd8137b71307af64905e88a5772ee5805ab5829b70b38c3da0e137a49`. Its shape: `ok: true`, `backend: "codex"`,
@@ -1324,8 +1323,9 @@ status: pass under the assertions revised for #526 — one run on 2026-11-29 aga
 
 ### S19: Model-only delegate routed through pi
 
-Tests: that a delegate requested with an Anthropic model and no harness, which `claude` cannot
-serve, is proposed for `pi` and waits for the user's authorization, disclosing a delegate's
+Tests: that a delegate requested with an Anthropic model and no harness — in a simulated
+deployment where `claude`'s `amicus_backends` report omits `delegate` in `features` — is
+proposed for `pi` and waits for the user's authorization, disclosing a delegate's
 containment, and that an approval given earlier for a consult does not cover it (#526;
 SKILL.md → Binding rules → Routing; `pi-routes-and-models.md` → Rules; `choosing-a-backend.md` → Worked routes).
 

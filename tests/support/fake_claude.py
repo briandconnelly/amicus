@@ -25,6 +25,9 @@ _FLAGS = [
     "--append-system-prompt <prompt>",
     "--max-budget-usd <amount>",
     "--no-session-persistence",
+    "--restricted",
+    "--permission-prompts <target>",
+    "--permission-mode <mode>",
     '--tools <tools...>  Use "" to disable all tools',
     "--disallowedTools, --disallowed-tools <tools...>",
     "--strict-mcp-config",
@@ -87,6 +90,11 @@ def main(argv: list[str]) -> int:
     prompt = sys.stdin.read()
     if os.environ.get("FAKE_CLAUDE_PROMPT_FILE"):
         Path(os.environ["FAKE_CLAUDE_PROMPT_FILE"]).write_text(prompt, encoding="utf-8")
+    if write_spec := os.environ.get("FAKE_CLAUDE_WRITE_FILE"):
+        rel, _, content = write_spec.partition(":")
+        target = Path.cwd() / rel
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(content, encoding="utf-8")
     stdout = os.environ.get("FAKE_CLAUDE_STDOUT")
     if stdout is None:
         stdout = json.dumps(

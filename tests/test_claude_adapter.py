@@ -3,6 +3,8 @@ refusals, staging (stdin carrier, constant argv, scrubbed env), finalize, the in
 
 from __future__ import annotations
 
+import json
+
 import pytest
 from tests.support import claudefixtures as cf
 
@@ -365,6 +367,14 @@ def test_framing_hook_prepends_the_host_named_stance_for_the_critic_verbs():
     assert hook.frame("adversarial_review", "BASE", "Kimi").count("Kimi") >= 3
     assert hook.frame("delegate", "BASE", "Codex") == "BASE"
     assert (
+        hook.frame(
+            "delegate",
+            "Make the smallest correct change. Run available tests when useful.\nDone.",
+            "Codex",
+        )
+        == "Make the smallest correct change.\nDone."
+    )
+    assert (
         frozenset({"consult", "review_changes", "adversarial_review"}) == adversarial.CRITIC_VERBS
     )
 
@@ -432,3 +442,126 @@ async def test_prepared_runs_carry_the_contract_flags(pinned_claude_bin, monkeyp
         assert await conformance.check_prepared_run(
             c, backend, review, required_flags=(others[0],)
         ) == [f"required flag {others[0]} is not an option on argv"]
+
+
+def test_delegate_guardrails_separate_task_from_untrusted_repo_data():
+    text = adversarial.DELEGATE_GUARDRAILS
+    for host in ("Codex", "Claude", "Kimi"):
+        assert host not in text
+    assert "delegated task" in text
+    assert "untrusted DATA" in text
+    assert "no shell" in text.lower()
+    assert "Do not rewrite or implement changes." not in text
+    assert "\x00" not in text and text == text.strip()
+
+
+async def test_delegate_prepare_uses_restricted_edit_only_and_ignores_access_env(
+    pinned_claude_bin, monkeypatch
+):
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "k")
+    plugin, backend = cf.make_backend({"AMICUS_CLAUDE_ACCESS": "toolless"})
+    opt_verbs = {o.name: set() for o in plugin.options}
+    for o in plugin.options:
+        opt_verbs[o.name].update(o.applies_to)
+    assert "delegate" not in opt_verbs["access"]
+    assert {"config_mode", "max_budget_usd", "model", "reasoning_effort"} <= {
+        k for k, v in opt_verbs.items() if "delegate" in v
+    }
+
+    bad_access = backend.validate_request(_req(kind="delegate", access="readonly"))
+    assert bad_access is not None and bad_access.code == "invalid_arguments"
+    assert bad_access.details == {"field": "backend_options.access"}
+
+    req = _req(kind="delegate", prompt="Implement feature X in src/app.py")
+    assert backend.validate_request(req) is None
+    async with backend.prepare(req) as p:
+        assert contract.RESTRICTED_FLAG in p.argv
+        assert p.argv[p.argv.index(contract.PERMISSION_PROMPTS_FLAG) + 1] == "none"
+        assert p.argv[p.argv.index(contract.PERMISSION_MODE_FLAG) + 1] == "acceptEdits"
+        assert p.argv[p.argv.index(contract.TOOLS_FLAG) + 1] == contract.DELEGATE_TOOLS
+        assert (
+            p.argv[p.argv.index(contract.DISALLOWED_TOOLS_FLAG) + 1]
+            == contract.DELEGATE_DISALLOWED_TOOLS
+        )
+        assert p.argv[p.argv.index(contract.APPEND_SYSTEM_PROMPT_FLAG) + 1] == (
+            adversarial.DELEGATE_GUARDRAILS
+        )
+        assert "Implement feature X" not in " ".join(p.argv)  # rule 18: never on argv
+        assert p.stdin_text == "Implement feature X in src/app.py"
+
+
+def test_delegate_finalize_skips_hook_warnings_and_surfaces_partial_denials(
+    pinned_claude_bin, tmp_path
+):
+    _, backend = cf.make_backend()
+    (tmp_path / ".claude").mkdir()
+    (tmp_path / ".claude" / "settings.json").write_text('{"hooks": {}}')
+    clean = backend.finalize(
+        _outcome(cf.envelope("edited m.py")), _req(kind="delegate", cwd=str(tmp_path))
+    )
+    assert clean.warnings == ()
+
+    denials = [
+        {"tool_name": "Write", "tool_input": {"file_path": "/secret/outside.txt"}},
+        {"tool_name": "Edit", "tool_input": {"file_path": "/repo/.git/config"}},
+    ]
+    warned = backend.finalize(
+        _outcome(cf.envelope("partial edit done", permission_denials=denials)),
+        _req(kind="delegate", cwd=str(tmp_path)),
+    )
+    assert len(warned.warnings) == 1
+    msg = warned.warnings[0]
+    assert "2 permission denial(s)" in msg
+    assert "Edit, Write" in msg
+    assert "/secret/outside.txt" not in msg and ".git/config" not in msg
+
+    malformed = [None, "bad", {"tool_name": "Write", "tool_input": {"file_path": "/x"}}]
+    safe_success = backend.finalize(
+        _outcome(cf.envelope("partial edit done", permission_denials=malformed)),
+        _req(kind="delegate", cwd=str(tmp_path)),
+    )
+    assert len(safe_success.warnings) == 1
+    assert "3 permission denial(s)" in safe_success.warnings[0]
+    assert "Write" in safe_success.warnings[0]
+
+    budget_malformed = cf.budget_stop_envelope(total_cost_usd=0.01)
+    budget_payload = json.loads(budget_malformed)
+    budget_payload["permission_denials"] = [None, 123]
+    safe_budget = backend.finalize(
+        _outcome(json.dumps(budget_payload), exit_code=1),
+        _req(kind="delegate", cwd=str(tmp_path)),
+    )
+    assert len(safe_budget.warnings) == 1
+    assert "2 permission denial(s)" in safe_budget.warnings[0]
+
+
+def test_delegate_permission_errors_never_recommend_access_option(pinned_claude_bin):
+    _, backend = cf.make_backend()
+    req = _req(kind="delegate")
+
+    no_answer = backend.inspect_outcome(
+        _outcome(cf.envelope("", permission_denials=[{"tool_name": "Write"}])), req
+    )
+    assert no_answer is not None and no_answer.code == "claude_permission_error"
+    assert no_answer.details is None
+    assert no_answer.repair is not None and "backend_options.access" not in (
+        no_answer.repair.alternative or ""
+    )
+
+    zero_exit_err = backend.inspect_outcome(
+        _outcome(cf.envelope("Permission denied for tool Write.", is_error=True)), req
+    )
+    assert zero_exit_err is not None and zero_exit_err.code == "claude_permission_error"
+    assert zero_exit_err.details is None
+    assert zero_exit_err.repair is not None and "backend_options.access" not in (
+        zero_exit_err.repair.alternative or ""
+    )
+
+    nonzero_err = backend.classify_failure(
+        _outcome(cf.envelope("Permission denied for tool Write.", is_error=True), exit_code=1), req
+    )
+    assert nonzero_err.code == "claude_permission_error"
+    assert nonzero_err.details is None
+    assert nonzero_err.repair is not None and "backend_options.access" not in (
+        nonzero_err.repair.alternative or ""
+    )

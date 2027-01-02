@@ -222,7 +222,7 @@ and models](pi-routes-and-models.md) → Rules says who may choose it. The stop'
 raising `max_budget_usd` cannot help it. `cost_source` describes the figures reported and the
 basis what the cap trusted, so the two can differ.
 
-A backend a verb does not accept — a delegate routed to `claude`, for example, or any id outside
+A backend a verb does not accept — any id outside
 the tool's `backend` enum, in-tree or not — is rejected at the boundary as `invalid_arguments` with
 `details.allowed_values`: the enum is the accepted set, and `feature_unsupported` only a
 defensive check ([choosing a backend](choosing-a-backend.md)). `amicus_backends`' `features`

@@ -23,6 +23,12 @@ OPTION_ALLOWED_VALUES: dict[str, dict[str, tuple[str, ...] | None]] = {
 }
 
 
+# option -> verbs where the option is NOT accepted (even on a backend that accepts it elsewhere).
+OPTION_EXCLUDED_VERBS: dict[str, frozenset[str]] = {
+    "access": frozenset({"delegate"}),
+}
+
+
 class BackendOptions(BaseModel):
     # The union of every backend's options; applicability is validated pre-spend. A comment,
     # not a docstring: pydantic publishes a docstring as the object's description, which
@@ -40,7 +46,11 @@ class BackendOptions(BaseModel):
         description="claude only: inherit|scoped|safe|bare. Omit for the server default.",
     )
     access: Literal["toolless", "readonly"] | None = Field(
-        default=None, description="claude only: toolless|readonly. Omit for the server default."
+        default=None,
+        description=(
+            "claude read-only verbs only: toolless|readonly (rejected on delegate). "
+            "Omit for the server default."
+        ),
     )
     max_budget_usd: float | None = Field(
         default=None,
@@ -67,9 +77,11 @@ def _set_items(options: BackendOptions | None) -> list[tuple[str, Any]]:
     return [(k, v) for k, v in options.model_dump().items() if v is not None]
 
 
-def option_violations(backend: str, options: BackendOptions | None) -> list[InvalidArgument]:
-    """Every key the selected backend does not accept, or whose value it does not accept,
-    as `invalid_arguments` entries naming `backend_options.<key>`."""
+def option_violations(
+    backend: str, options: BackendOptions | None, *, verb: str | None = None
+) -> list[InvalidArgument]:
+    """Every key the selected backend or verb does not accept, or whose value it does not
+    accept, as `invalid_arguments` entries naming `backend_options.<key>`."""
     out: list[InvalidArgument] = []
     for key, value in _set_items(options):
         accepted = OPTION_ALLOWED_VALUES[key]
@@ -81,6 +93,14 @@ def option_violations(backend: str, options: BackendOptions | None) -> list[Inva
                         f"{key} is not accepted by backend {backend!r}; it applies to "
                         f"{', '.join(sorted(accepted))}; remove it"
                     ),
+                )
+            )
+            continue
+        if verb is not None and verb in OPTION_EXCLUDED_VERBS.get(key, frozenset()):
+            out.append(
+                InvalidArgument(
+                    field=f"backend_options.{key}",
+                    reason=(f"{key} is not accepted for {verb} on backend {backend!r}; remove it"),
                 )
             )
             continue

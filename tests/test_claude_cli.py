@@ -95,9 +95,23 @@ def test_build_command_default_shape_carries_only_constant_text():
     assert cmd[cmd.index("--tools") + 1] == ""
     assert "--model" not in cmd and "--disallowed-tools" not in cmd
     for flag in contract.ALWAYS_SEND_FLAGS:
-        if flag in ("--setting-sources", "--bare", "--safe-mode"):
-            continue  # mode-specific
+        if flag in (
+            "--setting-sources",
+            "--bare",
+            "--safe-mode",
+            "--restricted",
+            "--permission-prompts",
+            "--permission-mode",
+        ):
+            continue  # mode-specific or delegate-specific
         assert flag in cmd, flag
+    dcmd, ddropped = _build(delegate=True)
+    assert ddropped == []
+    for flag in ("--restricted", "--permission-prompts", "--permission-mode", "--tools"):
+        assert flag in dcmd, flag
+    assert dcmd[dcmd.index("--permission-prompts") + 1] == "none"
+    assert dcmd[dcmd.index("--permission-mode") + 1] == "acceptEdits"
+    assert dcmd[dcmd.index("--tools") + 1] == contract.DELEGATE_TOOLS
 
 
 def test_build_command_model_effort_and_readonly():

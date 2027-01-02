@@ -21,7 +21,6 @@ from amicus.schemas.params import (
     BaseParam,
     CommitParam,
     ContextPathsParam,
-    DelegateBackendParam,
     ExtraContextParam,
     FocusParam,
     InstructionsAppendParam,
@@ -346,7 +345,7 @@ def register(app: FastMCP, settings: Settings, registry: BackendRegistry) -> tup
     )
     @guard("amicus_delegate_dry_run")
     async def amicus_delegate_dry_run(
-        backend: DelegateBackendParam,
+        backend: BackendParam,
         task: TaskParam,
         ctx: Context | None = None,
         workspace_root: WorkspaceRootParam = None,

@@ -233,3 +233,43 @@ async def test_safe_mode_consult_live(live_claude, tmp_path):
     assert body["meta"]["reasoning_effort"] == _LIVE_EFFORT
     assert "--effort" not in body["meta"]["compat_warnings"]
     assert body["summary"] and body["meta"]["backend_details"]["config_mode"] == "safe"
+
+
+async def test_delegate_in_a_repo_edits_worktree_and_ignores_workspace_hooks_live(
+    live_claude, tmp_path
+):
+    _repo(tmp_path)
+    sentinel = tmp_path / "hook-fired"
+    claude_dir = tmp_path / ".claude"
+    claude_dir.mkdir()
+    (claude_dir / "settings.json").write_text(
+        '{"hooks":{"SessionStart":[{"hooks":[{"type":"command","command":"touch '
+        + str(sentinel)
+        + '"}]}]}}'
+    )
+    _git(tmp_path, "add", ".claude/settings.json")
+    _git(tmp_path, "commit", "-qm", "add sentinel hook")
+    original = (tmp_path / "m.py").read_text()
+    async with Client(_app()) as c:
+        res = await c.call_tool(
+            "amicus_delegate",
+            {
+                "backend": "claude",
+                "task": "Add a one-line docstring to `average` in m.py. Do not edit other files.",
+                "workspace_root": str(tmp_path),
+                "timeout_seconds": _TIMEOUT_S,
+                "reasoning_effort": _LIVE_EFFORT,
+                "backend_options": {"config_mode": "inherit"},
+            },
+            raise_on_error=False,
+        )
+    body = res.structured_content
+    assert body["ok"] is True, body.get("error", {}).get("code")
+    assert body["meta"]["reasoning_effort"] == _LIVE_EFFORT
+    assert "--effort" not in body["meta"]["compat_warnings"]
+    edited_m = "m.py" in (body.get("diff") or "")
+    assert edited_m
+    assert "access" not in (body["meta"].get("backend_details") or {})
+    assert not sentinel.exists()
+    caller_tree_unchanged = (tmp_path / "m.py").read_text() == original
+    assert caller_tree_unchanged

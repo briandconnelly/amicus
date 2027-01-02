@@ -28,8 +28,11 @@ APPEND_SYSTEM_PROMPT_FLAG = "--append-system-prompt"  # the independent-critic g
 MAX_BUDGET_FLAG = "--max-budget-usd"  # best-effort spend stop threshold
 EFFORT_FLAG = "--effort"
 MODEL_FLAG = "--model"
-TOOLS_FLAG = "--tools"  # the read-only / no-tool guarantee
+TOOLS_FLAG = "--tools"  # the read-only / no-tool / edit-only tool allowlist
 DISALLOWED_TOOLS_FLAG = "--disallowed-tools"  # defense in depth behind --tools
+RESTRICTED_FLAG = "--restricted"  # delegate: confine file tools, ignore workspace settings
+PERMISSION_PROMPTS_FLAG = "--permission-prompts"  # delegate: auto-deny prompts in -p mode
+PERMISSION_MODE_FLAG = "--permission-mode"  # delegate: acceptEdits within restricted boundary
 NO_SESSION_PERSISTENCE_FLAG = "--no-session-persistence"  # never store prompts on disk
 STRICT_MCP_FLAG = "--strict-mcp-config"
 MCP_CONFIG_FLAG = "--mcp-config"  # with EMPTY_MCP: strip the user's MCP fleet
@@ -57,6 +60,9 @@ ALWAYS_SEND_FLAGS = tuple(
             APPEND_SYSTEM_PROMPT_FLAG,
             MAX_BUDGET_FLAG,
             NO_SESSION_PERSISTENCE_FLAG,
+            PERMISSION_MODE_FLAG,
+            PERMISSION_PROMPTS_FLAG,
+            RESTRICTED_FLAG,
             TOOLS_FLAG,
             STRICT_MCP_FLAG,
             MCP_CONFIG_FLAG,
@@ -91,6 +97,12 @@ REVIEW_DEFAULT_ACCESS = "readonly"
 # READONLY_TOOLS to a write or shell tool.
 READONLY_TOOLS = "Read,Grep,Glob"
 READONLY_DISALLOWED_TOOLS = "Edit,Write,NotebookEdit,Bash"
+# Delegate runs edit-only under --restricted --permission-prompts none --permission-mode
+# acceptEdits: file tools are confined to the worktree and shell/network tools are removed.
+DELEGATE_PERMISSION_PROMPTS = "none"
+DELEGATE_PERMISSION_MODE = "acceptEdits"
+DELEGATE_TOOLS = "Read,Grep,Glob,Edit,Write"
+DELEGATE_DISALLOWED_TOOLS = "Bash,NotebookEdit,WebFetch,WebSearch"
 # The workspace settings files each mode loads. scoped passes `--setting-sources project`,
 # which of the two workspace files selects .claude/settings.json only; settings.local.json
 # is the `local` source. Managed settings and managed plugins' hooks apply either way (#765).
@@ -131,20 +143,28 @@ KNOWN_MODELS: tuple[tuple[str, str, str], ...] = (
 
 # --- Disclosure -----------------------------------------------------------------------------
 READ_ONLY_HONESTY = (
-    "access=toolless grants Claude no tools at all; access=readonly grants Read/Grep/Glob, "
-    "which lets Claude read files itself — bypassing diff redaction — and Read accepts "
-    "absolute paths outside the workspace. Neither is an OS sandbox."
+    "On read-only verbs, access=toolless grants Claude no tools at all; access=readonly grants "
+    "Read/Grep/Glob, which lets Claude read files itself — bypassing diff redaction — and "
+    "Read accepts absolute paths outside the workspace. On delegate, amicus passes "
+    "--restricted --permission-prompts none --permission-mode acceptEdits with "
+    "Read/Grep/Glob/Edit/Write (no shell or network tools), which confines file tools to the "
+    "worktree and denies writes to protected paths (.git, settings) automatically. None of "
+    "these modes is an OS sandbox."
 )
 IMPLICIT_CONTEXT_DISCLOSURE = (
-    "What the claude CLI auto-loads depends on backend_options.config_mode: inherit uses its "
-    "normal discovery and scoped selects the project settings source, so both read the "
-    "workspace's CLAUDE.md and project settings — including hooks, which run OUTSIDE the "
-    "tool allowlist (workspace hook files are reported on meta.security_warnings). safe asks "
-    "the CLI to disable customizations (CLAUDE.md, skills, installed plugins, user and project "
-    "hooks) and keeps the login, but admin-managed (policy) settings still apply. bare skips "
-    "CLAUDE.md discovery and settings-defined hooks, and amicus refuses it unless "
-    "ANTHROPIC_API_KEY is set. In every mode, safe and bare included, the hooks of the "
-    "organization's managed plugins still run, outside the tool allowlist, and can add "
+    "What the claude CLI auto-loads depends on backend_options.config_mode: on read-only "
+    "verbs, inherit uses its normal discovery and scoped selects the project settings source, "
+    "so both read the workspace's CLAUDE.md and project settings — including hooks, which run "
+    "OUTSIDE the tool allowlist (workspace hook files are reported on meta.security_warnings). "
+    "On delegate, amicus always passes --restricted, which ignores user, project and local "
+    "settings files (including workspace hooks); admin-managed (policy) settings and, under "
+    "inherit/scoped, user-installed plugins' hooks may still apply (use config_mode=safe or "
+    "bare to disable user plugins). "
+    "safe asks the CLI to disable customizations (CLAUDE.md, skills, installed plugins, user "
+    "and project hooks) and keeps the login, but admin-managed (policy) settings still apply. "
+    "bare skips CLAUDE.md discovery and settings-defined hooks, and amicus refuses it unless "
+    "ANTHROPIC_API_KEY is set. In every mode, safe, bare and --restricted included, the hooks "
+    "of the organization's managed plugins still run, outside the tool allowlist, and can add "
     "context; amicus does not detect them. Every mode passes an empty strict MCP config, "
     "dropping the user's MCP servers."
 )
@@ -279,10 +299,10 @@ CONTRACT = _pc.BackendContract(
     always_send_flags=ALWAYS_SEND_FLAGS,
     help_gated_flags=tuple(sorted(HELP_GATED_FLAGS)),
     forbidden_surface_phrases=FORBIDDEN_SURFACE_PHRASES,
-    # Review-only by design: no delegate (--no-session-persistence is ALWAYS sent and the
-    # tool allowlist never includes a write tool). Usage comes from the envelope, so its
-    # keys are the markers.
-    supported_features=frozenset({"adversarial_review", "usage_accounting"}),
+    # Delegate runs edit-only under --restricted --permission-prompts none --permission-mode
+    # acceptEdits (--no-session-persistence is ALWAYS sent). Usage comes from the envelope, so
+    # its keys are the markers.
+    supported_features=frozenset({"adversarial_review", "delegate", "usage_accounting"}),
     readonly_honesty_statement=READ_ONLY_HONESTY,
     implicit_context_disclosure=IMPLICIT_CONTEXT_DISCLOSURE,
     structured_output="prompt_append",

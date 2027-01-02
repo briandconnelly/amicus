@@ -443,7 +443,7 @@ class ErrorResult(BaseModel):
     ok: Literal[False] = False
     error: ErrorInfo
     meta: Meta
-    # Only on a delegate `timeout` (#508) or amicus-enforced `budget_exceeded` (#454) whose
+    # Only on a delegate `timeout` (#508) or `budget_exceeded` (#454, ADR 0061) whose
     # worktree diff could be captured.
     partial: PartialWork | None = None
 
