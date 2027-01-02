@@ -29,17 +29,18 @@ and the same detector must be able to say yes: it does, on the `lookup` stage of
 model. If `lookup` does not find a whole copy either, the report says the negative is
 unverified instead of reporting it.
 
-Nothing of a request is kept but numbers, booleans and the tail of this script's own ruler.
+Nothing of a request is kept but numbers and booleans.
 The only prompt is a literal of `check_backend_compat.py`, over stdin (AGENTS.md rule 18).
 The scripted turns assume the tool-call shapes codex 0.180.0 accepts; a run that does not
-reach the expected number of requests is reported as such, never read as an absence.
+reach the expected number of requests, or whose scripted action left no sign that it worked,
+is reported as such, never read as an absence.
 
 Usage:
     uv run python scripts/probe_codex_instructions_visibility.py [--bin codex]
         [--code-model SLUG] [--classic-model SLUG] [--amicus-bin PATH] [--out FILE]
 
 Exit codes:
-    0  every run reached its expected stage
+    0  every run reached its expected stage and its scripted action worked
     1  at least one run did not
     2  stopped before running: the binary's bundled catalog could not be read
 """
@@ -188,7 +189,8 @@ def first_facts(body: Any, served: str) -> dict[str, Any]:
     facts: dict[str, Any] = {
         "namespace_line": shown is not None,
         "whole_copy_anywhere": holds(texts, served),
-        "end_marker_anywhere": holds(texts, END_MARKER),
+        # The last line of what was served, whichever server served it.
+        "end_marker_anywhere": holds(texts, served.splitlines()[-1]),
     }
     if shown is not None:
         kept = shown.removesuffix(ELLIPSIS)
@@ -198,7 +200,6 @@ def first_facts(body: Any, served: str) -> dict[str, Any]:
             "ellipsis": shown.endswith(ELLIPSIS) and shown != served.split("\n", 1)[0],
             "kept_chars": len(kept),
             "kept_is_prefix": served.startswith(kept),
-            "tail": shown[-12:],
         }
     return facts
 
@@ -213,6 +214,28 @@ def presence(body_or_item: Any, served: str) -> dict[str, bool]:
         "output_description_whole": holds(texts, OUTPUT_DESCRIPTION),
         "tool_result": holds(texts, RESULT_MARK),
     }
+
+
+def later_facts(after: str, body: Any, served: str) -> dict[str, Any]:
+    """What a request after the first shows. Presence is read off the whole request, so a
+    text codex carries outside its answer (in `tools`, in `instructions`, in an earlier input
+    item) is still found; lengths, the count and the truncation note are read off the last
+    input item, which is codex's answer to the scripted call."""
+    items = body.get("input") if isinstance(body, dict) else None
+    last = items[-1] if isinstance(items, list) and items else None
+    texts = list(strings(last))
+    if after == "count":
+        return count_facts(texts, served)
+    if after == "entry":
+        return entry_facts(texts)
+    answer_chars = sum(len(t) for t in texts)
+    if after == "dump":
+        return {
+            "answer_chars": answer_chars,
+            "truncated_by_host": any(TRUNCATION_NOTE in t for t in texts),
+            "tools_listed": any(f"{NAMESPACE}__" in t for t in texts),
+        }
+    return presence(body, served) | {"answer_chars": answer_chars}
 
 
 def count_facts(texts: list[str], served: str) -> dict[str, Any]:
@@ -235,6 +258,26 @@ def count_facts(texts: list[str], served: str) -> dict[str, Any]:
             "instructions_chars": len(served),
         }
     return {"tools": None}
+
+
+def entry_facts(texts: list[str]) -> dict[str, Any]:
+    """ENTRY_JS's answer, reduced: what one `ALL_TOOLS` entry is made of, and where in it the
+    parameter description sits relative to the instructions."""
+    for text in texts:
+        start = text.find("[")
+        if start < 0:
+            continue
+        try:
+            fields, only, outside, instructions_at, param_at = json.loads(text[start:])
+        except ValueError:
+            continue
+        return {
+            "fields": int(fields),
+            "only_name_and_description": only is True,
+            "param_description_outside_description": outside is True,
+            "instructions_before_param_description": 0 <= instructions_at < param_at,
+        }
+    return {"fields": None}
 
 
 # --- the fake model --------------------------------------------------------------------------
@@ -287,6 +330,17 @@ COUNT_JS = (
     f".filter(t => t.name.startsWith('{NAMESPACE}__'))"
     ".map(t => [t.description.length, t.description.includes(I)])))"
 )
+# What one entry is made of: whether a parameter can be read without the description that
+# carries the instructions. Answered as numbers and booleans, so no field's text is kept.
+ENTRY_JS = (
+    f"const t = ALL_TOOLS.filter(t => t.name.startsWith('{NAMESPACE}__'))[0];"
+    " const k = Object.keys(t);"
+    " const rest = JSON.stringify(k.filter(x => x !== 'description').map(x => t[x]));"
+    " text(JSON.stringify([k.length,"
+    " k.length === 2 && k.includes('name') && k.includes('description'),"
+    f" rest.includes('{PARAM_END}'),"
+    f" t.description.indexOf('{END_MARKER}'), t.description.indexOf('{PARAM_END}')]))"
+)
 TRUNCATION_NOTE = "Warning: truncated output"
 DIRECT_JS = f"const r = await tools.{NAMESPACE}__{TOOL}({{}}); text(JSON.stringify(r));"
 
@@ -319,15 +373,29 @@ class FakeModel:
                 self.send_header("Content-Length", "0")
                 self.end_headers()
 
-            def do_CONNECT(self) -> None:
+            def _refuse(self, host: str) -> None:
                 with lock:
-                    outbound.add(self.path.rsplit(":", 1)[0])
+                    outbound.add(host)
                 self._empty(403)
 
+            def do_CONNECT(self) -> None:
+                self._refuse(self.path.rsplit(":", 1)[0])
+
+            def _proxied(self) -> bool:
+                """A plain-HTTP request sent through this server as a proxy names an absolute
+                URI. It is outbound, whatever its path, and never a model turn."""
+                if self.path.startswith(("http://", "https://")):
+                    self._refuse(urlsplit(self.path).hostname or "?")
+                    return True
+                return False
+
             def do_GET(self) -> None:
-                self._empty(404)
+                if not self._proxied():
+                    self._empty(404)
 
             def do_POST(self) -> None:
+                if self._proxied():
+                    return
                 raw = self.rfile.read(int(self.headers.get("Content-Length") or 0))
                 if not urlsplit(self.path).path.endswith("/responses"):
                     self._empty(404)
@@ -386,6 +454,10 @@ class Case:
     command: str | None = None
     real_instructions: str = ""
     after: str = "presence"  # how the requests after the first are reduced
+    # The fact every request after the first must hold for the scripted action to have
+    # worked. Without it a failed call that codex reports back to the model, and the model
+    # answers, would read as a stage reached with nothing there.
+    proof: str | None = None
 
     @property
     def served(self) -> str:
@@ -432,17 +504,7 @@ def run_case(binary: str, case: Case, catalog_text: str) -> dict[str, Any]:
     def reduce(number: int, body: Any) -> Any:
         if number == 1:
             return first_facts(body, served)
-        items = body.get("input") if isinstance(body, dict) else None
-        last = items[-1] if isinstance(items, list) and items else None
-        texts = list(strings(last))
-        if case.after == "count":
-            return count_facts(texts, served)
-        if case.after == "dump":
-            return {
-                "answer_chars": sum(len(t) for t in texts),
-                "truncated_by_host": any(TRUNCATION_NOTE in t for t in texts),
-            }
-        return presence(last, served) | {"answer_chars": sum(len(t) for t in texts)}
+        return later_facts(case.after, body, served)
 
     with compat.Scratch() as scratch, FakeModel(case.script, reduce) as model:
         guard = scratch.run([binary, *codex_contract.LOGIN_STATUS_ARGS])
@@ -465,11 +527,13 @@ def run_case(binary: str, case: Case, catalog_text: str) -> dict[str, Any]:
         and not run.timed_out
         and bool(facts[0]["namespace_line"])
     )
-    return {
+    acted = worked(case, facts[1:])
+    result: dict[str, Any] = {} if acted or not reached else {"detail": f"no {case.proof}"}
+    return result | {
         "case": case.name,
         "model": case.model,
         "served_chars": len(served),
-        "status": "ok" if reached else "incomplete",
+        "status": "ok" if reached and acted else "incomplete",
         "requests": len(facts),
         "expected_requests": case.expected_requests,
         "exit_code": run.exit_code,
@@ -477,6 +541,13 @@ def run_case(binary: str, case: Case, catalog_text: str) -> dict[str, Any]:
         "first": facts[0] if facts else None,
         "after": facts[1:],
     }
+
+
+def worked(case: Case, after: list[dict[str, Any]]) -> bool:
+    """Whether every request after the first holds the case's proof that its scripted action
+    worked. This is separate from what the action then showed: a lookup that worked and
+    carried no instructions is a measurement, and one that failed is not."""
+    return case.proof is None or all(fact.get(case.proof) for fact in after)
 
 
 def amicus_cases(code_model: str, command: str, served: str) -> list[Case]:
@@ -488,6 +559,7 @@ def amicus_cases(code_model: str, command: str, served: str) -> list[Case]:
             command=command,
             real_instructions=served,
             after="count",
+            proof="tools",
         ),
         Case(
             "amicus-dump",
@@ -496,6 +568,7 @@ def amicus_cases(code_model: str, command: str, served: str) -> list[Case]:
             command=command,
             real_instructions=served,
             after="dump",
+            proof="tools_listed",
         ),
     ]
 
@@ -509,10 +582,16 @@ def cases(code_model: str, classic_model: str) -> list[Case]:
         *(Case(f"cut-length-{n}", code_model, length=n) for n in (247, 250, 251)),
         Case("first-classic", classic_model),
     ]
+    looked_up = "tool_description_whole"
+    search = tool_search_item(f"{SERVER_NAME} probe")
+    entry = Case(
+        "entry-code-mode", code_model, script=[exec_item(ENTRY_JS)], after="entry", proof="fields"
+    )
     staged = [
-        Case("lookup-code-mode", code_model, script=[exec_item(LOOKUP_JS)]),
-        Case("direct-code-mode", code_model, script=[exec_item(DIRECT_JS)]),
-        Case("lookup-classic", classic_model, script=[tool_search_item(f"{SERVER_NAME} probe")]),
+        entry,
+        Case("lookup-code-mode", code_model, script=[exec_item(LOOKUP_JS)], proof=looked_up),
+        Case("direct-code-mode", code_model, script=[exec_item(DIRECT_JS)], proof="tool_result"),
+        Case("lookup-classic", classic_model, script=[search], proof=looked_up),
     ]
     return cut + staged
 
@@ -549,6 +628,12 @@ def describe(results: list[dict[str, Any]]) -> list[str]:
     ):
         lookup, first = by_case.get(stage), by_case.get(model_case)
         if first is None:
+            continue
+        if first["first"]["whole_copy_anywhere"]:
+            lines.append(
+                f"control [{first['model']}]: the first request holds a whole copy, so there "
+                "is no absence to verify"
+            )
             continue
         seen = bool(lookup and lookup["after"] and lookup["after"][0]["instructions_whole"])
         lines.append(

@@ -109,13 +109,15 @@ Before any tool use, every amicus tool is deferred and the instructions appear o
 Once the model looks an amicus tool up, Codex gives it the whole text, end marker included: appended to each tool's description on a code-mode model, and once as the namespace description on a model that uses `tool_search`.
 
 `INSTRUCTIONS_HOST_CAP` stays 2,048.
-The Decision says to lower the constant when a host is measured cutting shorter, and that does not apply here, because this host's cut is not the only copy it delivers: every rule still reaches the model, whole, before it can know a paid tool's parameters.
+The Decision says to lower the constant when a host is measured cutting shorter, and that does not apply here, because this host's cut is not the only copy it delivers: every rule is still delivered, whole, in the one place a paid tool's parameters are.
+On a code-mode model a tool's entry is a name and a description and nothing else, and that description holds the instructions ahead of the parameters; on a `tool_search` model the result that carries the parameters carries the instructions as the namespace's description.
+That is delivery, not reading: a model that prints only part of a description, or calls a tool with arguments it guessed, has not been shown the rules.
 What the measurement adds is a second, smaller surface with a different job.
 The first 247 characters of the first line are what a Codex model has when it decides whether to look at amicus at all, so they are a routing surface, not a carrier for rules.
-They need no recovery pointer, because on this host the text that follows the lookup is complete.
+They need no recovery pointer, because on this host the text delivered at the lookup is complete.
 
 Two things follow that this amendment records and does not decide.
-The opening sentence today spends those characters on a list of verbs that is cut inside its third item, and a later change can fit what amicus is for, and its four paid verbs, inside them.
+The opening sentence today spends those characters on a list of verbs that is cut just after its third item, before the fourth paid verb is named, and a later change can fit what amicus is for, and its four paid verbs, inside them.
 On a code-mode model the instructions ride every tool's description, so amicus's 21 tools carry 21 copies, 88,557 of 188,203 description characters, and a lookup that prints them all is cut by the host.
 That is a cost of the Reference block that did not exist when it was written, and a reason to shorten it.
 
