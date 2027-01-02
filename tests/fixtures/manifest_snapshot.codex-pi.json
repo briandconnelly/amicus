@@ -6701,7 +6701,7 @@
         "openWorldHint": false,
         "readOnlyHint": true
       },
-      "description": "Free — no model call. Preview an amicus_adversarial_review call: the prompt's byte size, any attached diff's scope and `coverage`, the size, file and line counts and redaction of any tracked files context_paths would pack, the byte cap, the resolved model, effort and backend_options, and whether the paid call would run the model at all. A dry run reports metadata on the input amicus would assemble and runs the backend's free pre-spend checks; it neither enumerates nor bounds what files the model reads during the paid call.",
+      "description": "Free — no model call. Preview an amicus_adversarial_review call: the prompt's byte size, any attached diff's scope and `coverage`, the byte size and redaction of any tracked files context_paths would pack (plus file and line counts when no scope is attached), the byte cap, the resolved model, effort and backend_options, and whether the paid call would run the model at all. A dry run reports metadata on the input amicus would assemble and runs the backend's free pre-spend checks; it neither enumerates nor bounds what files the model reads during the paid call.",
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,
